@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Waking in a programme's last minute leaves the recording empty.
+
+history:
+  With 38 seconds left in an HLS programme or 17 in an MP3 programme the
+  scheduler skipped the capture. At the next tick it marked the show missed.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              if (remainSec > 0) {
+
+replace:
+              if (remainSec >= 60) {
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_waking_in_the_last_minute_records_only_the_remaining_broadcast.

@@ -28,21 +28,66 @@ function cleanQueryLocal(s) {
 // while the undressed string finds the cover. This also fixes the
 // negative-cache key: a dressed query's definitive "no cover"
 // used to pin the track coverless for the whole TTL.
-function normalizeQuery(s) {
+function normalizeQuery(s, keepEdition) {
+    return _tidyQuery(s, group => keepEdition && /\b(?:live|acoustic|mix|remix|edit|remaster(?:ed)?|version)\b/i.test(group));
+}
+
+function _tidyQuery(s, keepGroup) {
     return (s || "").replace(/^\s*(now\s+playing|playing\s+now|np)\s*[:\-–]\s*/i, "")
                     .replace(/^\s*\d{1,3}[\.\)]\s+/, "")
                     .replace(/\*{2,}/g, " ")
                     .replace(/\s*\|.*$/, "")
-                    .replace(/\s*\([^)]*\)\s*/g, " ")
-                    .replace(/\s*\[[^\]]*\]\s*/g, " ")
+                    .replace(/\([^)]*\)|\[[^\]]*\]/g, group => keepGroup(group) ? ` ${group} ` : " ")
                     .replace(/\b\d{2,3}\s?kbps\b/gi, " ")
                     .replace(/\s+/g, " ").trim();
 }
 
-// Undress the RAW track string before the artist/title split: the
-// same broadcast prefixes and tails, plus the third dash segment —
-// Estonian stations love "Artist - Title - Station", and the station
-// name poisons every search it rides into. The segment split takes the
+function _downloadEdition(group) {
+    return /\b(?:mix|remix|edit|live|acoustic|dub|version|versioon|remaster(?:ed)?)\b/i.test(group)
+           && !/\b(?:station (?:id|ident)|live (?:stream|broadcast)|now playing)\b/i.test(group);
+}
+
+// Some stations use a third dash field for the mix. Others put their own
+// name there. Only a recording label in that field belongs to the song.
+function _editionSuffix(parts, station) {
+    if (parts.length < 3) return "";
+    const label = cleanQueryLocal(parts[2]);
+    if (!_downloadEdition(label) || (station && _bare(label) === _bare(station))) return "";
+    return /\b(?:mix|remix|edit|dub|version|versioon|remaster(?:ed)?|acoustic|live)$/i.test(label)
+           || /^live (?:at|from|in|on)\b/i.test(label) ? ` (${label})` : "";
+}
+
+function _downloadSource(raw) {
+    const local = _tidyQuery(raw, _downloadEdition);
+    const parts = local.split(/\s+[-–—]\s+/);
+    const suffix = _editionSuffix(parts);
+    return suffix ? `${parts[0]} - ${parts[1]}${suffix}` : local;
+}
+
+// A named edition belongs to the track. Keep it even if the optional cleaner
+// returns a plausible artist and title with the mix removed or replaced.
+function downloadQuery(raw, cleaned) {
+    const local = _downloadSource(raw);
+    if (!cleaned) return local;
+    const required = downloadTitleParts(local);
+    if (!required.length) return cleaned;
+    const offered = downloadTitleParts(cleaned);
+    return required.length === offered.length && required.every((part, i) => _bare(part) === _bare(offered[i]))
+           ? cleaned : local;
+}
+
+// Without an explicit edition the downloader keeps its usual title ranking.
+// Otherwise the artist, song and edition must each occur in the video title.
+function downloadTitleParts(query) {
+    const track = parseTrackString(_downloadSource(query));
+    const editions = (track.title.match(/\([^)]*\)|\[[^\]]*\]/g) || []).filter(_downloadEdition);
+    if (!editions.length) return [];
+    return [track.artist, cleanQueryLocal(track.title)].concat(editions).filter(Boolean);
+}
+
+// Undress the raw track string before the artist/title split. In a third
+// field, keep a named edition and drop a station tag. Estonian stations
+// often broadcast "Artist - Title - Station". The segment split takes the
 // whole padded-dash family, same as the artist/title split below: this
 // used to be ASCII " - " only, which let an en-dash station ride its
 // name straight into the title.
@@ -106,6 +151,10 @@ function _preClean(s, station) {
                      .replace(/\*{2,}/g, " ")
                      .replace(/\s*\|.*$/, "")
                      .trim();
+    // Sveriges Radio puts the morning show's name before "now playing".
+    // A comma in a song title comes after the artist separator.
+    var sr = /^([^,]+),\s*nu spelas\s+(.+\s+[-–—]\s+.+)$/i.exec(t);
+    if (sr && !/\s+[-–—]\s+/.test(sr[1])) t = sr[2];
     var tf = t.split("~");
     if (tf.length >= 8 && tf[0].trim() !== "" && tf[1].trim() !== ""
         && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(tf[6])
@@ -114,7 +163,7 @@ function _preClean(s, station) {
     var parts = t.split(/\s+[-–—]\s+/);
     var dropped = parts.length >= 3 && _namesStation(parts[0], station);
     if (dropped) parts = parts.slice(1);
-    if (parts.length >= 3 || dropped) t = parts[0] + " - " + parts[1];
+    if (parts.length >= 3 || dropped) t = `${parts[0]} - ${parts[1]}${_editionSuffix(parts, station)}`;
     else if (parts.length === 2 && _TAGLINE.test(parts[1])) t = _byArtist(parts[0]) || t;
     return { text: t, dropped: dropped };
 }

@@ -36,6 +36,21 @@ Item {
     property var _mem: null
     // Verdicts since the last ten minutes of unbroken sound.
     property int _strikes: 0
+    property int _sourceGeneration: 0
+    property int _startedGeneration: -1
+
+    // These Supla playlists open buffered at zero, but Qt waits three
+    // six-second segments before sending their first samples.
+    // Setting zero once after buffering releases them at their original position.
+    function _startBufferedHls(generation) {
+        if (generation !== _sourceGeneration || generation === _startedGeneration || !app.isPlaying()
+                || app._tsPaused || app._casting || app._podPlayingKey !== ""
+                || (!app._wantsPlaying && app._previewUrl !== String(player.source))
+                || player.mediaStatus !== MediaPlayer.BufferedMedia || !player.seekable
+                || player.position !== 0 || player.duration !== 0) return;
+        _startedGeneration = generation;
+        player.setPosition(0);
+    }
 
     // A watch is of one run of sound: what the player did before it began
     // vouches for nothing, and what it does after is another watch's.
@@ -82,6 +97,12 @@ Item {
     Connections {
         target: watch.player
         ignoreUnknownSignals: true
+        function onSourceChanged() { watch._sourceGeneration++; }
+        function onMediaStatusChanged() {
+            if (watch.player.mediaStatus === MediaPlayer.BufferedMedia
+                    && /^https:\/\/aud-stream-(?:hitmix|loop|suomipop)\.nm-elemental\.nelonenmedia\.fi\/playlist-256000\.m3u8$/.test(String(watch.player.source)))
+                Qt.callLater(watch._startBufferedHls, watch._sourceGeneration);
+        }
         function onErrorOccurred() { watch._erred(Date.now()); }
     }
 }

@@ -345,6 +345,22 @@ Item {
             compare(win.faceShown, false)
         }
 
+        function test_minimising_the_player_stops_work_for_its_face() {
+            var win = house()
+            popupFor(win)
+            win.detached = true
+            compare(win.faceShown, true)
+            win.showMinimized()
+            tryCompare(win, "visibility", Window.Minimized)
+            compare(win.faceShown, false)
+            // A pinned popup only shows the button to bring the player back.
+            win.popupOpen = true
+            compare(win.faceShown, false)
+            win.showNormal()
+            tryCompare(win, "faceShown", true)
+            compare(shell.born, 1)
+        }
+
         function test_with_the_face_away_the_popup_says_where_it_is_and_brings_it_back() {
             var win = house({ popupOpen: true })
             var popup = popupFor(win)

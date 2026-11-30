@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station search labels every IPRD stream with the directory's guessed bitrate.
+
+history:
+  IPRD assigns 128 kb/s to an MP3 filename regardless of what the station
+  sends. A bitrate search would offer those guesses as stream measurements.
+
+target:
+  package/contents/ui/directorysources.py
+
+find:
+              row["country"] = _text(station.get("country"))
+
+replace:
+              row["country"], row["bitrate"] = _text(station.get("country")), stream.get("bitrate", 0)
+
+expect:
+  Killed by tests/test_directorysources.py::test_iprd_uses_country_and_streams_without_inventing_technical_details. Line-neutral.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The two invisible colour patches keep moving in plain colours.
+
+history:
+  In the viewer their coordinates changed on every sample with both patches hidden.
+
+target:
+  package/contents/ui/PlayerBackdrop.qml
+
+find:
+          readonly property bool drifting: visible && backdrop.motionAllowed
+
+replace:
+          readonly property bool drifting: backdrop.motionAllowed
+
+expect:
+  Killed by tests/test_invariants.py::test_the_colour_choice_stays_a_measured_set.

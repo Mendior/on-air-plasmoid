@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Mark a search result offline whenever its listener sees an error message.
+
+history:
+  A full station answered the preview request but sank to the bottom of the results as unresponsive.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+          function onPreviewFailed(url) {
+              fullRepresentation._webSetAlive(url, 0)
+
+replace:
+          function on_FriendlyErrorChanged() {
+              if (root._friendlyError && root._previewUrl) fullRepresentation._webSetAlive(root._previewUrl, 0)
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The first row sharing the playing station's address wins every retry.
+
+history:
+  Two differently named saved stations shared an address. After the stream returned, the first name replaced the second.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  if (row.name === root.currentStation) { byUrl = k; break; }
+
+replace:
+                  if (byUrl < 0) { byUrl = k; break; }
+
+expect:
+  Killed by test_shared_address_keeps_its_station. Line-neutral.

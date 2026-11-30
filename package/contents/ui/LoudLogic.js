@@ -21,6 +21,8 @@
 // functions; Loudness.qml listens and keeps the numbers.
 .pragma library
 .import "PodcastLogic.js" as PodcastLogic
+.import "RecLogic.js" as RecLogic
+.import "StreamLogic.js" as StreamLogic
 
 // At -18 nineteen of the twenty are turned down and 3.1 dB of the 13.3 is
 // left between them; -16 leaves 5.1 and reaches fourteen. The loudest loses
@@ -275,10 +277,19 @@ function kept(text, saved) {
     return _text(_entries(text).filter(function(e) { return held[e[0]] === true; }));
 }
 
-// The two commands of one reading. o: url, urlPath, scriptPath, seq.
+// Older meters could only mark a playlist as a failed attempt.
+function retryPlaylistMisses(text) {
+    var misses = _entries(text).filter(e => !e[3].length && StreamLogic.streamFormat(e[0], true) === "hls");
+    if (!misses.length) return text;
+    var entries = JSON.parse(text);
+    for (var e of misses) delete entries[e[0]];
+    return JSON.stringify(entries);
+}
+
+// The two commands of one reading. bufferPath is the current HLS capture, if any.
 // Contract: { write, run }, both "" unless url is a web address, the paths
 // are text that is not empty and seq a number from 0 up. write puts the
-// address into urlPath, readable by its owner only, and answers
+// address or the recorder's playlist descriptor into the private urlPath, and answers
 // __LD_URL_OK__ or __LD_URL_FAIL__; run hands the helper urlPath and
 // LISTEN_S and never holds the address. Both end in "# seq".
 function buildAsk(o) {
@@ -288,14 +299,20 @@ function buildAsk(o) {
         return { write: "", run: "" };
     // printf is the shell's own, so the address is on a command line only
     // for the instant this write takes; the helper's line holds the path.
+    var playlist = StreamLogic.streamFormat(a.url, true) === "hls";
+    if (playlist && !Array.from(a.url).every(c => c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127))
+        return { write: "", run: "" };
+    var buffer = playlist && a.bufferPath;
+    var note = playlist && !buffer ? RecLogic.captureConfig(a.url, true) : a.url;
+    var input = buffer ? ` buffer < ${q(buffer)}` : (playlist ? " hls" : "");
     return {
-        write: ": LD_URL; umask 077; printf '%s' " + q(a.url) + " > " + q(a.urlPath)
+        write: ": LD_URL; umask 077; printf '%s' " + q(note) + " > " + q(a.urlPath)
                + " && echo __LD_URL_OK__ || echo __LD_URL_FAIL__; true # " + a.seq,
         // The helper ends itself and removes the file; timeout and rm are
         // for a python that never got that far. -B: the helper imports its
         // neighbour, and no bytecode is left in the widget's own folder.
         run: ": LD_RUN; timeout " + (HELPER_LIMIT_S + 5) + " python3 -B " + q(a.scriptPath) + " " + q(a.urlPath) + " " + LISTEN_S
-             + " 2>/dev/null; rm -f " + q(a.urlPath) + "; true # " + a.seq
+             + input + " 2>/dev/null; rm -f " + q(a.urlPath) + "; true # " + a.seq
     };
 }
 

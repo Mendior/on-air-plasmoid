@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stop takes the full station's word away and leaves its error flag up.
+
+history:
+  The same flag by the other door: a listener who answers "The station is
+  full" with Stop and then plays a file had a red "The stream stopped
+  sending data" under a file that played.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          root._friendlyError = ""; root.isError = false; errorTimer.stop();   // the word and its error end together
+
+replace:
+          root._friendlyError = "";   // the word and its error end together
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in the case
+  test_a_start_or_a_stop_ends_a_full_stations_refusal. Line-neutral.

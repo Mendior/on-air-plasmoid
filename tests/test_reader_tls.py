@@ -143,7 +143,8 @@ def _read_as_if_urllib3(version: str, url: str, pki: dict):
     # urllib3 1.26 hands no server name to the context for an address that
     # is an IP (measured with 1.26.20 on 2026-11-03), and a context that
     # checks host names then refuses every such station with a ValueError.
-    code = ("import sys, runpy, urllib3; urllib3.__version__ = %r; sys.argv = [%r, %r, '']; "
+    code = ("import os, sys, runpy, urllib3; urllib3.__version__ = %r; sys.argv = [%r, %r, '']; "
+            "sys.path.insert(0, os.path.dirname(sys.argv[0])); "
             "runpy.run_path(%r, run_name='__main__')" % (version, str(READER), url, str(READER)))
     env = dict(os.environ, REQUESTS_CA_BUNDLE=pki["ca.pem"])
     return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, env=env)
@@ -178,12 +179,12 @@ def test_a_refusal_behind_a_lapsed_certificate_is_still_a_refusal(pki, serve):
     assert got.stdout == "__NO_ICY__\n", (got.stdout, got.stderr)
 
 
-def test_an_empty_title_behind_a_lapsed_certificate_says_nothing(pki, serve):
+def test_an_explicit_song_end_behind_a_lapsed_certificate_clears_the_display(pki, serve):
     url, handler = serve(pki["lapsed.pem"], pki["leaf.key"])
     handler.title = ""
     got = _read(url, pki)
     assert handler.connections == 1, "the request never got past the certificate"
-    assert got.stdout == "", (got.stdout, got.stderr)
+    assert got.stdout == "__ICY_CLEAR__\n", (got.stdout, got.stderr)
 
 
 def test_a_certificate_nobody_issued_is_still_refused(pki, serve):

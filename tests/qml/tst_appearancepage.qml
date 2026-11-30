@@ -108,6 +108,27 @@ TestCase {
         list = null
         oldBox = null
     }
+    function test_extra_station_directories_can_be_hidden_without_changing_other_controls() {
+        open({})
+        const box = find(page, it => it.text === "Show additional station directories")
+        verify(box !== null, "There must be a directory choice under Appearance")
+        compare(box.checked, true)
+        press(box)
+        compare(page.cfg_showExtraDirectories, false)
+        page.cfg_showExtraDirectories = true
+        compare(box.checked, true)
+    }
+    function test_live_song_search_is_a_separate_opt_in() {
+        open({})
+        const box = find(page, it => it.text === "Search for a song on the radio")
+        verify(box !== null, "The optional live song search needs its own switch")
+        compare(box.checked, false)
+        press(box)
+        compare(page.cfg_showLiveSongSearch, true)
+        compare(page.cfg_showExtraDirectories, true)
+        page.cfg_showExtraDirectories = false
+        compare(box.checked, true)
+    }
 
     function test_the_list_shows_what_the_player_wears_data() {
         return [

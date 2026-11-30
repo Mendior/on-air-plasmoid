@@ -351,15 +351,17 @@ for p in sys.argv[1:]: compile(open(p).read(), p, "exec")' "$PKG/contents/ui/rea
       # drafts out of the scan without having to name them. po/ is twelve
       # languages of not-English, LICENSE is not ours to edit, and the rest
       # of the filter is binaries.
-      # The ignore list holds three real words the dictionary does not know:
+      # The ignore list includes names from the tools and station data:
+      # "setts" is FFmpeg's bitstream filter for packet timestamps,
       # "retuned" (what the caretaker does to a room), and "te", a local
       # holding a title-equality score in SearchLogic. A gate that is red on
       # false positives is a gate people learn to skip, which is the whole
-      # reason this one exists.
+      # reason this one exists. Sting is an artist, versioon marks an
+      # Estonian recording version, and foto is a station's logo filename.
       if (cd "$REPO_DIR" && git ls-files \
             | grep -vE '^(po/|LICENSES/|LICENSE$|screenshots/)' \
             | grep -vE '\.(png|ogg)$' \
-            | xargs -d '\n' codespell --ignore-words-list='unparseable,retuned,te,derails,parem,nd,hart,alph,rade,caf' -q 3); then
+            | xargs -d '\n' codespell --ignore-words-list='unparseable,retuned,te,derails,parem,nd,hart,alph,rade,caf,setts,Sting,versioon,foto' -q 3); then
         echo "codespell OK"
       else echo "preflight FAILED: codespell"; fail=1; fi
     else echo "NB: codespell not installed"; fi

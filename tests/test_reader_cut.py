@@ -123,6 +123,28 @@ def test_a_title_comes_through_this_rig(station):
     assert done.returncode == 0
 
 
+def test_station_ending_its_song_clears_the_display(station):
+    def gap(conn: socket.socket) -> None:
+        conn.sendall(_head("icy-metaint: %d" % METAINT) + _titled(""))
+
+    assert _read(station(gap)).stdout == "__ICY_CLEAR__\n"
+
+
+def test_a_connection_preroll_is_followed_to_the_first_song(station):
+    # A fresh metadata connection gets its own ad even when the audio
+    # connection is already playing the song. Keep reading this connection.
+    def after_intro(conn: socket.socket) -> None:
+        interval = 512
+        def block(raw: bytes) -> bytes:
+            raw += b"\x00" * (-len(raw) % 16)
+            return b"\xff" * interval + bytes([len(raw) // 16]) + raw
+        opening = block(b"StreamTitle='';insertionType='preroll';adw_ad='true';")
+        conn.sendall(_head("icy-metaint: 512") + opening + block(b"") * 14
+                     + block(b"StreamTitle='Artist - On the Air';"))
+
+    assert _read(station(after_intro)).stdout == "Artist - On the Air\t\n"
+
+
 def test_a_reset_in_the_middle_of_the_body_is_not_a_verdict(station):
     def cut(conn: socket.socket) -> None:
         conn.sendall(_head("icy-metaint: %d" % METAINT) + b"\xff" * 3000)

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Save a song that was already on air when the listener began waiting.
+
+history:
+  A title on the first metadata block establishes the current song. Its start was never observed.
+
+target:
+  package/contents/ui/songcapture.py
+
+find:
+              recording = previous is not None and _matches(current, query, artist, title)
+
+replace:
+              recording = _matches(current, query, artist, title)
+
+expect:
+  Killed by test_saves_only_the_next_song_with_both_boundaries.

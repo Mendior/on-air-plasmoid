@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The tap's UP answer is dropped whole while the listener is parked, its
+  port with it.
+
+history:
+  Pause on a FLAC station, tap "behind live", press Play. The capture had
+  started over under the park, its tap had answered, and the answer was
+  thrown away so that nothing would play. Play then started the station as
+  a first player, found a relay with no tap yet and waited for an UP that
+  had already come: "Connecting…" until the listener stopped it.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                  if (relay && active && !shifted) {
+                      relayPort = port;
+
+replace:
+                  if (relay && active && !shifted && !app._tsPaused) {
+                      relayPort = port;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_tap_that_comes_up_under_a_park_is_known_and_silent.
+  Line-neutral.

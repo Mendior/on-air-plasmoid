@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep a mount in the search results after its server reports it missing.
+
+history:
+  Both search views can discard a missing stream, including trying the
+  original URL when only the directory's resolved address has disappeared.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+      if (status === 404 || status === 410) return 0;
+
+replace:
+      if (status === 410) return 0;
+
+expect:
+  Killed by tests/qml/tst_configaudiosearch.qml::test_search_keeps_uncertain_streams_and_skips_missing_mounts.

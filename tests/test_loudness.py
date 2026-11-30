@@ -295,19 +295,20 @@ def _start(tmp_path: Path, address: str, seconds: int = 2) -> tuple:
 
 def _children(pid: int) -> list[tuple[int, str]]:
     """(pid, command line) of every process whose parent is `pid`."""
-    found = []
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdigit():
-            continue
+    children: set[int] = set()
+    for listing in Path(f"/proc/{pid}/task").glob("*/children"):
         try:
-            stat = (entry / "stat").read_text()
-            cmd = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode()
-        except OSError:
+            children.update(int(child) for child in listing.read_text().split())
+        except (FileNotFoundError, ProcessLookupError):
             continue
-        # The command's name is in brackets and may hold spaces; the parent
-        # is the second field after it.
-        if int(stat.rsplit(")", 1)[1].split()[1]) == pid:
-            found.append((int(entry.name), cmd.strip()))
+    found = []
+    for child in sorted(children):
+        try:
+            cmd = Path(f"/proc/{child}/cmdline").read_bytes()
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        command = cmd.replace(b"\0", b" ").decode(errors="surrogateescape").strip()
+        found.append((child, command))
     return found
 
 
@@ -347,6 +348,29 @@ def test_the_reading_is_the_standards(tmp_path, station):
     assert not note.exists(), "the address file is left lying"
     quiet, _rc, _note, _took = _ask(tmp_path, station(_answer(_tone(0.05, 4))))
     assert abs(float(quiet) - -26.0) <= 0.2, quiet
+
+
+@needs_ffmpeg
+def test_a_growing_capture_is_measured_without_reconnecting(tmp_path, station):
+    url = station(_answer(b"", "404 Not Found"))
+    note = tmp_path / "address"
+    note.write_text(url)
+    audio = _tone(0.5, 8)
+    path = tmp_path / "capture"
+    path.write_bytes(audio[:SECOND])
+    with path.open("rb") as capture, subprocess.Popen(
+        [sys.executable, str(HELPER), str(note), "2", "buffer"], stdin=capture,
+        stdout=subprocess.PIPE, text=True,
+    ) as meter:
+        time.sleep(0.4)
+        assert meter.poll() is None, "The writer has only delivered one second"
+        with path.open("ab") as writer:
+            writer.write(audio[SECOND:])
+        out, _ = meter.communicate(timeout=10)
+    assert meter.returncode == 0
+    assert float(out) == pytest.approx(-6.0, abs=0.2)
+    assert station.calls == 0
+    assert not note.exists()
 
 
 @needs_ffmpeg

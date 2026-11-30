@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave a chip that has no "interactive" property enabled.
+history:
+  On Frameworks older than 6.16 the codec and bitrate chips of a search row are disabled, as they were up to 2026.44.
+target:
+  package/contents/ui/config/configSearch.qml
+find:
+          else
+              chip.enabled = false
+replace:
+          else
+              chip.checkable = false
+expect:
+  Killed by tests/qml/tst_configaudiosearch.qml::test_a_row_chip_is_a_label_on_every_frameworks.

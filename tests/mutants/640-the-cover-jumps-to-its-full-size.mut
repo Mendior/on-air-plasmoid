@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Opening or closing the larger picture jumps to the other size in one frame.
+
+history:
+  A 124-pixel cover occupied 356 pixels on the first frame after a click.
+  Disabling the transition reproduces that jump with desktop animations on.
+
+target:
+  package/contents/ui/CoverTouch.qml
+
+find:
+          enabled: touch.zoomDuration > 0 && touch.largerOffered && touch.visible
+
+replace:
+          enabled: false
+
+expect:
+  Killed by tests/qml/tst_covertouch.qml::test_zoom_passes_through_sizes_between_the_page_and_the_full_picture.

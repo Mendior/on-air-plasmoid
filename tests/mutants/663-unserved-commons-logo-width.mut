@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Hand the station list an unsupported Wikimedia thumbnail width.
+
+history:
+  KEXP's directory image returned HTTP 400 for 1890 pixels; the same file rendered at 250 pixels.
+
+target:
+  package/contents/ui/FaviconLogic.js
+
+find:
+      if (thumb) return thumb;
+
+replace:
+      if (thumb) return icon;
+
+expect:
+  Killed by tst_faviconlogic::test_commons_thumbnail_keeps_the_same_file_at_a_served_width.

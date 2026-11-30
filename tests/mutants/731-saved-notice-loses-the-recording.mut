@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Drop the saved path from the recording notification.
+history:
+  A completed timer must open its own file even after the station address changed.
+target:
+  package/contents/ui/RecordingEngine.qml
+find:
+  if (recTitle !== "") app.notify(recTitle, recText, recIcon, recOk ? recFile : "");
+replace:
+  if (recTitle !== "") app.notify(recTitle, recText, recIcon);
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_station_moved_mid_capture_is_still_the_captures_own.

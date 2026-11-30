@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The title cleaner starts with the built-in tools available.
+
+history:
+  An empty approval list still exposed 25 tools in the installed Claude CLI.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  --tools '' --allowedTools '' --strict-mcp-config
+
+replace:
+  --allowedTools '' --strict-mcp-config
+
+expect:
+  Killed by tests/test_invariants.py::test_the_title_cleaner_starts_without_tools. Line-neutral.

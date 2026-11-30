@@ -10,6 +10,36 @@ import "../../package/contents/ui/CoverLogic.js" as CL
 TestCase {
     name: "CoverLogic"
 
+    function test_only_the_broadcasters_cover_for_the_playing_mount_is_promoted() {
+        var stream = "https://stream.radioparadise.com/mellow-flacm"
+        var sleeve = "http://img.radioparadise.com/covers/l/7058.jpg"
+        compare(CL.stationSleeve(stream, sleeve), sleeve.replace("http:", "https:"))
+        compare(CL.stationSleeve("https://other.example/live", sleeve), "")
+        compare(CL.stationSleeve(stream, "https://img.radioparadise.com/logo.jpg"), "")
+        compare(CL.stationSleeve(stream, "https://radioparadise.com/music/song/38143"), "")
+        compare(CL.stationSleeve(stream, "https://other.example/covers/l/7058.jpg"), "")
+    }
+
+    function test_saved_flac_accepts_its_song_cover() {
+        var sleeve = "https://img.radioparadise.com/covers/l/7058.jpg"
+        compare(CL.stationSleeve("https://stream.radioparadise.com/mellow-flac", sleeve), sleeve)
+        compare(CL.stationSleeve("https://other.example/mellow-flac", sleeve), "")
+    }
+
+    function test_saved_flac_ignores_a_late_cover_from_the_previous_song() {
+        var stream = "https://stream.radioparadise.com/mellow-flac"
+        compare(CL.staleSleeveReply(stream, "Old", "New", "Old\told-cover"), true)
+        compare(CL.staleSleeveReply(stream, "Old", "New", "New\tnew-cover"), false)
+    }
+
+    function test_the_late_answer_from_the_previous_song_stays_with_that_song() {
+        var stream = "https://stream.radioparadise.com/mellow-flacm"
+        compare(CL.staleSleeveReply(stream, "Old", "New", "Old\told-cover"), true)
+        compare(CL.staleSleeveReply(stream, "Old", "New", "New\tnew-cover"), false)
+        compare(CL.staleSleeveReply(stream, "Old", "Old", "New\tnew-cover"), false)
+        compare(CL.staleSleeveReply("https://other.example/live", "Old", "New", "Other\t"), false)
+    }
+
     // What the page's frame does to a picture: the smaller side fills it,
     // the other hangs over and is cut. A square cover is simply its size.
     function test_a_picture_covers_its_frame_in_its_own_shape() {
@@ -197,18 +227,42 @@ TestCase {
     // The page keeps the addresses whose picture failed to load, and puts a
     // new set in place of the old one for every address it adds.
     function test_an_address_is_added_to_a_copy_of_the_set() {
-        var before = { "http://x/a.jpg": true }
-        var after = CL.marked(before, "http://x/b.jpg")
+        var before = CL.marked({}, "http://x/a.jpg", 1200)
+        var after = CL.marked(before, "http://x/b.jpg", 1201)
         compare(Object.keys(after).sort(), ["http://x/a.jpg", "http://x/b.jpg"])
-        verify(after["http://x/b.jpg"] === true)
+        verify(CL.failedRecently(after, "http://x/b.jpg", 1201))
         verify(after !== before)
         compare(Object.keys(before), ["http://x/a.jpg"])
         compare(Object.keys(CL.marked({}, "http://x/b.jpg")), ["http://x/b.jpg"])
         compare(Object.keys(CL.marked(before, "http://x/a.jpg")), ["http://x/a.jpg"])
         compare(Object.keys(CL.marked(undefined, "http://x/b.jpg")), ["http://x/b.jpg"])
         compare(Object.keys(CL.marked(null, "http://x/b.jpg")), ["http://x/b.jpg"])
-        var many = {}
-        for (var i = 0; i < 500; i++) many["http://x/" + i] = true
-        compare(Object.keys(CL.marked(many, "http://x/new")).length, 501)
+    }
+
+    function test_a_station_left_playing_retains_only_recent_picture_failures() {
+        var failed = {}
+        for (var i = 0; i < 2000; i++)
+            failed = CL.marked(failed, "http://x/" + i, 1000 + i)
+        compare(Object.keys(failed).length, 64)
+        verify(!CL.failedRecently(failed, "http://x/0", 3100))
+        verify(CL.failedRecently(failed, "http://x/1999", 3100))
+        failed = CL.marked(failed, "http://x/1936", 3100)
+        failed = CL.marked(failed, "http://x/2000", 3101)
+        compare(Object.keys(failed).length, 64)
+        verify(CL.failedRecently(failed, "http://x/1936", 3101))
+        verify(!CL.failedRecently(failed, "http://x/1937", 3101))
+    }
+
+    function test_the_same_sleeve_can_load_after_a_network_outage() {
+        var key = "http://x/sleeve.jpg"
+        var at = 1000
+        var failed = CL.marked({}, key, at)
+        verify(CL.failedRecently(failed, key, at))
+        verify(CL.failedRecently(failed, key, at + 299999))
+        verify(!CL.failedRecently(failed, key, at + 300000))
+        verify(!CL.failedRecently(failed, key, at - 1))
+        // If the next play fails too, the fallback stays put for another five minutes.
+        failed = CL.marked(failed, key, at + 300000)
+        verify(CL.failedRecently(failed, key, at + 300001))
     }
 }

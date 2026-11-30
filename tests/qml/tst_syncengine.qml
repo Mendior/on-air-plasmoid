@@ -5008,10 +5008,24 @@ Item {
         verify(!r4.e._earWindowOpen());
     }
 
-    function test_the_ears_window_expires_and_the_settle_resumes_duty() {
+    function test_the_ears_window_expires_and_the_settle_resumes_duty_data() {
+        return [
+            { tag: "ten minutes passed", minutes: -11, restart: false },
+            { tag: "clock turned back during play", minutes: 60, restart: false },
+            { tag: "clock turned back before startup", minutes: 60, restart: true }
+        ];
+    }
+
+    function test_the_ears_window_expires_and_the_settle_resumes_duty(data) {
         var r = settleRig();
         r.e.setSyncOffset(145);
-        r.e._earSetAt = Date.now() - 11 * 60 * 1000;   // eleven minutes ago
+        r.cfg.syncEarSetAt = Date.now() + data.minutes * 60000;
+        if (data.restart) {
+            r.e._loadEarWindow();
+            compare(r.cfg.syncEarSetAt, 0);  // even in a room that stays idle
+        } else {
+            r.e._earSetAt = r.cfg.syncEarSetAt;
+        }
         r.e._earLessonLeft = 0;                        // lesson long since done
         r.e._settleTick();
         r.e.handleExec(": PW_DRIFT;", settleEars(1460, 1563), "");   // +103
@@ -5020,6 +5034,11 @@ Item {
         r.e._settleTick();
         r.e.handleExec(": PW_DRIFT;", settleEars(1452, 1552), "");   // +100
         compare(JSON.parse(r.cfg.syncOffsetMap)[btMac], 245);        // 145 + median 100
+        if (data.minutes > 0) {
+            // A later restart, when the clock has caught up, must not
+            // give the old hand another ten minutes.
+            compare(r.cfg.syncEarSetAt, 0);
+        }
     }
 
 

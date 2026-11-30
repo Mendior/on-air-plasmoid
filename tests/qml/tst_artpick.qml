@@ -15,6 +15,14 @@ TestCase {
         return list.map(function(r) { return { artist: r[0], title: r[1] } })
     }
 
+    function test_the_named_recording_wins_over_another_edition_of_the_song() {
+        var studio = ["Queen", "Radio Ga Ga"]
+        var concert = ["Queen", "Radio Ga Ga (Live Aid)"]
+        compare(SL.artPick("Queen", concert[1], _rows([studio, concert]), true), 1)
+        compare(SL.artPick("Queen", studio[1], _rows([concert, studio]), true), 1)
+        compare(SL.artPick("Queen", concert[1], _rows([studio]), true), 0)
+    }
+
     function test_the_art_fold_forgets_quote_style_ampersands_and_punctuation() {
         compare(SL.artFold("Guns N` Roses"), "guns n roses")
         compare(SL.artFold("Guns N’ Roses"), SL.artFold("Guns N' Roses"))

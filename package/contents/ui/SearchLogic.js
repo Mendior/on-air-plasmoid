@@ -8,6 +8,7 @@
 // fetches and renders; this file matches, ranks and reads probe answers.
 .pragma library
 .import "HostGuard.js" as HostGuard
+.import "TrackLogic.js" as TrackLogic
 
 // The case- and accent-blind form both sides of every comparison use:
 // "Järviradio" and "jarviradio" are the same station to a searcher.
@@ -149,14 +150,17 @@ function isProbeSafeHost(url) {
 
 // One probe answer, read at the response headers. Dead is ONLY what
 // stream hosts actually say about a mount that is gone: not found,
-// forbidden (geo-blocks read this way), gone. Everything else stays
+// or gone. A 403 can depend on the listener or on a CDN policy. It stays
 // unknown — 5xx hiccups, 429, timeouts, ICY status lines Qt cannot
 // parse, and the non-standard codes CDNs throttle with (a living
 // national station answered 460 to every fresh connection the moment
 // a rate limiter woke up; a throttle is not a death certificate).
-function probeVerdict(status) {
-    if (status >= 200 && status < 400) return 1;
-    if (status === 403 || status === 404 || status === 410) return 0;
+function probeVerdict(status, contentType) {
+    if (status === 404 || status === 410) return 0;
+    if (status === 200 || status === 206) {
+        const mime = String(contentType || "").split(";")[0].trim().toLowerCase();
+        if (/^audio\//.test(mime) || /^application\/(?:ogg|x-mpegurl|vnd\.apple\.mpegurl)$/.test(mime)) return 1;
+    }
     return -1;
 }
 
@@ -486,7 +490,8 @@ function reading(q, mode, resolve, plain) {
 //   the whole text names (in the All and Country modes, the only ones that
 //   use it) and the fence the text names. Nothing typed has one key.
 function readingKey(q, mode, resolve) {
-    var r = reading(q, mode, resolve);
+    var audio = audioQuery(q, resolve);
+    var r = reading(audio ? audio.text : q, mode, resolve);
     var whole = (mode === "all" || mode === "country") ? r.cc : "";
     return JSON.stringify(r.scoped === null ? [whole] : [whole, r.scoped.cc, r.scoped.text]);
 }
@@ -781,8 +786,13 @@ function downloadPick(query, titles) {
         return w.length >= 3 && !/^\d+$/.test(w)
     })
     var best = -1, bestScore = -1
+    const required = TrackLogic.downloadTitleParts(query).map(part => ` ${_nameTokens(artSpelling(part)).join(" ")} `);
     for (var i = 0; i < titles.length; i++) {
         var tf = fold(titles[i])
+        if (required.length) {
+            const wordsInTitle = ` ${_nameTokens(artSpelling(tf)).join(" ")} `;
+            if (!required.every(part => wordsInTitle.includes(part))) continue;
+        }
         var tNums = tf.match(/\d+/g) || []
         var ok = true
         for (var n = 0; n < qNums.length; n++)
@@ -945,6 +955,7 @@ function artArtistScore(wantArtist, gotArtist) {
 }
 
 var _JOINS = { ",": true, "and": true, "feat": true, "ft": true, "featuring": true, "with": true, "vs": true, "x": true };
+var _EARTH_WIND_FIRE = /^earth,? wind and fire$/;
 
 // Whether two words of two credits are one word. Any two that join
 // performers are: a station's "feat." is a catalogue's "&", and a slash in
@@ -1040,6 +1051,7 @@ function _wordRun(a, b) {
 function artPick(wantArtist, wantTitle, cands, requireTitle) {
     if (!cands || cands.length === 0) return -1;
     var wa = artFold(wantArtist);
+    var wanted = artFold(wantTitle), wantCore = artCoreTitle(wantTitle);
     var best = -1, bestScore = 0;
     for (var i = 0; i < cands.length; i++) {
         var c = cands[i] || {};
@@ -1058,7 +1070,6 @@ function artPick(wantArtist, wantTitle, cands, requireTitle) {
         // part of a longer name with the same two, and 1 for the artist
         // whole with another song. A part of a name without the song ranks
         // 0, which the > below never takes: see artArtistScore.
-        var wantCore = artCoreTitle(wantTitle);
         var candCore = artCoreTitle(c.title);
         var te = 0;
         if (wantCore !== "" && wantCore === candCore) te = 3;
@@ -1066,6 +1077,11 @@ function artPick(wantArtist, wantTitle, cands, requireTitle) {
         var score;
         if (wa !== "") {
             var ae = artArtistScore(wantArtist, c.artist);
+            // Groove FM omits the comma in this band's name. Both catalogues
+            // keep it. Only a matching song supports this spelling; commas
+            // in other credits can separate different performers.
+            if (ae === 0 && te === 3 && _EARTH_WIND_FIRE.test(wa)
+                    && _EARTH_WIND_FIRE.test(artFold(c.artist))) ae = 2;
             if (ae === 0 || (requireTitle === true && te === 0)) continue;
             score = ae === 1 ? te : (te === 0 ? 1 : te + 3);
         } else {
@@ -1075,6 +1091,9 @@ function artPick(wantArtist, wantTitle, cands, requireTitle) {
             if (te === 0) continue;
             score = te;
         }
+        // Where the artist and core title tie, prefer the named recording.
+        // "Radio Ga Ga" and "Radio Ga Ga (Live Aid)" have different sleeves.
+        score = score * 2 + (te === 3 && wanted === artFold(c.title) ? 1 : 0);
         if (score > bestScore) { best = i; bestScore = score; }
     }
     return best;
@@ -1611,7 +1630,11 @@ function urlKey(url) {
     var port = m[1].toLowerCase() === "https" ? ":443" : ":80";
     var host = m[2].toLowerCase();
     if (host.slice(-port.length) === port) host = host.slice(0, -port.length);
-    return host + m[3].replace(/\/+$/, "") + m[4];
+    var path = m[3].replace(/\/+$/, "");
+    if (host.endsWith(".stream.laut.fm") && /^\/[a-z0-9_-]+$/.test(path)
+            && host === `${path.slice(1).replace(/_/g, "").replace(/^-+|-+$/g, "")}.stream.laut.fm`)
+        host = "stream.laut.fm";
+    return host + path + m[4];
 }
 
 // Whether a directory row is a station the list already holds. The popup
@@ -1620,24 +1643,27 @@ function urlKey(url) {
 // default stations, four came back under "From the web" beside their saved
 // selves, Groove Salad saved at ice3.somafm.com and listed at ice2 under the
 // same uuid, and a star then saved the twin.
-// Contract: knownStationAt(savedRows, row) is the index of the first saved
-//   row ({hostname, prev, uuid}) that holds one of the row's two addresses
-//   (url_resolved, url) as its hostname or its prev, by urlKey, or carries the
-//   row's stationuuid; -1 for none. An empty address or an empty uuid matches
+// Contract: the first saved row with the directory UUID wins. Without a UUID
+//   match, take the first hostname or prev matching url_resolved or url by
+//   urlKey, or -1 for none. An empty address or an empty uuid matches
 //   nothing. No list, no row and rows that are no objects answer -1.
 function knownStationAt(savedRows, row) {
     if (!Array.isArray(savedRows) || row === null || typeof row !== "object") return -1;
     var text = function(v) { return typeof v === "string" ? v.trim() : ""; };
     var a = urlKey(text(row.url_resolved)), b = urlKey(text(row.url)), id = text(row.stationuuid);
+    var firstAddress = -1;
     for (var i = 0; i < savedRows.length; i++) {
         var s = savedRows[i];
         if (s === null || typeof s !== "object") continue;
         if (id !== "" && text(s.uuid) === id) return i;
+        if (firstAddress !== -1) continue;
         var at = urlKey(text(s.hostname)), was = urlKey(text(s.prev));
-        if (at !== "" && (at === a || at === b)) return i;
-        if (was !== "" && (was === a || was === b)) return i;
+        if ((at !== "" && (at === a || at === b)) || (was !== "" && (was === a || was === b))) {
+            if (id === "") return i;
+            firstAddress = i;
+        }
     }
-    return -1;
+    return firstAddress;
 }
 
 // Whether the list holds the row's station, for the results, which drop it.
@@ -1667,8 +1693,25 @@ function knownStation(savedRows, row, named) {
 // are bps; only what is clearly bps is scaled. A cutoff at 1000 once turned a
 // 1411 kbps lossless stream into "1 kb/s".
 function kbps(raw) {
-    var n = parseInt(raw, 10) || 0;
+    const n = typeof raw === "string" && /^\d+$/.test(raw.trim()) ? Number(raw) : raw;
+    if (!Number.isSafeInteger(n) || n <= 0) return 0;
     return n >= 8000 ? Math.round(n / 1000) : n;
+}
+
+// Nelonen names its fixed AAC renditions by the encoder's rate in bits/s.
+// Its master playlist lists transport bandwidth, which includes overhead.
+function nelonenRenditionKbps(url) {
+    const rendition = /^https?:\/\/aud-stream-[a-z0-9-]+\.nm-elemental\.nelonenmedia\.fi\/(?:playlist|master)-(128|256)000\.m3u8(?:[?#].*)?$/i.exec(String(url));
+    return rendition ? Number(rendition[1]) : 0;
+}
+
+// Use the address the player will open. A redirect to another station
+// must never inherit the old mount's encoder settings.
+function stationRendition(row) {
+    if (!row) return row;
+    const rate = nelonenRenditionKbps(row.url_resolved || row.hostname || row.url);
+    if (!rate || (row.bitrate === rate && row.codec === "AAC")) return row;
+    return Object.assign({}, row, {bitrate: rate, codec: "AAC"});
 }
 
 // What a row's number says about its SOUND. For ordering only: the row still
@@ -1679,10 +1722,103 @@ function kbps(raw) {
 // that led name=rock is Radio Club 80's Ogg FLAC at 96 kHz, 2 x 16 x 96 000,
 // a true number.
 function soundRate(row) {
-    var r = row || {}, k = kbps(r.bitrate);
+    var r = stationRendition(row) || {}, k = kbps(r.bitrate);
     if (k <= 0) return 0;
     if (k <= 2000) return k;
     return /^(OGG|FLAC)$/i.test(String(r.codec || "").trim()) ? k : 0;
+}
+
+// A bare number can be a station name. Only a bitrate with a bit unit or a
+// separate codec word belongs to the audio filter. An all-caps unit follows
+// Caps Lock input (KB/S). Mixed case still distinguishes bytes (kB/s), and
+// "kBit/s" is bits: the Search settings page prints its rates that way.
+function queryKbps(value, unit) {
+    const n = Number(value.replace(",", "."));
+    // At most three decimal places in megabits, so the result is whole kb/s.
+    return unit[0].toLowerCase() === "m" ? Math.round(n * 1000) : n;
+}
+
+function audioQuery(raw, resolve) {
+    if (typeof raw !== "string") return null;
+    var text = raw.trim();
+    var rateTerm = /(^|\s)(?:(>=|<=|≥|≤)\s*)?(\d+(?:[.,]\d{1,3})?)(?:\s*[-–]\s*(\d+(?:[.,]\d{1,3})?))?(\+)?\s*([kKmM](?:b\/s|bps|[bB]it\/s)|[KM](?:B\/S|BPS|BIT\/S))(?=\s|$)/;
+    var codecTerm = /(^|\s)(AAC\+|AAC|FLAC|MP3|OGG|OPUS)(?=\s|$)/i;
+    var rate = rateTerm.exec(text);
+    var codec = codecTerm.exec(text);
+    if (!rate && !codec) return null;
+    var min = 0, max = 0;
+    if (rate) {
+        const operator = rate[2], end = rate[4], plus = rate[5];
+        if ((operator && (end || plus)) || (end && plus) || /[<>=≥≤+-]\s*$/.test(text.slice(0, rate.index))) return null;
+        const startRate = queryKbps(rate[3], rate[6]);
+        const endRate = end ? queryKbps(end, rate[6]) : startRate;
+        if (!Number.isSafeInteger(startRate) || !Number.isSafeInteger(endRate) || startRate <= 0 || endRate < startRate) return null;
+        min = operator === "<=" || operator === "≤" ? 0 : startRate;
+        max = plus || operator === ">=" || operator === "≥" ? 0 : endRate;
+        text = text.replace(rateTerm, " ");
+        if (rateTerm.test(text)) return null;
+    }
+    if (codec) {
+        text = text.replace(codecTerm, " ");
+        if (codecTerm.test(text)) return null;
+    }
+    text = text.trim().replace(/\s+/g, " ");
+    const place = /^(?:in|from) (.+)$/i.exec(text);
+    if (place) {
+        const cc = typeof resolve === "function" ? resolve(place[1]) : countryCode(place[1], countryAliases(), null);
+        if (typeof cc === "string" && /^[A-Z]{2}$/.test(cc)) text = place[1];
+    }
+    return {text: text, min: min, max: max, codec: codec ? codec[2].toUpperCase() : ""};
+}
+
+// The directory can store both 320 and 320000 for 320 kb/s. Ask once for
+// the enclosing raw range. audioMatches checks both normalized endpoints.
+// For FLAC alone use the directory codec. When a name or rate can narrow
+// the request, retain stations that identify their FLAC feed by name or path.
+function audioParams(spec, namedCountry, stationName) {
+    if (!spec) return "";
+    // Radio Browser lists the fixed Finnish AAC streams without a rate or
+    // codec. A country and station name already bound this request. Check
+    // its rows here when one of those renditions could satisfy the query.
+    if (namedCountry === "FI" && (!spec.codec || spec.codec === "AAC")
+            && [128, 256].some(rate => (!spec.min || rate >= spec.min) && (!spec.max || rate <= spec.max))) return "";
+    // A worldwide name search can also afford to check the returned rows
+    // for an exact encoder rate. Keep broad genre and bitrate searches on
+    // the directory's own index.
+    if (!namedCountry && stationName && spec.min === spec.max && [128, 256].includes(spec.min)
+            && (!spec.codec || spec.codec === "AAC") && !isGenreWord(stationName) && !facetQuery(stationName)) {
+        const word = _nameTokens(askWord(stationName)).join("");
+        if (word.length >= 4 && /[^0-9]/.test(word) && !NAME_WORDS[word] && !isGenreWord(word)
+                && !countryCode(word, countryAliases(), null)) return "";
+    }
+    var qs = "";
+    if (spec.min || spec.max) qs += `&bitrateMin=${spec.min || 1}`;
+    if (spec.max) qs += `&bitrateMax=${spec.max * 1000 + 499}`;
+    if (spec.codec && !(spec.codec === "FLAC" && (spec.text || spec.min || spec.max)))
+        qs += `&codec=${uriPart(spec.codec)}`;
+    return qs;
+}
+
+function stationSaysFlac(row, codec) {
+    if (codec === "FLAC") return true;
+    if (codec && codec !== "OGG" && codec !== "UNKNOWN") return false;
+    if (/\bFLAC\b/i.test(String(row.name || ""))) return true;
+    // Older saved rows use hostname. A host, query or fragment can mention
+    // FLAC on any stream; only the file extension in the path counts here.
+    const path = /^https?:\/\/[^/?#\s]+\/[^?#\s]*\.flac(?:[?#]|$)/i;
+    return [row.hostname, row.url_resolved, row.url].some(url => typeof url === "string" && path.test(url));
+}
+
+function audioMatches(row, spec) {
+    if (!spec) return true;
+    if (!row) return false;
+    row = stationRendition(row);
+    var codec = String(row.codec || "").trim().toUpperCase();
+    const flac = stationSaysFlac(row, codec);
+    if (spec.codec && codec !== spec.codec && !(spec.codec === "FLAC" && flac)) return false;
+    if (!spec.min && !spec.max) return true;
+    var rate = flac ? kbps(row.bitrate) : soundRate(row);
+    return rate > 0 && rate >= spec.min && (!spec.max || rate <= spec.max);
 }
 
 // Whether a query string asks the directory for its bitrate order.

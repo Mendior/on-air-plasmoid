@@ -9,12 +9,40 @@
 // mount of the same station exists. Pure functions; the XHR plumbing and
 // caches stay with the engine.
 .pragma library
+.import "SearchLogic.js" as SearchLogic
 
 function hostOf(url) {
     // Strip userinfo and keep IPv6 brackets whole — "user@host" or
     // "[::1]:8000" would otherwise yield the wrong host.
     const m = String(url).match(/^https?:\/\/(?:[^\/?#@]*@)?(\[[^\]]*\]|[^\/:?#]+)/i);
     return m ? m[1].toLowerCase() : "";
+}
+
+// Radio Paradise publishes several independent programs on the same servers.
+// Its stream picker names the program in the mount and the encoding after it.
+function radioParadiseMix(url) {
+    const address = /^https?:\/\/stream(?:-[a-z]+\d+)?\.radioparadise\.com(?::(?:80|443))?\/([^/?#]+)(?:[?#].*)?$/i.exec(String(url));
+    if (!address) return "";
+    const mount = address[1];
+    if (/^(?:flac(?:m|bg)?|(?:aac|mp3)-\d+|ogg-192m)$/.test(mount)) return "main";
+    if (mount === "serenity" || mount === "sanctuary") return mount;
+    const named = /^(mellow|rock|global|beyond|velvet|parasoul|serenity|kfat|radio2050|eclectic|world-etc)-(?:flac(?:m|bg)?|32|64|128|192|320)$/.exec(mount);
+    return named ? named[1] : "";
+}
+
+function matchesRadioParadiseMix(saved, candidate) {
+    const mix = radioParadiseMix(saved);
+    return !mix || radioParadiseMix(candidate) === mix;
+}
+
+function nelonenRenditionKbps(url) {
+    return SearchLogic.nelonenRenditionKbps(url);
+}
+
+// Groove FM reports Playing on a direct Qt HLS connection, but the audio
+// stays silent until the relay takes over. HitMix plays directly.
+function needsHlsRelay(url) {
+    return /^https?:\/\/aud-stream-groove\.nm-elemental\.nelonenmedia\.fi\/playlist-256000\.m3u8(?:[?#].*)?$/i.test(String(url));
 }
 
 function baseDomain(domain) {
@@ -38,7 +66,7 @@ function baseDomain(domain) {
 // a wrong guess costs nothing.
 function streamFormat(url, strict) {
     const lower = String(url).toLowerCase();
-    const noQuery = lower.split("?")[0];
+    const noQuery = lower.split(/[?#]/, 1)[0];
     if (noQuery.endsWith(".m3u8")) return "hls";
     if (noQuery.endsWith(".m3u")) return "playlist";
     if (noQuery.endsWith(".pls")) return "playlist";
@@ -53,11 +81,19 @@ function streamFormat(url, strict) {
     return "unknown";
 }
 
-// radio-browser reports bitrate sometimes in kbps, sometimes in bps.
-function _bitrateOf(r) {
-    let br = parseInt(r.bitrate) || 0;
-    if (br >= 8000) br = Math.round(br / 1000);
-    return br;
+function _audioCodec(label, format) {
+    const codec = String(label || "").trim().toLowerCase();
+    if (/^(aacp?|aac\+|aac-lc|he-aac(?:v2)?)$/.test(codec)) return "aac";
+    if (/^(mp3|flac|opus|vorbis)$/.test(codec)) return codec;
+    if (codec === "ogg" && format !== "flac" && format !== "opus") return "ogg";
+    return format;
+}
+
+function _compatibleCodecs(a, b) {
+    if (a === b || a === "unknown" || b === "unknown") return true;
+    // The directory also uses OGG for the container alone.
+    const insideOgg = a === "ogg" ? b : (b === "ogg" ? a : "");
+    return /^(flac|opus|vorbis)$/.test(insideOgg);
 }
 
 // Given a radio-browser search answer, the station's display name and the
@@ -79,13 +115,15 @@ function pickBitrateUpgrade(results, stationName, origUrl) {
     // rotating edge of the same station.
     const fold = (u) => (u || "").toString().replace(/^https?:\/\//i, "").replace(/\/$/, "").toLowerCase();
     let origBr = 0;
+    let origCodec = origFmt;
     let foundOrig = false;
     for (const r of results) {
         const rn = (r.name || "").replace(/\s+/g, " ").trim().toLowerCase();
         if (rn !== nameLower) continue;
         if (origUrlNoProto === "") break;
         if (fold(r.url_resolved) !== origUrlNoProto && fold(r.url) !== origUrlNoProto) continue;
-        origBr = _bitrateOf(r);
+        origBr = SearchLogic.soundRate(r);
+        origCodec = _audioCodec(r.codec, origFmt);
         foundOrig = true;
         break;
     }
@@ -107,6 +145,7 @@ function pickBitrateUpgrade(results, stationName, origUrl) {
         const url = (r.url_resolved || r.url || "").toString();
         if (!url) continue;
         if (baseDomain(hostOf(url)) !== origBase) continue;
+        if (!matchesRadioParadiseMix(orig, url)) continue;
         const urlFmt = streamFormat(url);
         // Reject playlist wrappers — Qt may follow them but our
         // ICY reader cannot, and HLS support differs by backend.
@@ -114,8 +153,8 @@ function pickBitrateUpgrade(results, stationName, origUrl) {
         // Don't silently switch codecs (mp3→aac etc).
         if (origFmt !== "unknown" && urlFmt !== "unknown"
             && origFmt !== urlFmt) continue;
-        const br = _bitrateOf(r);
-        if (br <= 0 || br > 2000) continue;
+        if (!_compatibleCodecs(origCodec, _audioCodec(r.codec, urlFmt))) continue;
+        const br = SearchLogic.soundRate(r);
         if (br > bestBr) {
             bestBr = br;
             bestUrl = url;

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A player that stays in LoadedMedia never gets its decoder clock sampled.
+
+history:
+  The Finnish HitMix stream stayed loaded while its audio played. The
+  open panel kept saying Connecting even after a whole song.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+        running: root.faceShown && isPlaying() && !fullRepresentation._localPlayback && !root._casting
+
+replace:
+        running: root.faceShown && fullRepresentation._streamActive && !fullRepresentation._localPlayback && !root._casting
+
+expect:
+  Killed by tests/test_stream_footer.py::test_loaded_live_stream_in_the_open_footer.

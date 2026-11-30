@@ -23,6 +23,20 @@ function _row(s, idx) {
     }
 }
 
+// Both strings are folded station names. Short callsigns and channel numbers
+// are too easy to exchange with a different station.
+function _swappedLetters(name, query) {
+    if (query.length < 5 || name.length !== query.length) return false
+    for (let i = 0; i < name.length - 1; i++) {
+        if (name[i] === query[i]) continue
+        const a = name[i], b = name[i + 1]
+        return a !== a.toUpperCase() && b !== b.toUpperCase()
+               && a === query[i + 1] && b === query[i]
+               && name.slice(i + 2) === query.slice(i + 2)
+    }
+    return false
+}
+
 // The rows the filtered model should show, given the stations, the
 // favorites order and the current filter. favOnly follows favoriteNames'
 // OWN order (the reorder controls work on exactly the order on screen),
@@ -36,15 +50,41 @@ function _row(s, idx) {
 // row under "estonia" and under "jazz". Without text every row shows anyway,
 // and the favourites view still shows favourites alone.
 function buildFilteredRows(stations, favoriteNames, filterRaw, favOnly, named) {
-    const filter = SearchLogic.fold(filterRaw)
+    const audio = SearchLogic.audioQuery(filterRaw)
+    const text = audio ? audio.text : filterRaw
+    const filter = SearchLogic.fold(text)
+    const words = SearchLogic.words(text)
+    // Everything that was typed, when a codec word in it may be part of a
+    // name. "Opus 94" is an MP3 station and "MP3 Hits" sends AAC: read as 94
+    // in Opus and hits in MP3, neither was in its own list, where 2026.44
+    // found both by name. A rate with its unit is never a name: a saved
+    // "Folk 320 kb/s" whose rate nobody knows is no answer to "320 kb/s".
+    const typed = audio && audio.codec !== "" ? SearchLogic.fold(filterRaw) : ""
     // The indices of the named stations. Null-prototype like idxByName below.
     const found = Object.create(null)
-    if (filter !== "" && Array.isArray(named))
+    if ((audio || filter !== "") && Array.isArray(named))
         for (var h = 0; h < named.length; h++) {
             const at = SearchLogic.knownStationAt(stations, named[h])
             if (at !== -1) found[at] = true
         }
-    const out = []
+    const exact = [], other = [], swaps = []
+    let literalMatch = false
+    function add(station, idx) {
+        const name = filter === "" && typed === "" ? "" : SearchLogic.fold(station.name)
+        const byName = typed !== "" && name.indexOf(typed) !== -1
+        // A matching directory row can supply metadata missing from an old favourite.
+        if (audio && !byName && !found[idx] && !SearchLogic.audioMatches(station, audio)) return
+        if ((filter !== "" && name === filter) || (byName && name === typed)) {
+            exact.push(_row(station, idx))
+            return
+        }
+        const matches = byName || filter === "" || name.indexOf(filter) !== -1
+                        || (words.length > 1 && SearchLogic.matchesAllWords(station.name, words))
+        if (matches) literalMatch = true
+        else if (_swappedLetters(name, filter)) swaps.push(_row(station, idx))
+        if (matches || found[idx] === true)
+            other.push(_row(station, idx))
+    }
     if (favOnly) {
         // Null-prototype: a station named "constructor" must not read
         // Object.prototype as its index (same trap the search dodges).
@@ -55,20 +95,15 @@ function buildFilteredRows(stations, favoriteNames, filterRaw, favOnly, named) {
         for (var f = 0; f < favoriteNames.length; f++) {
             const fi = idxByName[favoriteNames[f]]
             if (fi === undefined) continue
-            const fs = stations[fi]
-            if (filter !== "" && found[fi] !== true && SearchLogic.fold(fs.name).indexOf(filter) === -1)
-                continue
-            out.push(_row(fs, fi))
+            add(stations[fi], fi)
         }
-        return out
+    } else {
+        for (var i = 0; i < stations.length; i++) add(stations[i], i)
     }
-    for (var i = 0; i < stations.length; i++) {
-        const s = stations[i]
-        if (filter !== "" && found[i] !== true && SearchLogic.fold(s.name).indexOf(filter) === -1)
-            continue
-        out.push(_row(s, i))
-    }
-    return out
+    // Directory results can already include this row under the shorter stem.
+    if (!exact.length && !literalMatch && swaps.length === 1)
+        return swaps.concat(other.filter(row => row.originalIndex !== swaps[0].originalIndex))
+    return exact.length ? exact.concat(other) : other
 }
 
 // Reconcile the live model with the rows it SHOULD show. If the station
@@ -138,9 +173,11 @@ function mergeExternal(base, cur, ext, norm) {
         atAddr[k].push(i)
     }
     var baseOf = _pairCurBase(base, cur, atAddr)
+    var order = _sharedOrder(baseOf, extOf, ext)
     var rows = [], changed = false
     for (i = 0; i < cur.length; i++) {
-        var c = cur[i], bi = baseOf[i]
+        const index = order[i], c = cur[index], bi = baseOf[index]
+        if (index !== i) changed = true
         if (bi === -1) { rows.push(c); continue }
         var b = base[bi], x = extOf[bi]
         if (norm(c) !== norm(b)) {
@@ -163,6 +200,27 @@ function mergeExternal(base, cur, ext, norm) {
         changed = true
     }
     return { rows: rows, changed: changed }
+}
+
+// Follow the popup's order among rows both lists still hold. New local rows
+// keep their slots. If the listener also reordered here, Apply keeps that order.
+function _sharedOrder(baseOf, extOf, ext) {
+    const order = baseOf.map((_, i) => i)
+    const places = [], current = new Map()
+    let previous = -1
+    for (let i = 0; i < baseOf.length; i++) {
+        const b = baseOf[i]
+        if (b === -1 || extOf[b] === undefined) continue
+        if (b < previous) return order
+        previous = b
+        places.push(i)
+        current.set(extOf[b], i)
+    }
+    let slot = 0
+    for (const row of ext) {
+        if (current.has(row)) order[places[slot++]] = current.get(row)
+    }
+    return order
 }
 
 function _key(r) {

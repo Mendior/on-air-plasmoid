@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Accept a FLAC frame whose standard sample rate contradicts the stream header.
+
+history:
+  On a switch from 44.1 to 96 kHz a remuxer repeated the first STREAMINFO
+  while copying frames with the new clock. Using that header understated
+  the measured bit rate of the second station.
+
+target:
+  package/contents/ui/flacrate.py
+
+find:
+          return code == 0 or _FRAME_RATES[code] == rate
+
+replace:
+          return True
+
+expect:
+  Killed by tests/test_reader_flac_rate.py::test_valid_page_with_a_stale_sample_rate_does_not_override_its_frames[96000].

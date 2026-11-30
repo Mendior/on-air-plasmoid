@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Ask the directory to discard the Finnish AAC rendition before the player recognizes it.
+history:
+  Radio Browser returned no row for HitMix filtered by 256 kb/s because its bitrate field is zero.
+target:
+  package/contents/ui/SearchLogic.js
+find:
+  namedCountry === "FI" && (!spec.codec
+replace:
+  namedCountry === "SE" && (!spec.codec
+expect:
+  ConfigAudioSearch::test_a_named_finnish_rendition_supplies_the_rate_and_codec

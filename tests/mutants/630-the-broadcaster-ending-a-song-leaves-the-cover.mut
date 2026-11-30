@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An explicit end of song goes unreported.
+
+history:
+  An MP3 stream cleared StreamTitle during a break and the previous album stayed in the player.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+                              print("__ICY_CLEAR__")
+
+replace:
+                              pass
+
+expect:
+  Killed by tests/test_reader_cut.py::test_station_ending_its_song_clears_the_display. Line-neutral.

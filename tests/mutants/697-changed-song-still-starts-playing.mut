@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Tune a station that has moved on to the artist's next song.
+
+history:
+  The live listing and the listener's click may be separated by a track change.
+  The second observation has to confirm the requested song as well as the artist.
+
+target:
+  package/contents/ui/SongSearchLogic.js
+
+find:
+          && words(before.artist) === words(after.artist) && words(before.title) === words(after.title);
+
+replace:
+          && words(before.artist) === words(after.artist);
+
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_no_background_query_and_old_answers_cannot_replace_current_song. Line-neutral.

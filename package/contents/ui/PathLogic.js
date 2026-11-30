@@ -65,6 +65,11 @@ function fileUrl(path) {
     })
 }
 
+// FolderListModel parses its decoded directory as a URL a second time.
+function folderModelUrl(path) {
+    return fileUrl(String(path || "").replace(/[%?#]/g, encodeURIComponent))
+}
+
 // The folder downloads go to when the field is left empty.
 // musicUrl: StandardPaths' MusicLocation as a string; fallback: the base to
 // use when there is none. Returns an absolute path ending in /OnAir.

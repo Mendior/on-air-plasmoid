@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Editing the mount during the first retry delay leaves the station stopped.
+
+history:
+  The first check saw a different address on the selected row and returned.
+  The longer retry timer had yet to start, so there was no next attempt.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (orig !== root._currentOrigUrl) { _replayOrder(); return; }
+
+replace:
+          if (orig !== root._currentOrigUrl) return;
+
+expect:
+  Killed by test_repair_before_the_first_retry_uses_the_repaired_row.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station's bitrate is shown and saved in the directory's original units.
+
+history:
+  Soma FM Groove Salad reported 320000 and the settings window labelled it
+  320000 kBit/s. Adding that result also stored 320000 as its bitrate.
+
+target:
+  package/contents/ui/config/configSearch.qml
+
+find:
+          srv.bitrate = Math.max(0, SearchLogic.kbps(srv.bitrate))
+
+replace:
+          srv.bitrate = Math.max(0, parseInt(srv.bitrate, 10) || 0)
+
+expect:
+  Killed by tests/qml/tst_configaudiosearch.qml::test_the_badge_and_added_station_share_kilobits.

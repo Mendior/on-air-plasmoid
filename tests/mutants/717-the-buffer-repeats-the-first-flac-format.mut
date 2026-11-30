@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the first lossless format when the next broadcast chain changes it.
+
+history:
+  A 44.1 kHz 16-bit introduction followed by 96 kHz 24-bit music was
+  remuxed with the first format repeated in the second stream header.
+  The new frames survived but a decoder read the wrong sample format.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+              if not rate:
+                  return _remux(reader, head,
+
+replace:
+              if rate >= 0:
+                  return _remux(reader, head,
+
+expect:
+  Killed by tests/test_intense_clock.py::test_flac_chains_keep_their_own_format_and_frames.

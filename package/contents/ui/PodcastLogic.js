@@ -131,7 +131,7 @@ function parseDuration(s) {
 // produces markup for a rich-text sink.
 function notesToPlain(html, cap) {
     var lim = cap > 0 ? cap : 4000
-    var s = String(html || "")
+    var s = String(html || "").replace(/<!--[\s\S]*?(?:-->|$)/g, "")
     // <a href="U">T</a> -> "T (U)" (or just "U" when the text IS the url).
     // The inner match is BOUNDED (not a greedy scan to end): an unclosed
     // <a> in a multi-megabyte notes block would otherwise scan quadratically
@@ -145,8 +145,10 @@ function notesToPlain(html, cap) {
             if (t === "" || t === u) return " " + u + " "
             return " " + t + " (" + u + ") "
         })
-    s = s.replace(/<(br|p|div|li|tr|h[1-6])\b[^>]*>/gi, "\n")  // block breaks
-    s = s.replace(/<[^>]+>/g, "")                              // every other tag
+    // Quotes can contain angle brackets. Two native replacements keep a
+    // long description from calling back into JavaScript for every tag.
+    s = s.replace(/<(?:br|p|div|li|tr|h[1-6])(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?\/?>/gi, "\n")
+    s = s.replace(/<\/?[a-zA-Z][\w:.-]*(?:\s(?:[^<>"']|"[^"]*"|'[^']*')*)?\/?>/g, "")
     s = decodeEntities(s)
     s = s.replace(/[ \t\f\v]+/g, " ").replace(/\s*\n\s*/g, "\n")
          .replace(/\n{3,}/g, "\n\n").trim()
@@ -256,6 +258,9 @@ function _episodeRow(f) {
     var rawNotes = _tagBody(item, "content:encoded")
     if (rawNotes === "") rawNotes = _tagBody(item, "description")
     if (rawNotes === "") rawNotes = _tagBody(item, "itunes:summary")
+    // CDATA contains the HTML directly. A text node wraps it in one XML
+    // entity layer. Some feeds put real child elements here instead.
+    var noteBody = rawNotes.indexOf("<") === -1 ? decodeEntities(rawNotes) : stripCdata(rawNotes)
     // Per-episode artwork: the itunes:image href (a self-closing tag,
     // so read the attribute off the tag itself), kept only if it passes
     // the same http(s)-and-not-private gate as every other fetched URL.
@@ -278,7 +283,7 @@ function _episodeRow(f) {
         pubMs: f.when,
         durationSec: parseDuration(_tagBody(item, "itunes:duration")),
         sizeBytes: parseInt(_attr(f.enclosure, "length"), 10) || 0,
-        notes: notesToPlain(stripCdata(rawNotes), 4000),
+        notes: notesToPlain(noteBody, 4000),
         image: urlAllowed(img) ? img : ""
     }
 }
@@ -701,11 +706,11 @@ function cleanCandidates(ledger, playedMap, nowMs, keepPerShow, maxAgeDays) {
 // shed. Directories disagree about all three; the dedupe must not.
 function feedKey(url) {
     var u = String(url || "").trim()
-    var m = /^https?:\/\/([^\/?#]+)([^?#]*)/i.exec(u)
+    var m = /^https?:\/\/([^\/?#]+)([^?#]*)(\?[^#]*)?/i.exec(u)
     if (!m) return u.toLowerCase()
     var host = m[1].toLowerCase().replace(/:(80|443)$/, "")
     var path = (m[2] || "").replace(/\/+$/, "")
-    return host + path
+    return host + path + (m[3] || "")
 }
 
 // The address a show has moved to, out of a directory's search results for

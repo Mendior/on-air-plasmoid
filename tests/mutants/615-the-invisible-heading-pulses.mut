@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The heading underline pulses while the listener has it hidden.
+
+history:
+  Plain colours hides the heading underline; playing a station kept its infinite opacity animation running.
+
+target:
+  package/contents/ui/Heading.qml
+
+find:
+                  running: accentUnderline.visible && isPlaying() && root.faceShown && !root.thrifty
+
+replace:
+                  running: isPlaying() && root.faceShown && !root.thrifty
+
+expect:
+  Killed by tests/test_invariants.py::test_the_colour_choice_stays_a_measured_set.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An illustrated playlist entry shows no song.
+
+history:
+  The operator supplies four fields when the event includes a record sleeve.
+
+target:
+  package/contents/ui/RetryLogic.js
+
+find:
+      if ((parts.length === 3 || parts.length === 4) && /^[1-9]\d{9}$/.test(parts[2])) {
+
+replace:
+      if (parts.length === 3 && /^[1-9]\d{9}$/.test(parts[2])) {
+
+expect:
+  Killed by tst_retrylogic::test_a_timed_station_song_keeps_its_fields_and_its_own_deadline. Line-neutral.

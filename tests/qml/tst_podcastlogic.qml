@@ -821,6 +821,24 @@ TestCase {
         compare(PL.notesToPlain("", 4000), "")
     }
 
+    function test_xml_and_cdata_notes_keep_the_same_text_and_link() {
+        var link = "https://show.example/notes";
+        var html = '<p>3 &lt; 5 and 8 &gt; 4. <a href="' + link + '">Read more</a></p>';
+        var xml = html.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        var notes = function(body) {
+            var rss = '<rss><channel><item><enclosure url="https://show.example/ep.mp3"/>'
+                      + '<description>' + body + '</description></item></channel></rss>';
+            return PL.parseFeed(rss, 1).episodes[0].notes;
+        };
+        var expected = "3 < 5 and 8 > 4. Read more (" + link + ")";
+        compare(notes("<![CDATA[" + html + "]]>"), expected);
+        compare(notes(xml), expected);
+        compare(notes("3 &lt; 5 and 8 &gt; 4"), "3 < 5 and 8 > 4");
+        compare(notes("<![CDATA[Next<!-- editor only --> week]]>"), "Next week");
+        compare(notes('<![CDATA[This <span title="x < y">episode</span> is available.]]>'),
+                "This episode is available.");
+    }
+
     function test_a_huge_leading_tag_does_not_swallow_the_note() {
         // A note that opens with a big data-URI image (or any long tag) must
         // still show the real text after it — a blind byte cap once cut

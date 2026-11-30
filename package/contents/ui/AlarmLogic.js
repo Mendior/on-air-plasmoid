@@ -177,7 +177,7 @@ function advance(alarm, nowMs) {
 // alarm's promise is the wall clock, so 07:00 must stay 07:00 where the
 // machine now lives.
 //
-// The anchor is per-entry, and this is the whole subtlety:
+// Repeating entries look for the next occurrence:
 //   * An entry already WAITING to fire (nextRun <= now — the machine was
 //     asleep or off across its moment) is anchored a grace window into the
 //     past, so the recomputed instant still lands at-or-before now and the
@@ -186,7 +186,19 @@ function advance(alarm, nowMs) {
 //     in the future) is anchored at now, so a backward offset shift can
 //     never pull it into the past and make it fire a second time.
 // Idempotent: re-running with an unchanged offset returns the same instants.
-function retimeForZone(entry, nowMs) {
+function retimeForZone(entry, nowMs, previousOffset) {
+    if (entry.repeat === "once") {
+        // Recover the promised calendar day even from an old saved entry.
+        // At 00:30, travel can put the stored instant on the previous day
+        // here. The last offset belongs to the departure zone. Its offset
+        // at the scheduled hour can differ by a DST step, so take the
+        // nearest midnight after subtracting the requested wall-clock time.
+        const offset = previousOffset === undefined ? new Date(entry.nextRun).getTimezoneOffset() : previousOffset;
+        const midnight = entry.nextRun - (offset + entry.hh * 60 + entry.mm) * 60000;
+        const day = new Date(Math.round(midnight / 86400000) * 86400000);
+        const local = new Date(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), entry.hh, entry.mm);
+        return _resolveGap(local, entry.hh, entry.mm).getTime();
+    }
     var anchor = (entry.nextRun <= nowMs) ? nowMs - GRACE_MS : nowMs;
     return nextOccurrence(entry.hh, entry.mm, entry.repeat, entry.weekday, anchor);
 }
@@ -206,7 +218,9 @@ var MAX_TZ_SHIFT_MS = 26 * 3600 * 1000;
 // its wall-clock moment genuinely back into the future.
 function shouldRetime(entry, nowMs) {
     if (!(entry.nextRun > 0)) return true;
-    return nowMs - entry.nextRun <= GRACE_MS + MAX_TZ_SHIFT_MS;
+    // For a one-off recording the broadcast's end is the deadline.
+    const windowMs = entry.repeat === "once" && entry.durationMin > 0 ? entry.durationMin * 60000 : GRACE_MS;
+    return nowMs - entry.nextRun <= windowMs + MAX_TZ_SHIFT_MS;
 }
 
 // Whether the casting route is proven well enough for the wake tone to

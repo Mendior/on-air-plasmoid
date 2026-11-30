@@ -145,6 +145,57 @@ TestCase {
 
     // ── what it asks and keeps ────────────────────────────────────────────
 
+    function test_automatic_list_repair_on_a_verified_channel_page_data() {
+        return [
+            { tag: "empty saved row", failed: "", listing: "network", expected: "station" },
+            { tag: "broken saved row", failed: "dead", listing: "network", expected: "station" },
+            { tag: "empty directory", failed: "dead", listing: "", expected: "station" },
+            { tag: "metered", failed: "", listing: "network", metered: true, expected: "network" },
+            { tag: "missing station artwork", failed: "", listing: "network", missing: true, expected: "network" },
+            { tag: "do not restore a failed network icon", failed: "network", listing: "network", missing: true, expected: "" },
+            { tag: "different channel", name: "Retro FM Disco", failed: "", listing: "network", expected: "network" },
+            { tag: "page redirected to another channel", redirect: true, failed: "", listing: "network", expected: "network" }
+        ];
+    }
+    function test_automatic_list_repair_on_a_verified_channel_page(data) {
+        var page = "https://retrofm.sky.ee/";
+        var url = { network: "https://sky.ee/favicon-96x96.png",
+                    station: "https://sky.ee/storage/radio-stations/2026/03/station.png",
+                    dead: "https://retrofm.sky.ee/gone.png", "": "" };
+        var r = {};
+        r[page] = { status: 200, finalUrl: data.redirect ? "https://skyplus.sky.ee/" : page,
+                    text: htmlWith('<link rel="icon" href="' + url.network + '"><meta property="og:image" content="' + url.station + '">') };
+        r[url.network] = { status: 200, bytes: png(96, 96) };
+        if (!data.missing) r[url.station] = { status: 200, bytes: png(512, 512) };
+        tc.routes = r;
+        var h = make(), got = null;
+        h.replacement(url[data.failed], url[data.listing], page, data.metered === true,
+                      function(u) { got = u; }, data.name || "Retro FM Estonia");
+        tryVerify(function() { return got !== null; });
+        compare(got, url[data.expected]);
+        if (data.metered || data.name) compare(tc.opened.length, 0);
+        if (data.expected === "station") compare(tc.opened, [page, url.station]);
+        h.destroy();
+    }
+
+    function test_a_broken_saved_logo_can_be_replaced_from_the_stations_homepage_data() {
+        return [
+            { tag: "empty directory icon", listing: "", metered: false, expected: kadiOg },
+            { tag: "directory repeats the dead icon", listing: kadiIcon, metered: false, expected: kadiOg },
+            { tag: "new directory icon", listing: kadiOg, metered: true, expected: kadiOg },
+            { tag: "metered link", listing: "", metered: true, expected: "" }
+        ];
+    }
+    function test_a_broken_saved_logo_can_be_replaced_from_the_stations_homepage(data) {
+        tc.routes = kadiRoutes();
+        var h = make(), got = null;
+        h.replacement(kadiIcon, data.listing, kadiPage, data.metered, function(u) { got = u; });
+        tryVerify(function() { return got !== null; });
+        compare(got, data.expected);
+        if (data.metered) compare(tc.opened.length, 0);
+        h.destroy();
+    }
+
     function test_raadio_kadi_gets_its_og_image_not_its_favicon() {
         tc.routes = kadiRoutes();
         var out = huntFor(kadiPage);
@@ -153,6 +204,30 @@ TestCase {
         // The page, Apple's path (404), the logo. The 16 px icon is never
         // fetched once a large square is in hand.
         compare(tc.opened, [kadiPage, "https://kadi.ee/apple-touch-icon.png", kadiOg]);
+    }
+
+    function test_only_the_confirmed_channels_complete_png_gets_the_extra_room_data() {
+        return [
+            { tag: "Retro FM 749115 bytes", size: 749115, accept: true },
+            { tag: "over one MiB", size: 1048577, accept: false },
+            { tag: "over one MiB still streaming", size: 1048577, loading: true, accept: false },
+            { tag: "lost final chunk", size: 749115, cut: true, accept: false },
+            { tag: "redirected image", size: 749115, redirect: true, accept: false },
+            { tag: "ordinary share image", size: 749115, ordinary: true, accept: false }
+        ];
+    }
+    function test_only_the_confirmed_channels_complete_png_gets_the_extra_room(data) {
+        var url = "https://sky.ee/storage/radio-stations/2026/03/Station-Icon-1024x1024-1.png";
+        var bytes = new Uint8Array(data.size);
+        bytes.set(png(1024, 1024));
+        if (!data.cut) bytes.set([0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130], data.size - 12);
+        var r = {};
+        r[url] = { status: 200, bytes: bytes, finalUrl: data.redirect ? "https://other.example/logo.png" : url };
+        if (data.loading) r[url].loadingBytes = bytes;
+        tc.routes = r;
+        var best = probeWith([{ url: url, kind: data.ordinary ? "share" : "station" }]);
+        compare(best ? best.url : "", data.accept ? url : "");
+        if (data.loading) compare(tc.sent[0].aborts, 1);
     }
 
     function test_the_page_and_the_pictures_are_asked_as_the_settings_page_asks() {

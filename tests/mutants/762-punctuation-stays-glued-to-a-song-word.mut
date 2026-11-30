@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Split a song title on spaces alone, so its punctuation stays on the words.
+history:
+  "mr brightside" did not find "Mr. Brightside" on air, nor "ac dc" AC/DC: the word splitter used a regular expression class Qt's JavaScript engine does not know, and replaced nothing.
+target:
+  package/contents/ui/SongSearchLogic.js
+find:
+          .replace(/[^a-z0-9\u00c0-\u1fff\u2c00-\uffff]+/g, " ").trim();
+replace:
+          .replace(/\s+/g, " ").trim();
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_punctuation_in_a_broadcast_title_does_not_hide_the_song.

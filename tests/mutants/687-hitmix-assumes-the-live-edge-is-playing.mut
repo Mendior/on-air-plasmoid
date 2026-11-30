@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Treat the newest segment as the only possible start for a direct HLS player.
+
+history:
+  HitMix played an advert while the next song's sleeve was on screen.
+  In the direct player the audible stream began at the oldest listed segment.
+
+target:
+  package/contents/ui/HitMixClock.qml
+
+find:
+  earliest = exact ? first : first - elapsed - segment;
+
+replace:
+  earliest = last;
+
+expect:
+  Killed by tst_hitmixclock::test_song_must_cover_the_entire_direct_player_start_window.

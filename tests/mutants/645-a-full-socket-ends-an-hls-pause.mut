@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A paused player loses the rest of the broadcast when its socket fills.
+
+history:
+  While the listener is parked, a live writer keeps producing audio the kernel socket cannot hold.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+          except TimeoutError:
+              if not os.path.exists(buf_path):
+                  return False
+              continue
+
+replace:
+          except TimeoutError:
+              return False
+          except BrokenPipeError:
+              return False
+
+expect:
+  Killed by tests/test_relayserve.py::test_a_parked_tap_keeps_its_bytes_until_resume_or_stop[hls-False]. Line-neutral.

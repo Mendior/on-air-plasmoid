@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave the "not answering" mark on a result whose missing address was exchanged for its other one.
+history:
+  The mark says the listener tried the address and heard it fail. Kept through the exchange, it greyed out an address nobody had tried, and no later check could lift it.
+target:
+  package/contents/ui/StationAvailability.qml
+find:
+  // The mark was about the address that is gone.
+                      model.setProperty(i, "alive", -1)
+replace:
+  // The mark was about the address that is gone.
+expect:
+  Killed by tests/qml/tst_stationchecks.qml::test_the_other_address_of_a_missing_mount_starts_unjudged.

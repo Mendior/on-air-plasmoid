@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The door to the loopback tap puts the listener's level back and ends a
+  sleep fade each time it is used.
+
+history:
+  The tap ends the player's body at every new FLAC chain, so on a station
+  that chains per song the door is every song boundary. A widget muted from
+  the panel had its sound back at the next song (zero is never the saved
+  level), and inside the sleep timer's last half minute the volume jumped
+  back to full at a boundary.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          // No level is set here and no sleep fade ended: every song boundary of a station that chains per song
+          // comes this way, and each hourly re-arm, and they un-muted the widget and put a fading volume back up.
+
+replace:
+          _abortSleepFade();
+          playMusicOutput.volume = targetVolume();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in the cases
+  test_a_mute_holds_across_a_song_boundary and
+  test_a_sleep_fade_runs_on_across_a_song_boundary. Line-neutral.

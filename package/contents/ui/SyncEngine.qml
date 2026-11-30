@@ -4160,39 +4160,34 @@ Item {
         // same half-step way the microphone verify teaches it.
         _earLessonLeft = 5;
         _earSetAt = Date.now();
-        // Written down, because a panel restart is not the listener
-        // changing their mind. Ten minutes is short enough that an
-        // update or a logout lands inside it, and the window closing
-        // early is how the settle used to win the race the ear had
-        // just settled.
+        // A panel restart inside these ten minutes must honour the same setting.
         cfg.syncEarSetAt = _earSetAt;
         _earLessonRuns = [];
         _earLessonMapAt = cfg.syncOffsetMap || "";
         syncOffsetDebounce.restart();
     }
 
-    // The ear's window of authority. A hand on the fine-tune slider is
-    // the room's highest court, and for ten minutes afterwards the sweep
-    // roads defer to it: their readings still flow — and TEACH the
-    // lesson, settle-badged ones included — but neither the settle nor
-    // the fold may rewrite a map the listener just declared right. This
-    // is the piece whose absence let the settle win every race all day:
-    // its post-rebuild readings routed AROUND the lesson block and wrote
-    // the map first, which killed the armed lesson — so the bias was
-    // never learned, so the walking never stopped (152 -> 172 -> 176,
-    // each one re-set by an increasingly patient listener).
+    // For ten minutes after a manual adjustment the sweeps teach the bias,
+    // but neither settle nor fold may rewrite the listener's map. An early
+    // settle after a rebuild used to cancel that lesson and walk the lag
+    // from 152 to 172 to 176 ms despite repeated manual corrections.
     property double _earSetAt: 0
-    // Read back at startup so a restart inside the window does not hand
-    // the room back to the sweeps. Only the WINDOW returns: the lesson's
-    // readings (_earLessonRuns) were taken against a graph that no longer
-    // exists after a rebuild, and teaching the new one from them is the
-    // mistake the settle machinery exists to avoid. A stale timestamp
-    // needs no expiry code — _earWindowOpen() is already a clock check.
+    // Restore the window at startup. The lesson's readings belong to the
+    // old audio graph and cannot teach the rebuilt one.
     function _loadEarWindow() {
         var t = Number(cfg.syncEarSetAt);
         _earSetAt = (isFinite(t) && t > 0) ? t : 0;
+        _earWindowOpen();
     }
-    function _earWindowOpen() { return Date.now() - _earSetAt < 10 * 60 * 1000; }
+    function _earWindowOpen() {
+        if (_earSetAt === 0) return false;
+        var age = Date.now() - _earSetAt;
+        if (age >= 0 && age < 10 * 60 * 1000) return true;
+        // A clock change or panel restart must not reopen an expired window.
+        _earSetAt = 0;
+        cfg.syncEarSetAt = 0;
+        return false;
+    }
     property int _earLessonLeft: 0
     property var _earLessonRuns: []
     property string _earLessonMapAt: ""

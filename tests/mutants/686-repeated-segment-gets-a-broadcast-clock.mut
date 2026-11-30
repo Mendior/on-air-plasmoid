@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The same opening in two advertised segments gets the first segment's broadcast time.
+
+history:
+  A time-shifted programme can start on an older HLS segment. A cover needs
+  a clock belonging to the audio in the buffer, including after a pause.
+
+target:
+  package/contents/ui/hlsanchor.py
+
+find:
+          return matches[0] if len(matches) == 1 else None
+
+replace:
+          return matches[0] if matches else None
+
+expect:
+  Killed by tests/test_hlsanchor.py::test_identical_openings_at_two_positions_have_no_origin. Line-neutral.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station logo goes up as the cover of the recording.
+
+history:
+  ABC includes its station logo among the images it labels as release covers.
+
+target:
+  package/contents/ui/stationplaylist.py
+
+find:
+          if not isinstance(url, str) or re.search("logo|default|placeholder", url, re.IGNORECASE):
+
+replace:
+          if not isinstance(url, str):
+
+expect:
+  Killed by tests/test_reader_supla.py::test_wrong_release_logos_and_other_sites_are_never_published_as_cover.

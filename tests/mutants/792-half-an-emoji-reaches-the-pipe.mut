@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A playlist title cut inside an emoji is printed with half a surrogate pair.
+
+history:
+  A broadcaster's playlist can cut a long title in the middle of an emoji.
+  The reader had already printed its playlist marker when the title failed
+  to encode, so the widget read the lone marker as a confirmed break and
+  cleared the song that was playing.
+
+target:
+  package/contents/ui/stationplaylist.py
+
+find:
+      return " ".join(value.encode("utf-8", "ignore").decode("utf-8").split())
+
+replace:
+      return " ".join(value.split())
+
+expect:
+  Killed by tests/test_reader_supla.py::test_a_title_cut_inside_an_emoji_is_shown_without_the_broken_half.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An additional directory replaces the results of a newer query.
+
+history:
+  A station change while a directory page was in flight must discard that page.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+          extraDirectory.request(fullRepresentation._directorySpec, from, room, function(reply) {
+              if (seq !== fullRepresentation._webSearchSeq) return
+
+replace:
+          extraDirectory.request(fullRepresentation._directorySpec, from, room, function(reply) {
+              if (seq > fullRepresentation._webSearchSeq) return
+
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search. Line-neutral.

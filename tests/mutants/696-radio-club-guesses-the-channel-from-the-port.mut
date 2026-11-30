@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Give an unlisted mount the channel logo of a different stream on its port.
+
+history:
+  The broadcaster publishes both listener streams and an AutoDJ input mount on one server.
+
+target:
+  package/contents/ui/FaviconLogic.js
+
+find:
+      if (!channel?.mounts.includes(stream[3])) return "";
+
+replace:
+      if (!channel) return "";
+
+expect:
+  Killed by tests/qml/tst_faviconlogic.qml::test_radio_club_logo_follows_the_mount.

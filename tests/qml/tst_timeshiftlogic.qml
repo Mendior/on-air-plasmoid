@@ -15,7 +15,8 @@ TestCase {
     function test_only_recordable_streams_can_shift() {
         verify(TS.canTimeshift("http://s1.radio.ee/live.mp3"))
         verify(TS.canTimeshift("https://s1.radio.ee/live"))
-        verify(!TS.canTimeshift("http://s1.radio.ee/live.m3u8"))
+        verify(TS.canTimeshift("http://s1.radio.ee/live.m3u8"))
+        verify(!TS.canTimeshift("https://radio.example/live.m3u8\nextra"))
         verify(!TS.canTimeshift("http://s1.radio.ee/list.pls"))
         verify(!TS.canTimeshift("file:///home/egon/song.mp3"))
         verify(!TS.canTimeshift(""))
@@ -110,6 +111,22 @@ TestCase {
         verify(c.run.indexOf("__TS_EXIT__") !== -1)
     }
 
+    function test_other_ogg_streams_keep_their_packet_clocks() {
+        const origin = "https://ogg.theradio.cc";
+        const o = opts();
+        for (const other of ["https://other.example/chain.ogg", "https://other.example/live.opus",
+                             "https://other.example/live.flac", origin + "/live.m3u8", origin + "/show",
+                             origin + ".example/", origin + ":8000/", origin + "/?alt=1",
+                             origin + "/#other", "http://ogg.theradio.cc/"]) {
+            o.url = other;
+            o.outPath = "/tmp/buffer.ogg";
+            verify(!TS.buildBufferCommands(o).run.includes("setts="), other);
+        }
+        o.url = origin;
+        o.outPath = "/tmp/buffer.mka";
+        verify(!TS.buildBufferCommands(o).run.includes("setts="));
+    }
+
     function test_hostile_paths_stay_quoted() {
         var o = opts()
         o.dirPath = "/tmp/x'; rm -rf $HOME; echo '"
@@ -124,7 +141,7 @@ TestCase {
 
     function test_the_stop_takes_the_buffer_with_it() {
         var s = TS.buildStopCommand("/d/writer.pid", "/d/buffer.mp3", "/d/url.cfg", 9)
-        verify(s.indexOf("kill -INT") !== -1)
+        verify(s.indexOf("kill -TERM") !== -1)
         verify(s.indexOf("rm -f '/d/buffer.mp3' '/d/writer.pid' '/d/url.cfg'") !== -1)
     }
 
@@ -134,7 +151,7 @@ TestCase {
     // field is the writer.
     function test_the_stop_kills_the_first_field_of_the_pid_file() {
         var s = TS.buildStopCommand("/d/writer.pid", "/d/buffer.mp3", "/d/url.cfg", 9)
-        verify(s.indexOf("read -r p _ < '/d/writer.pid' && kill -INT \"$p\"") !== -1)
+        verify(s.indexOf("read -r p _ < '/d/writer.pid' && [ \"/proc/$p/fd/3\" -ef /proc/self/fd/3 ] && kill -TERM \"$p\"") !== -1)
         verify(s.indexOf("$(cat '/d/writer.pid')") === -1)
     }
 
@@ -196,8 +213,9 @@ TestCase {
     function test_a_relay_stop_reaps_the_tap_too() {
         var s = TS.buildStopCommand("/d/writer.pid", "/d/buffer-7.ogg", "/d/url.cfg", 9,
                                     "/d/serve-7.pid", "/d/serve-7.port")
-        verify(s.indexOf("kill -INT") !== -1)
+        verify(s.indexOf("kill -TERM") !== -1)
         verify(s.indexOf("rm -f '/d/serve-7.pid' '/d/serve-7.port'") !== -1)
+        verify(s.includes("'/d/serve-7.port.next'"), "Stop discards a pending FLAC format change")
         verify(s.indexOf("rm -f '/d/buffer-7.ogg' '/d/writer.pid' '/d/url.cfg'") !== -1)
     }
 
@@ -216,6 +234,28 @@ TestCase {
         // A clock that went backwards is no reason to keep anything.
         verify(!TS.sleeveKept(1000000, 999000, true))
         verify(!TS.sleeveKept(undefined, 1000, true))
+    }
+
+    function test_saved_radio_paradise_flac_reads_titles_from_the_same_mix() {
+        var host = "https://stream.radioparadise.com/"
+        for (var mount of ["flac", "mellow-flac", "rock-flac", "global-flac"]) {
+            var url = host + mount
+            compare(TS.titleRoad(0, false, url), "icy", url)
+            compare(TS.radioParadiseTitleUrl(url), url + "m")
+            compare(TS.radioParadiseTitleUrl(url + "m"), url + "m")
+            compare(TS.titleRoad(0, true, url), "buffer")
+        }
+        compare(TS.radioParadiseTitleUrl("http://STREAM.radioparadise.com/flac"),
+                "http://STREAM.radioparadise.com/flacm")
+        for (var other of [host + "flac?listener=x", host + "flac?", host + "flac#here",
+                           host + "other-flac", host + "FLAC", host + "flac/", host + "flacbg",
+                           "https://elsewhere.example/flac", "https://stream.radioparadise.com.example/flac",
+                           "https://stream.radioparadise.com:443/flac", "https://user@stream.radioparadise.com/flac"]) {
+            compare(TS.titleRoad(0, false, other), "buffer", other)
+            compare(TS.radioParadiseTitleUrl(other), "", other)
+        }
+        var tagged = host + "rock-flacm?listener=x"
+        compare(TS.radioParadiseTitleUrl(tagged), tagged)
     }
 
     function test_titles_come_from_the_buffer_until_it_has_none_three_times() {

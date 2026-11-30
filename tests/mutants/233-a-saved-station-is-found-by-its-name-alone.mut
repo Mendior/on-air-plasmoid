@@ -16,10 +16,10 @@ target:
   package/contents/ui/ReorderLogic.js
 
 find:
-          if (filter !== "" && found[i] !== true && SearchLogic.fold(s.name).indexOf(filter) === -1)
+          if (matches || found[idx] === true)
 
 replace:
-          if (filter !== "" && SearchLogic.fold(s.name).indexOf(filter) === -1)
+          if (matches)
 
 expect:
   Killed by tests/qml/tst_reorderlogic.qml::test_a_saved_station_the_directory_named_shows_whatever_its_name_says

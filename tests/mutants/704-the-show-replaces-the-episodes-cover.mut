@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Use the show's cover even when an episode has its own.
+
+history:
+  The episode list showed Purity Ring, but the player displayed the generic 99% Invisible artwork.
+
+target:
+  package/contents/ui/EpisodeListItem.qml
+
+find:
+      readonly property string episodeArt: image || showArt
+
+replace:
+      readonly property string episodeArt: showArt
+
+expect:
+  Killed by tests/qml/tst_episodebookmark.qml::test_episode_art_follows_the_episode_into_playback.

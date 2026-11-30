@@ -16,8 +16,7 @@
 .import "FaviconLogic.js" as FaviconLogic
 
 var MAX_ADDR = 2048;
-// A station file is whatever the listener picked in the file dialog. 500
-// rows and 500 characters a field is far beyond any real station list.
+// Imported display fields and the number of rows have separate limits.
 var IMPORT_ROWS = 500;
 var IMPORT_FIELD = 500;
 
@@ -28,6 +27,32 @@ function cleanAddr(u) {
     if (typeof u !== "string") return "";
     var t = u.trim();
     return t.length <= MAX_ADDR && /^https?:\/\/./i.test(t) ? t : "";
+}
+
+// An address that left its scheme behind: a dotted host name or localhost,
+// then a port and a path if it has them, and no space anywhere. The name is
+// ASCII on purpose: "https://" typed with the wrong keyboard layout has come
+// out as "httpsÖ--", and with any letter allowed the rest of such a line
+// read as a host.
+var BARE_HOST = /^(?:localhost|[a-z0-9_-]+(?:\.[a-z0-9_-]+)+)(?::[0-9]{1,5})?(?:[\/?#]\S*)?$/i;
+
+// The Add/Edit dialog takes an absolute network URL or a local file URL.
+// Preserve the spelling of signed stream addresses and the listener's protocol.
+// A pasted "radio.example.org:8000/live" is taken as http, the way the logo
+// field takes a bare host as https: up to 2026.44 the dialog took any text,
+// and with the scheme required such a paste left OK greyed with no word why.
+function stationAddress(value) {
+    if (typeof value !== "string") return "";
+    let text = value.trim();
+    if (BARE_HOST.test(text)) text = "http://" + text;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return "";
+    try {
+        const url = new URL(text);
+        if (url.hostname || (url.protocol === "file:" && url.pathname.length > 1)) return text;
+    } catch (error) {
+        // Qt rejects, for example, an invalid port while constructing the URL.
+    }
+    return "";
 }
 
 // Contract: a copy of the row with prev as a cleanAddr string, "" when it
@@ -92,14 +117,40 @@ function editedRow(live, opened, shown, clean) {
     return out;
 }
 
+// Resolve a popup deletion and keep the playing index attached to the same
+// active row after the splice. A stale popup may only name a unique row.
+function removal(rows, popupIndex, name, hostname, playingIndex, playingUrl) {
+    let index = -1, matches = 0, fallback = -1;
+    let active = -1, selected = -1;
+    for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        if (row.active) {
+            active++;
+            if (active === playingIndex && row.hostname === playingUrl) selected = i;
+        }
+        if (row.hostname === hostname && (row.name || "") === name) {
+            matches++;
+            fallback = i;
+            if (row.active && active === popupIndex) index = i;
+        }
+    }
+    if (index < 0 && matches === 1) index = fallback;
+    if (index < 0) return null;
+    if (selected >= 0 && selected !== index) {
+        const activeBefore = rows[index].active && index < selected ? 1 : 0;
+        return { index: index, ordered: false, survivor: playingIndex - activeBefore };
+    }
+    return { index: index, ordered: selected === index, survivor: -1 };
+}
+
 // A parsed station file as the rows the list would save.
 // Contract: null when parsed is not an array or no row in it is usable;
 // else an array of at most IMPORT_ROWS new rows in the file's order. A row
 // is usable when it is an object whose hostname is a string with something
-// in it; anything else is skipped. Each row has name (the hostname when the
-// file has none), hostname, favicon (a public web address or "") and
+// in it and at most MAX_ADDR characters; anything else is skipped. Each row
+// has name (the hostname when the file has none), hostname, favicon (a public web address or "") and
 // active, plus country, uuid, codec, bitrate and prev when the file's row
-// has them. Text is cut at IMPORT_FIELD characters, codec is lower case and
+// has them. Display fields are cut at IMPORT_FIELD characters, codec is lower case and
 // at most 16, bitrate a whole number from 0 up, prev as normalize leaves
 // it. Keys the list never wrote are left behind. Nothing is thrown.
 function importedRows(parsed) {
@@ -108,12 +159,12 @@ function importedRows(parsed) {
     for (var i = 0; i < parsed.length && out.length < IMPORT_ROWS; i++) {
         var src = parsed[i];
         if (src === null || typeof src !== "object" || Array.isArray(src)) continue;
-        if (typeof src.hostname !== "string" || src.hostname.trim() === "") continue;
+        if (typeof src.hostname !== "string" || src.hostname.length > MAX_ADDR || src.hostname.trim() === "") continue;
         // The address and the name stay as the file spells them: favorites
         // are kept by name, and an alarm finds its station by the address.
         var row = {
             "name": _importText(src.name),
-            "hostname": src.hostname.substring(0, IMPORT_FIELD),
+            "hostname": src.hostname,
             "favicon": FaviconLogic.webUrlOrEmpty(_importText(src.favicon)),
             "active": src.active === undefined ? true
                       : src.active !== false && src.active !== "false" && src.active !== 0

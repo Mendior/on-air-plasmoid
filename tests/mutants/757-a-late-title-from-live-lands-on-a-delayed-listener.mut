@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A title answer that arrives while the listener is behind live is written
+  to the header.
+
+history:
+  A reader can be out for ten seconds and more. One that left before the
+  pause, or was started by a road nobody thought of, answers into a listen
+  that is minutes behind the song it names. The playlist answers and the
+  empty-title answer were kept off a shifted listener; the plain title was
+  not.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  if ((timeshift.shifted && !hitMixClock.tap) || CoverLogic.staleSleeveReply(queryUrl, root._icyAtTitle, root.title, formattedText)) return;
+
+replace:
+                  if (CoverLogic.staleSleeveReply(queryUrl, root._icyAtTitle, root.title, formattedText)) return;
+
+expect:
+  Killed by tests/test_reader_reply.py::test_reader_completions, in the case
+  test_a_title_from_the_live_edge_is_not_a_delayed_listeners. Line-neutral.

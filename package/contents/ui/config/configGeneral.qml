@@ -291,7 +291,7 @@ KCM.ScrollViewKCM {
         const xhr = new XMLHttpRequest();
         var guard = null;
         xhr.open("GET", url);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.44");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
         _activeLogoXhr = xhr;
         xhr.onreadystatechange = () => {
             if (xhr.readyState !== xhr.DONE)
@@ -337,7 +337,7 @@ KCM.ScrollViewKCM {
         const xhr = new XMLHttpRequest();
         var guard = null;
         xhr.open("GET", url);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.44");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
         _activeLogoXhr = xhr;
         xhr.onreadystatechange = () => {
             if (xhr.readyState !== xhr.DONE)
@@ -436,7 +436,7 @@ KCM.ScrollViewKCM {
         var out = apiFavicon !== "" ? [{ "url": apiFavicon, "kind": "page" }] : [];
         var onHost = _hostnameStdCandidates(job.hostname);
         var google = _googleFaviconCandidates(job.hostname, home);
-        out = out.concat(FaviconLogic.homepageCandidates(images, home));
+        out = out.concat(FaviconLogic.homepageCandidates(images, home, job.name));
         for (var i = 0; i < onHost.length; i++)
             out.push({ "url": onHost[i], "kind": "host" });
         for (var g = 0; g < google.length; g++)
@@ -793,11 +793,11 @@ KCM.ScrollViewKCM {
         title: dialogMode === -1 ? i18n("Add Station") : i18n("Edit station")
         padding: Kirigami.Units.largeSpacing
         standardButtons: QQC2.Dialog.Ok | QQC2.Dialog.Cancel
-        // An entry without a URL is unplayable and confuses removal — keep OK
-        // disabled until a non-empty URL is entered.
+        readonly property string stationAddress: DoorLogic.stationAddress(serverHostname.text)
+        onStationAddressChanged: updateOkEnabled()
         function updateOkEnabled() {
             const ok = standardButton(QQC2.Dialog.Ok);
-            if (ok) ok.enabled = serverHostname.text.trim().length > 0;
+            if (ok) ok.enabled = stationAddress !== "";
         }
         onOpened: {
             updateOkEnabled();
@@ -805,7 +805,7 @@ KCM.ScrollViewKCM {
         }
         onAccepted: {
             const nameClean = serverName.text.trim();
-            const hostClean = serverHostname.text.trim();
+            const hostClean = stationAddress;
             // Normalize the logo field: a scheme-less "host.tld/path" gets
             // the courtesy https://, then everything passes the same
             // http(s)-or-empty gate every other favicon road uses — file://,
@@ -873,7 +873,6 @@ KCM.ScrollViewKCM {
                     id: serverHostname
 
                     Kirigami.FormData.label: i18n("URL:")
-                    onTextChanged: serverDialog.updateOkEnabled()
                 }
 
                 QQC2.TextField {

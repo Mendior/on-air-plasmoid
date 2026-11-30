@@ -1,74 +1,198 @@
-# On Air 📻
+# On Air
 
-**A beautiful internet radio widget for KDE Plasma 6** — worldwide station search, one-click track downloads, offline library, media keys, and a 2026-grade UI.
+On Air is an internet radio and podcast widget for the KDE Plasma 6 panel. It
+finds stations around the world, shows what is playing with its cover, pauses
+and records live radio, plays podcasts and sends the sound to the speakers you
+choose.
 
 | | |
 |---|---|
-| ![Stations](screenshots/stations.png) | ![Playing](screenshots/playing.png) |
-| ![Podcasts](screenshots/podcasts.png) | ![My Music](screenshots/my-music.png) |
-| ![Timers](screenshots/timers.png) | ![Automation settings](screenshots/settings-automation.png) |
+| ![Playing a FLAC station](screenshots/playing.png) | ![Stations](screenshots/stations.png) |
+| ![Search by bitrate](screenshots/search.png) | ![Pause and step back](screenshots/rewind.png) |
+| ![Find a song on the radio](screenshots/song-search.png) | ![My Music](screenshots/my-music.png) |
+| ![Podcasts](screenshots/podcasts.png) | ![Timers](screenshots/timers.png) |
+
+<p align="center"><img src="screenshots/own-window.png" width="560" alt="The player in its own window"></p>
+
+> **Recording and downloading are your responsibility.** On Air can record
+> radio and download songs, and the copies stay on your computer. Whether you
+> may make such a copy depends on the law of the country you are in and on
+> the terms of the station or service. Check before you use these features,
+> keep the copies to yourself, and read
+> [Recording, downloads and the law](#recording-downloads-and-the-law).
 
 ## Features
 
-- 🎨 **Modern 2026 UI** — five labeled tabs (Stations · Playing · My Music · Podcasts · Timers) map the whole widget, with an animated aurora backdrop, spinning vinyl fallback art, cascading list animations, LIVE & bitrate pills, pulsing equalizers and emerald accent design
-- 🌍 **Worldwide station search** — type a country name ("Finland") or genre ("jazz") and discover stations from the radio-browser.info catalogue (60 000+ stations). Click to preview, ⭐ to keep
-- 🎵 **Live track info** — artist & title from ICY metadata or the Qt FFmpeg backend, with album art lookup (iTunes/Deezer)
-- ⏺ **Stream recording** — one click records the station you're listening to as a bit-exact copy (no re-encoding), straight into your library, with a track-list sidecar. **Scheduled recordings** capture a show once, daily or weekly — even while nothing is playing
-- ⬇ **One-click track downloads** — grab the song that's playing right now via `yt-dlp`: original audio with no re-encoding by default (maximum quality), or MP3 / Opus / even the music video as MP4, selectable in Settings. Optional AI title cleanup via Claude CLI
-- 📚 **My Music** — built-in offline library page for your downloaded tracks and recordings, with a one-tap bridge to the podcast Downloaded shelf: every episode file on disk with art and size, played with one tap, deleted with two — the second tap is the confirmation
-- 🕐 **Recently played history** — the last 30 tracks with timestamps; download a song you missed half an hour ago
-- ⏰ **Sleep timer** — one tap on the Timers tab, a live countdown in the footer, and a gentle 30-second fade-out
-- ⏰ **Wake-up alarms** — wake to a station, or to the newest downloaded episode of a subscribed show (fetched overnight by the auto-download, so it plays without touching the network) — once, daily or weekly, at your volume; a built-in chime takes over if nothing can start, and the widget can keep the computer awake until it's time
-- 🎹 **MPRIS integration** — media keys and the Plasma media controls just work, and a right-click on the panel icon has Play/Pause, Next station, Mute and a 30-minute sleep timer
-- 🪟 **The player in its own window** — one button moves the player out of the popup into an ordinary window you can keep beside your work, and back; it is the same player, so nothing skips
-- 🔉 **Stations at the same loudness** — opt-in: the widget measures how loud each saved station is and turns the loud ones down, so switching stations does not make you reach for the volume
-- 🖼️ **Covers you can look at** — click the cover to see it larger, and search the artist on Last.fm or Discogs from a small menu on it
-- 📺 **Cast to TVs, soundbars & network speakers** — Chromecast/Nest and any DLNA renderer (Samsung/LG/Sony TVs, Bose/Sonos soundbars, WiFi speakers). The stream goes straight to the device, which does the decoding, so your PC stays quiet and cool (a real help on older machines). Volume and station switching stay in the widget. DLNA needs no extra packages at all. Google Home speaker groups appear as one device and play in perfect sync
-- 🎧 **Bluetooth speakers, one click — pairing included** — paired devices are listed right in the cast menu, and "Pair a new speaker…" finds nearby ones and pairs, trusts and connects them in a single click; playback moves over as soon as the system picks the speaker up — and a Forget button on the far side of the row retires a rotted pairing (tap twice, no accidents), so System Settings stays out of the loop in both directions
-- 🔊 **All local outputs, in sync** — one switch plays through every local speaker at once, with real per-output buffer delays and a fine-tune slider that applies when you let go — one drag, one adjustment, plus a field for an exact millisecond value — so nothing echoes; works on PipeWire and plain PulseAudio alike. Each speaker carries its own balance, can play stereo, left, right or a mono mix (two speakers on L and R make a true stereo pair), and any speaker can sit an evening out with one tick — all remembered per device. After fifteen idle minutes the whole sync graph parks itself (no CPU cost, no held Bluetooth link) and comes straight back on the next play or wake-up alarm, the switch untouched
-- 🎤 **Microphone auto-calibration** — one button plays clicks through each speaker and the microphone does the rest: the Bluetooth lag is timed and set automatically, and every speaker's loudness is matched at the listening position — both remembered per device
-- 🩺 **The sync looks after itself** — an opt-in caretaker listens along every few minutes while music plays and quietly re-tunes the sync when the speakers have drifted apart; the check rides on a tone too high to hear, so the music keeps playing and nothing audible happens. Every Bluetooth reconnect also silently re-compensates the delay from the link's real reported latency, so a re-buffered speaker can't drag the room out of sync. Off by default, and audio never leaves the computer. One thing worth knowing: the reconnect compensation reads a latency figure that only PipeWire reports — on plain PulseAudio the calibration and the sliders still work, that one automatic touch-up simply does not happen
-- ⏸️ **Pause live radio, step back 30 seconds** — an opt-in timeshift keeps a rolling copy of the playing station on your computer, so pause parks the broadcast and play resumes where you paused; on MP3 and AAC stations two buttons step thirty seconds back and forward, also straight from live. A pill above the controls shows how far behind live you are and one tap catches back up. The copy is deleted when playback stops and never leaves the machine
-- 👍 **Thank the stations** — a vote button and anonymous listening clicks (station id only, off by default — one switch in settings turns them on) feed the radio-browser.info rankings, so the stations you love become easier to find for everyone; ❤️ saves songs to a local liked list
-- 🩹 **Self-healing stations** — when a saved station's stream dies because it moved servers, the widget finds its current address on radio-browser.info; a move the directory can vouch for (the station's own catalogue entry, or its own domain under the same name) is saved to your list, anything less plays as a session-only backup and your saved address stays put
-- 🪪 **Every station gets a face** — a station saved without a logo looks one up in the directory and keeps the find, a broken cached logo heals on sight, and a station with no obtainable logo wears its initials on its own fixed color, in the list and on the vinyl label — initials that speak Latin, Greek, Cyrillic, Hebrew, Arabic, kana, CJK and Hangul
-- ↕️ **Reorder stations right in the list** — drag a row and it rides your finger, or use the hover arrows / Ctrl+Up/Down, in the main list and in favorites, without interrupting playback
-- 🎙️ **A full podcatcher** — search three directories at once (Apple Podcasts, fyyd, gpodder.net), browse the worldwide popular charts or paste any RSS address directly, subscribe, and either stream an episode instantly or download it for offline; every episode remembers where you stopped, with chapters, show notes, playback speed, dead-air skip and an Up-next queue. New episodes check themselves in on a schedule, the newest one downloads itself, old played files quietly make room (all switchable in Settings → Automation), OPML import/export moves your subscriptions in and out — and a wake-up alarm can play the newest episode of your favorite show
-- 🛡️ **Hardened like it faces the internet — because it does** — podcast feeds are parsed as hostile input (size caps, entity bombs, script in show notes, injected file names — all closed and tested), outbound probes refuse private-network addresses in every spelling, and a device name arriving from the LAN or Bluetooth can never render as markup; 800+ automated checks pin it all in place
-- 🌐 **14 languages** — English, Finnish, Hindi, French, German, Italian, Dutch, Spanish, Brazilian Portuguese, Polish, Ukrainian, Swedish, Estonian, Catalan
-- 🔊 Auto-bitrate upgrade, scroll-wheel volume, keyboard navigation (`/`, arrows, Space, M, Esc), mini-equalizer on the panel icon
+### Stations
+
+- **Worldwide search.** Type a country ("Finland") or a genre ("jazz") to
+  browse the radio-browser.info directory of more than 60 000 stations. Click
+  a result to preview it, star it to keep it.
+- **More directories.** IPRD, the Icecast directory and laut.fm can be
+  searched from the same box.
+- **Search by sound quality.** A search can name a bitrate or a codec:
+  `jazz 320 kb/s`, `Finland 128 kb/s`, `6000+ kb/s` or `FLAC`.
+- **Find a song on the radio.** An optional search, off by default, that
+  lists the stations playing an artist or a title right now.
+- **Stations that look after themselves.** When a saved stream moves to
+  another server, the widget finds its current address in the directory. A
+  move the directory can vouch for is saved to your list. Anything less plays
+  as a backup for the session and your saved address stays as it was. A
+  station that stops sending in the middle of a song is reconnected.
+- **Logos.** A station saved without a logo gets one from the directory or
+  from its own homepage, and a broken logo is replaced. A station with no
+  logo to be found shows its initials on a colour of its own.
+- **Your order.** Drag a row, use the arrows that appear on hover, or press
+  Ctrl+Up and Ctrl+Down, in the main list and in favourites. Playback is not
+  interrupted.
+- **Thank the stations.** A vote button and optional anonymous listening
+  clicks (the station id only, off by default) feed the radio-browser.info
+  rankings. The heart saves a song to a local liked list.
+
+### Playing
+
+- **Titles and covers.** Artist and title come from the stream or, for a
+  number of broadcasters, from the station's own playlist. Covers are looked
+  up on iTunes and Deezer. Click the cover to see it larger, or search the
+  artist on Last.fm or Discogs from the small menu on it.
+- **Pause live radio and step back thirty seconds.** With "Pause live radio"
+  on, the station you listen to is kept as a rolling copy on your computer.
+  Pause holds your place and Play continues from it. On MP3 and AAC stations
+  two buttons step thirty seconds back and forward. A pill above the controls
+  shows how far behind live you are, and one click catches up. The copy is
+  deleted when playback stops and never leaves the machine.
+- **Lossless and HLS radio.** Ogg FLAC stations start quickly, keep playing
+  when the station starts a new stream between songs, and show the bitrate
+  measured from the audio. HLS stations play and can be recorded.
+- **Stations at the same loudness.** Optional: the widget measures how loud
+  each saved station is and turns the loud ones down.
+- **The player in its own window.** One button moves the player out of the
+  popup into an ordinary window, and back. It is the same player, so the
+  music does not skip.
+- **Better quality when there is one.** Optional: the widget switches to a
+  higher-bitrate stream of the same station when the directory lists one.
+
+### Recording and downloads
+
+- **Recording.** One click records the station you are listening to as an
+  exact copy of the stream, with a list of the songs and their times beside
+  it. The format can be the original stream, MP3 or WAV.
+- **Scheduled recordings.** Record a programme once, daily or weekly, also
+  while nothing is playing.
+- **Record the next match.** In the song search, an MP3 station can be told
+  to save the next matching song to My Music. The recording starts and ends
+  where the station changes the title. An optional step makes a second copy
+  with spoken introductions and endings trimmed.
+- **Track downloads.** The download button fetches the song that is playing
+  through `yt-dlp`: the original audio by default, or MP3, Opus or the music
+  video as MP4.
+- **My Music.** The page for downloaded tracks and recordings, with a history
+  of the last 30 songs played, so a song you missed half an hour ago can
+  still be downloaded. A notification about a finished recording or download
+  opens the file there.
+
+### Podcasts
+
+- Search Apple Podcasts, fyyd and gpodder.net at once, browse the charts or
+  paste an RSS address.
+- Stream an episode or download it. Every episode remembers where you
+  stopped. Chapters, show notes, playback speed, skipping of silence and an
+  Up next queue.
+- New episodes can be checked on a schedule, the newest one downloaded by
+  itself and old played files removed. Each of these has its own switch in
+  Settings → Automation.
+- Subscriptions import and export as OPML.
+
+### Timers
+
+- **Sleep timer.** One tap, a countdown in the footer and a thirty-second
+  fade-out.
+- **Wake-up alarms.** Wake to a station, or to the newest downloaded episode
+  of a show, once, daily or weekly, at your volume. A built-in chime takes
+  over if nothing can start, and the widget can keep the computer awake until
+  it is time.
+
+### Speakers and devices
+
+- **Cast to TVs, soundbars and network speakers.** Chromecast and Nest
+  devices and DLNA renderers. The stream goes straight to the device, and
+  volume and station switching stay in the widget. DLNA needs no extra
+  packages. A Google Home speaker group appears as one device.
+- **Bluetooth speakers.** Paired speakers are listed in the output menu.
+  "Pair a new speaker…" finds nearby ones and pairs, trusts and connects
+  them, and a Forget button removes a pairing that no longer works.
+- **All local outputs together.** One switch plays through every local
+  speaker at once: wired, USB and Bluetooth, each with its own delay, balance
+  and stereo role. It works on PipeWire and on plain PulseAudio.
+- **Calibration with the microphone.** One button measures each speaker
+  through the microphone, sets the Bluetooth delay and matches the loudness
+  at the place where you listen.
+- **Keeping the speakers in step.** An optional check listens along every few
+  minutes with a tone most people cannot hear and corrects the delay when the
+  speakers have drifted apart. It is off by default and the audio never
+  leaves the computer. The correction after a Bluetooth reconnect needs
+  PipeWire.
+
+### On the desktop
+
+- Media keys and the Plasma media controls (MPRIS), and a right-click menu on
+  the panel icon with Play/Pause, Next station, Mute and a 30-minute sleep
+  timer.
+- Keyboard navigation (`/`, arrows, Space, M, Esc), volume on the scroll
+  wheel and a small equalizer on the panel icon.
+- Podcast feeds, stream metadata, directory results and the names of devices
+  on the network are treated as untrusted input, and the widget's own
+  requests refuse private-network addresses.
+- 14 languages: English, Finnish, Hindi, French, German, Italian, Dutch,
+  Spanish, Brazilian Portuguese, Polish, Ukrainian, Swedish, Estonian and
+  Catalan.
 
 ## Requirements
 
-- **KDE Plasma 6** (any distribution: Kubuntu, Fedora KDE, openSUSE, Arch/CachyOS, Manjaro…)
-- Qt 6 Multimedia with the FFmpeg backend (default on most distros)
-- The `org.kde.plasma.plasma5support` QML module — ships with Plasma on most distros (package `plasma5support` on Arch). Without it the widget silently fails to load
+- **KDE Plasma 6** (any distribution: Kubuntu, Fedora KDE, openSUSE,
+  Arch/CachyOS, Manjaro…)
+- Qt 6 Multimedia with the FFmpeg backend (the default on most distributions)
+- The `org.kde.plasma.plasma5support` QML module. It ships with Plasma on
+  most distributions (package `plasma5support` on Arch). Without it the
+  widget fails to load without saying why.
 
-Optional (features degrade gracefully without them):
+Optional. The widget works without them, minus the feature:
 
 | Package | Enables |
 |---|---|
-| `python-requests` | ICY track titles on streams the Qt backend can't read |
-| `python-dbus`, `python-gobject` | MPRIS media keys / media controls |
-| `ffmpeg` | Stream recording (instant + scheduled); podcast dead-air skip and chapter menus |
-| `yt-dlp` + `ffmpeg` | Track downloads |
-| `python-mutagen` | Covers & tags embedded inside downloaded files (downloads work without it) |
-| `curl` | Podcast episode downloads and station logo caching (present on virtually every system) |
-| `inotify-tools` | Zero-polling MPRIS command channel |
-| `python-pychromecast` | Cast to Chromecast / Nest devices (DLNA TVs and speakers work without it) |
-| `bluez-utils` | Bluetooth speaker list, one-click connect and pairing (playing to an already-connected speaker works without it) |
-| `claude` (Claude Code CLI) | Optional AI cleanup of messy radio titles |
+| `python-requests` | Track titles on streams the Qt backend cannot read |
+| `python-dbus`, `python-gobject` | Media keys and media controls (MPRIS) |
+| `ffmpeg` | Recording, live and scheduled; skipping of silence and chapter menus in podcasts |
+| `yt-dlp` + `ffmpeg` | Track downloads with metadata and album art when the source provides a usable picture |
+| `curl` | Podcast episode downloads and station logo caching |
+| `inotify-tools` | The media-controller channel without polling |
+| `python-pychromecast` | Casting to Chromecast and Nest devices (DLNA works without it) |
+| `bluez-utils` | The Bluetooth speaker list, connecting and pairing |
+| `claude` (Claude Code CLI) | Optional cleanup of messy radio titles before a download |
 
 ## Network behavior
 
+Station search briefly contacts stream addresses from the results to check
+availability. If an address returns HTTP 404 or 410, On Air tries the
+directory's original address when one is available. It removes the result
+when every supplied address is missing. Slow responses, access restrictions
+and temporary server errors leave the result available to try.
+
 Besides the streams you play, the widget talks to:
 
-- **radio-browser.info** — station catalog search; self-healing of dead saved stream URLs; the optional auto-bitrate upgrade; mirror discovery at startup; logo lookup for saved stations that are missing one.
-- **Deezer / iTunes** — cover-art lookup for the playing track (its own switch in settings).
-- **Apple Podcasts / fyyd.de / gpodder.net** — podcast search; feeds, episodes and artwork come straight from each show's own servers.
-- **Station homepages + Google's favicon service** — only from the settings page's logo finder ("Fetch missing logos" / "Re-fetch all", or saving a station that has no logo): the station's own homepage is checked for an icon first, and `google.com/s2/favicons` is the last resort for the few domains nothing else answered.
-- **Station click reporting** — opt-in, off by default; sends the station id only.
-- **AI title cleanup** — opt-in; runs the local `claude` CLI, which talks to its own API.
+- **radio-browser.info**: station search, finding the new address of a saved
+  station whose stream died, the optional bitrate upgrade, the choice of a
+  mirror at startup, and logos for saved stations that have none.
+- **More directories** downloads station lists from IPRD, the Icecast directory and laut.fm when you search them. Your search runs on this computer. Each list is cached for a day. If a directory is unavailable, its last usable list stays searchable. [IPRD data and MIT license](https://github.com/iprd-org/iprd), [Icecast directory](https://dir.xiph.org/), [laut.fm API](https://docs.api.laut.fm/)
+- **Search for a song on the radio** is off by default in Appearance. With it on, submitting an artist or song title sends that text to Tuneping. Selecting a result checks the station again. Exact artist matches come first, with higher reported bitrates first within each group. [Tuneping API](https://tuneping.com/docs/)
+- **Record next match**, the record button on a song result, waits on one selected MP3 station for up to an hour while the song search stays open. An exact artist search waits for the artist's next song. A title search waits for the selected artist and song. Recording starts and ends at title changes supplied by the stream. DJ speech, fades and late title changes can be audible in the saved file. Closing the search cancels the wait. Completed files appear in My Music.
+- **Trim spoken intros and outros** keeps the broadcast MP3. Turn it on in the song search and select **Download speech tools** once to install the local classifier. It checks up to 24 seconds at either end after recording. When it finds a spoken passage next to music, it saves an additional FLAC listening copy. A DJ talking over the music may remain audible. An intentional spoken intro can sound like an announcement. Setup downloads YAMNet from Google and LiteRT with its Python dependencies from PyPI. Recordings stay on the computer. [Google's audio classifier](https://developers.google.com/edge/mediapipe/solutions/audio/audio_classifier)
+- **Deezer and iTunes**: cover lookup for the playing track. It has its own switch in settings.
+- **Broadcasters' playlists**: while a supported station is playing, the current artist and song are read from the broadcaster's own playlist. For the Finnish Supla stations the channel number is used for the lookup.
+- **Apple Podcasts, fyyd.de and gpodder.net**: podcast search. Feeds, episodes and artwork come straight from each show's own servers.
+- **Station homepages and Google's favicon service**: only from the logo finder on the settings page ("Fetch missing logos", "Re-fetch all", or saving a station that has no logo). The station's own homepage is checked for an icon first, and `google.com/s2/favicons` is the last resort for the few domains nothing else answered.
+- **Station click reporting**: optional and off by default. It sends the station id only.
+- **Title cleanup**: optional. It runs the local `claude` CLI, which talks to its own API.
 
 Like any web server, these services see ordinary request metadata (your IP address, a user agent). Nothing else leaves your machine.
 
@@ -84,52 +208,81 @@ cd packaging/aur && makepkg -si
 
 **From the release file:**
 ```bash
-kpackagetool6 --type Plasma/Applet --install on-air-2026.44.plasmoid
+kpackagetool6 --type Plasma/Applet --install on-air-2026.45.plasmoid
 ```
 
-**From a clone:** build first, or you get an English-only widget — the
+**From a clone:** build first, or you get an English-only widget. The
 translations are `.po` sources in the repo and only the build step turns them
 into the catalogs the package loads.
 
 ```bash
 scripts/dev.sh build
-kpackagetool6 --type Plasma/Applet --install on-air-2026.44.plasmoid
+kpackagetool6 --type Plasma/Applet --install on-air-2026.45.plasmoid
 ```
 
 ## Usage tips
 
-- **Click** a search result to preview it — **⭐** adds it to your stations & favorites
-- **Hover** a station row for the ⭐, 🗑, the drag handle and the ↑/↓ reorder buttons (removal asks twice — no accidents); Ctrl+Up/Down moves the focused row
-- In the **favorites view** the arrows reorder your favorites list itself — your order, not the main list's
-- **Scroll** on the panel icon to change volume — in the popup, the master volume slider lives in the output hub next to routing, sync and per-speaker balance
-- The **⬇ button** on the **Playing** tab downloads the current track to `~/Music/OnAir` (folder changeable in Settings)
-- The **My Music** tab is your offline library and play history; the **Timers** tab holds the sleep timer, wake-up alarms and scheduled recordings; the **Podcasts** tab searches, subscribes and downloads episodes for offline listening
-- **Moving to another machine or distro?** Station lists import and export as `.arp` files (Settings → Stations), the same format Advanced Radio Player uses; podcast subscriptions travel as OPML (Podcasts tab), which AntennaPod and gPodder read too. Tabs you don't use can be switched off in Settings → Appearance
+- **Click** a search result to preview it. The **⭐** adds it to your stations and favourites.
+- To look beyond Radio Browser, open **Station directory → More directories** beside the search box. You can preview and save these stations from the popup or find them under **Search stations** in Settings. Coverage of countries, genres and bitrates varies by directory.
+- In Stations, search for `320 kb/s`, `128-320 kb/s` or `6000+ kb/s` to filter by the bitrate listed in the directory. Add a country, genre or codec, for example `Finland 128 kb/s`, `jazz <=128 kb/s` or `FLAC`. Stations with an unknown bitrate still appear in name and codec searches.
+- During Ogg FLAC playback, a bitrate marked **average** is measured from recent audio in the live buffer. It can change with the music. A bitrate marked **catalog** is the station directory's figure.
+- **Hover** a station row for the ⭐, 🗑, the drag handle and the ↑/↓ buttons. Removing a station asks twice. Ctrl+Up and Ctrl+Down move the focused row.
+- In the **favourites view** the arrows reorder the favourites list itself, not the main list.
+- **Scroll** on the panel icon to change the volume. In the popup, the volume slider is in the output menu, next to routing, sync and the balance of each speaker.
+- The **⬇ button** on the **Playing** tab downloads the current track to `~/Music/OnAir`. The folder can be changed in Settings.
+- The **My Music** tab is your offline library and play history. The **Timers** tab holds the sleep timer, wake-up alarms and scheduled recordings. The **Podcasts** tab searches, subscribes and downloads episodes.
+- **Moving to another machine or distribution?** Station lists import and export as `.arp` files (Settings → Stations), the format Advanced Radio Player uses. Podcast subscriptions travel as OPML (Podcasts tab), which AntennaPod and gPodder read too. Tabs you do not use can be switched off in Settings → Appearance.
 
 ## Multi-room playback and sync
 
-Ticking several devices in the cast menu plays the same station everywhere, but each device pulls and buffers the stream on its own — so separately-picked rooms typically sit a few seconds apart. That offset is inherent to how Cast and DLNA handle live radio (neither protocol exposes latency control for live streams), so no player can line them up perfectly.
+Ticking several devices in the output menu plays the same station on all of them, but each device pulls and buffers the stream on its own, so rooms picked separately are typically a few seconds apart. That offset comes from how Cast and DLNA handle live radio: neither protocol offers latency control for live streams, so no player can line them up exactly.
 
-**For perfectly synced speakers**, create a speaker group in the **Google Home app** from your Cast-capable devices. Google keeps group members clock-synced to the sample, and the group shows up in the cast menu as a single device — pick it and every speaker in it plays as one.
+**For speakers that play as one**, create a speaker group in the **Google Home app** from your Cast devices. Google keeps the members of a group on one clock, and the group shows up in the output menu as a single device.
 
-A Bluetooth speaker adds its own 100–300 ms of codec latency on top, so it can never be in exact sync with network devices either.
+A Bluetooth speaker adds 100 to 300 ms of its own on top, so it cannot be in exact step with network devices either. For the outputs of this computer itself, see "All local outputs together" above.
 
-*Roadmap:* true whole-home sync across mixed devices (DLNA + Bluetooth + local) would need a [Snapcast](https://github.com/badaix/snapcast)-style timestamped-audio server — a separate project, noted here so it isn't forgotten.
+*Roadmap:* whole-home sync across mixed devices (DLNA, Bluetooth and local) would need a timestamped-audio server in the manner of [Snapcast](https://github.com/badaix/snapcast). That is a separate project, noted here so it is not forgotten.
 
 ## Recording
 
-- Press the **⏺ REC button** on the **Playing** tab to record the station you're listening to. Press again to stop. The recording is a bit-exact stream copy (original quality) saved to `~/Music/OnAir`, with a `.tracks.txt` file listing the songs and their timestamps.
-- **Scheduled recordings** live on the **Timers** tab: pick a station, a start time, a duration and *once / daily / weekly* — the widget records it in the background, even if you're not listening. A red dot on the panel icon shows when a recording is running. Schedules fire only while the widget is running: logged out, powered off or asleep means paused, and missed recordings are reported when you're back.
-- One recording runs at a time, and every recording has a hard length cap (Settings → *Recording*, default 3 hours) so a forgotten REC can't fill your disk.
-- **Format** (Settings → *Recording*): *Original stream* (bit-exact copy — recommended; radio streams are already compressed, so this IS the maximum quality), *MP3* (high-quality re-encode for maximum device compatibility) or *WAV* (uncompressed PCM for editing — very large files, no quality gain).
-- **Personal use only.** Recording internet radio for your own, non-commercial use is a recognised private-copy exception in the EU (Directive 2001/29/EC art. 5(2)(b)) and many other jurisdictions, and these public streams carry no copy protection that would be circumvented. Do **not** share, upload or commercially exploit recordings — that is outside the exception. You are responsible for complying with the laws of your country.
+- Press the **⏺ REC button** on the **Playing** tab to record the station you are listening to. Press again to stop. The recording is an exact copy of the stream in its original quality, saved to `~/Music/OnAir`, with a `.tracks.txt` file listing the songs and their times.
+- **Scheduled recordings** are on the **Timers** tab: pick a station, a start time, a duration and *once*, *daily* or *weekly*. The widget records in the background, also when you are not listening. A red dot on the panel icon shows that a recording is running. Schedules run only while the widget is running: logged out, powered off or asleep means paused, and missed recordings are reported when you are back.
+- One recording runs at a time, and every recording has a length limit (Settings → *Recording*, 3 hours by default) so that a forgotten REC cannot fill the disk.
+- **Format** (Settings → *Recording*): *Original stream* is an exact copy and the recommended choice, because radio streams are already compressed and this is the best quality there is. *MP3* re-encodes for devices that need it. *WAV* is uncompressed audio for editing: very large files and no gain in quality.
+
+## Recording, downloads and the law
+
+Four features keep a copy of what you listen to: recording a station, by hand
+or on a schedule; the buffer behind "Pause live radio"; "Record next match" in
+the song search; and track downloads through `yt-dlp`. The copies are written
+to your own computer and the widget does not upload or share them. A radio
+recording is a copy of the stream as the station sends it.
+
+What the law allows is different in every country. This is a summary, not
+legal advice:
+
+- Many European countries let a private person copy a lawfully broadcast
+  programme for their own, non-commercial use. EU law leaves this to each
+  member state (Directive 2001/29/EC, Article 5(2)(b)), so the conditions
+  differ from country to country, and such an exception does not cover copies
+  made from an unlawful source.
+- Some countries allow less. In the United Kingdom, for example, the law
+  permits recording a broadcast at home only to listen to it at a more
+  convenient time, not to build a collection.
+- In other countries the rules are different again, or unsettled.
+- Passing recordings on is another matter everywhere. Do not share, upload,
+  publish or sell them.
+- Track downloads are done by `yt-dlp`, a separate program that searches
+  YouTube. YouTube's terms of service restrict downloading, and whether a
+  download is allowed where you live is for you to find out.
+
+You are responsible for how you use these features. If you are not sure that
+recording or downloading is allowed where you live, do not use them.
 
 ## Credits & License
 
-**On Air** (2026 edition) by **Egon Greenberg** — new UI, bug fixes, worldwide search, downloads, offline library, MPRIS/metadata engine.
+**On Air** (2026 edition) by **Egon Greenberg**: new interface, bug fixes, worldwide search, downloads, offline library, MPRIS and metadata engine.
 
 Based on **Advanced Radio Player** by **Yuri Saurov**, first published on the KDE Store.
 
 Licensed under **LGPL-2.0-or-later**. See [LICENSE](LICENSE).
-
-*Note: the track download and stream recording features are tools provided as-is, intended for personal use only; users are responsible for complying with local laws and the terms of the services they use.*

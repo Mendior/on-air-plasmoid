@@ -71,6 +71,31 @@ TestCase {
         compare(SL.artPickEither("Lenny", "STEVIE RAY VAUGHAN", rows), 0)
     }
 
+    function test_groove_fms_credit_finds_the_same_song_in_both_catalogues() {
+        var want = { artist: "Earth Wind & Fire", title: "Fantasy" }
+        var deezer = { data: [
+            { artist: { name: "Earth Wind & Fire Experience" }, title: "Fantasy", album: { cover_big: "https://example.org/other.jpg" } },
+            { artist: { name: "Earth, Wind & Fire" }, title: "Fantasy", album: { cover_big: "https://example.org/fantasy.jpg" } }
+        ] }
+        var itunes = { results: [{ artistName: "Earth, Wind & Fire", trackName: "Fantasy", artworkUrl100: "https://example.org/fantasy.jpg" }] }
+        var d = SL.artFromDeezerSongs(deezer, want)
+        compare(d && d.url, "https://example.org/fantasy.jpg")
+        compare(d.kind, "track")
+        var i = SL.artFromItunesSongs(itunes, want)
+        compare(i && i.url, "https://example.org/fantasy.jpg")
+        compare(i.kind, "track")
+        compare(SL.artChoice("Earth, Wind and Fire", "Fantasy", _rows([["Earth Wind & Fire", "Fantasy"]])).kind, "track")
+    }
+
+    function test_a_comma_in_a_credit_does_not_authorise_another_song_or_other_performers() {
+        var none = { index: -1, kind: "" }
+        compare(SL.artChoice("Earth Wind & Fire", "Fantasy", _rows([["Earth, Wind & Fire", "Fantasy Island"]])), none)
+        compare(SL.artChoice("Earth Wind & Fire", "Fantasy", _rows([["Earth, Wind & Fire", "September"]])), none)
+        compare(SL.artChoice("Earth Wind & Fire", "Fantasy", _rows([["Earth, Wind & Ice", "Fantasy"]])), none)
+        compare(SL.artChoice("Sia Sean Paul", "Fantasy", _rows([["Sia, Sean Paul", "Fantasy"]])), none)
+        compare(SL.artChoice("Simon John & Lisa", "Fantasy", _rows([["Simon, John & Lisa", "Fantasy"]])), none)
+    }
+
     function test_a_stranger_a_part_of_a_name_and_a_karaoke_pressing_are_nothing() {
         var none = function(got) { compare(got.index, -1); compare(got.kind, "") }
         none(SL.artChoice("Alen Veziko", "Päiksepoolsel tänaval", _rows([["Mia", "Miks Aeg Nii Kiirelt Käib"]])))

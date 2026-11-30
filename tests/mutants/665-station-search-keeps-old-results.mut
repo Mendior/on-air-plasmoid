@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the previous station results on screen throughout the typing delay.
+
+history:
+  A search for a missing station still offered KEXP and a click started playing it.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+              ++fullRepresentation._webSearchSeq
+              webResultsModel.clear()
+              fullRepresentation._webPage = SearchLogic.pageAfter()
+
+replace:
+              ++fullRepresentation._webSearchSeq
+              if (root.searchFilter === "") webResultsModel.clear()
+              fullRepresentation._webPage = SearchLogic.pageAfter()
+
+expect:
+  Killed by tests/test_search_change.py::test_old_search_leaves_the_screen_as_soon_as_the_text_changes. Line-neutral.

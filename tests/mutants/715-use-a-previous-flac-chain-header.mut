@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Use only the first stream's identification after the current header leaves the tail.
+
+history:
+  A chained relay kept playing after its sample rate changed, but its measured
+  rate disappeared when four MiB of the new stream had reached the buffer.
+
+target:
+  package/contents/ui/flacrate.py
+
+find:
+              head = _chain_head(fd, start + pos, serial)
+
+replace:
+              head = os.pread(fd, 79, 0)
+
+expect:
+  Killed by tests/test_reader_flac_rate.py::test_a_later_chains_identification_can_age_out_of_the_tail.

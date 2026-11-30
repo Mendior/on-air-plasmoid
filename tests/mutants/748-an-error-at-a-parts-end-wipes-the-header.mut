@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A part that ends in a player error loses its header to the door's own
+  stop.
+
+history:
+  An error can end a part with the player still called playing. The stop
+  is then made by the door, inside the engine's call, when the part the
+  tap named is already the current one and nothing looks like a part's end
+  any more.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (_turning) return true;
+
+replace:
+          if (false) return true;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_the_doors_own_stop_is_part_of_the_turn.
+  Line-neutral.

@@ -13,10 +13,10 @@ target:
   package/contents/ui/loudness.py
 
 find:
-              bufsize=0,
+          bufsize=0,
 
 replace:
-              bufsize=-1,
+          bufsize=-1,
 
 expect:
   Killed by tests/test_loudness.py::test_a_stream_that_goes_on_past_the_reading_is_left_without_a_word.

@@ -16,10 +16,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-              art: root.trackArtUrl || root.imageurl
+                   ? _podPlayingArt : root.trackArtUrl || root.imageurl
 
 replace:
-              art: root.albumArtUrl || root.imageurl
+                   ? _podPlayingArt : root.albumArtUrl || root.imageurl
 
 expect:
   Killed by tests/test_invariants.py::test_only_the_songs_own_cover_leaves_the_playing_page.

@@ -56,9 +56,9 @@ TestCase {
         }
     }
 
-    Component { id: cfgComp; QtObject { property string servers: "[]"; property string stationLoudness: "{}"; property bool evenLoudness: true } }
+    Component { id: cfgComp; QtObject { property string servers: "[]"; property string stationLoudness: "{}"; property bool evenLoudness: true; property bool hlsLoudnessUpdated: false } }
     Component { id: kindComp; QtObject { property bool busy: false } }
-    Component { id: engineComp; QtObject { property string bufPath: "" } }
+    Component { id: engineComp; QtObject { property string bufPath: ""; property bool hlsRelay: false; property bool serveUp: false; property string relayUrl: ""; property string streamUrl: "" } }
     Component { id: playerComp; QtObject { property url source } }
 
     function rows(hosts) {
@@ -113,6 +113,49 @@ TestCase {
         fuzzyCompare(r.l.gain, ten, 0.0005)
         verify(!r.l.easing)
         compare(r.l.subject, pop)
+    }
+
+    function test_a_failed_playlist_is_measured_once_with_its_actual_audio() {
+        var url = "https://stream.example.org/playlist.m3u8";
+        var r = rig({});
+        var now = Date.now() / 1000;
+        var known = "https://stream.example.org/another.m3u8";
+        r.cfg.servers = rows([url, jazz, known]);
+        r.cfg.stationLoudness = LL.withMiss(LL.withMiss(LL.withAnswer("{}", known, -8, now), jazz, now), url, now);
+        sounding(r, url);
+        r.l._begin();
+        verify(r.app.execLog.length > 0, "The legacy playlist failure must not cost another day");
+        verify(r.app.execLog[0].indexOf("ffconcat version 1.0") >= 0, "Resolve segments using the media playlist");
+        answer(r, "");
+        var n = r.app.execLog.length;
+        r.l._begin();
+        compare(r.app.execLog.length, n, "A new failed reading waits until tomorrow");
+        verify(!LL.due(r.cfg.stationLoudness, jazz, now), "Keep direct-stream failures");
+        compare(kept(r, known), -8, "Keep HLS stations that already have readings");
+    }
+
+    function test_an_hls_tap_reuses_the_writers_file_for_the_same_station() {
+        var url = "https://stream.example.org/playlist.m3u8";
+        var r = rig({});
+        r.cfg.servers = rows([url]);
+        r.engine.hlsRelay = true;
+        r.engine.serveUp = true;
+        r.engine.relayUrl = r.app.tap;
+        r.engine.streamUrl = url;
+        r.engine.bufPath = "/run/user/1000/buffer.mka";
+        r.app.tapOf = url;
+        start(r, url, r.app.tap);
+        plays(r);
+        r.l._begin();
+        answer(r, "-12.0");
+        verify(r.app.execLog[1].indexOf("< '/run/user/1000/buffer.mka'") >= 0,
+               "Measure this capture without a second network connection");
+        compare(kept(r, url), -12);
+        r.cfg.stationLoudness = "{}";
+        r.engine.streamUrl = jazz;
+        r.l._begin();
+        verify(r.app.execLog[r.app.execLog.length - 1].indexOf("ffconcat version 1.0") >= 0,
+               "Another station's capture is never this station's measurement");
     }
 
     function test_a_station_nothing_is_known_of_and_a_quiet_one_play_as_they_are() {

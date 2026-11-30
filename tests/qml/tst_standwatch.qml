@@ -19,6 +19,7 @@ TestCase {
         id: appComp
         QtObject {
             property bool playing: false
+            property bool _wantsPlaying: true
             function isPlaying() { return playing; }
             property bool _tsPaused: false
             property bool _casting: false
@@ -51,6 +52,10 @@ TestCase {
         QtObject {
             property url source
             property real position: 0
+            property bool seekable: true
+            property real duration: 0
+            property var seeks: []
+            function setPosition(ms) { seeks.push(ms); position = ms; }
             property int mediaStatus: MediaPlayer.BufferingMedia
             signal errorOccurred()
         }
@@ -59,6 +64,58 @@ TestCase {
     function rig() {
         var app = appComp.createObject(tc), engine = engineComp.createObject(tc, { app: app }), player = playerComp.createObject(tc);
         return { w: watchComp.createObject(tc, { app: app, engine: engine, player: player }), app: app, engine: engine, player: player };
+    }
+
+    function test_the_first_buffered_supla_playlists_start_at_zero_data() {
+        return ["saved", "loop", "suomipop", "audition", "next-open", "other-channel", "query", "fragment", "credentials",
+                "port", "http", "other-path", "master", "wrong-host", "not-seekable", "file-length",
+                "already-moving", "left", "replaced", "stopped", "fading-out", "parked", "casting", "episode"].map(function(tag) { return { tag: tag }; });
+    }
+
+    function test_the_first_buffered_supla_playlists_start_at_zero(data) {
+        var r = rig(), tag = data.tag;
+        var url = "https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8";
+        r.app.playing = true;
+        var addresses = {
+            "loop": url.replace("hitmix", "loop"), "suomipop": url.replace("hitmix", "suomipop"),
+            "other-channel": url.replace("hitmix", "radiorock"), "query": url + "?other=1", "fragment": url + "#next",
+            "credentials": url.replace("https://", "https://user@"), "port": url.replace(".fi/", ".fi:8443/"),
+            "http": url.replace("https://", "http://"), "other-path": url.replace("/playlist", "/other/playlist"),
+            "master": url.replace("playlist-256000.m3u8", "playlist.m3u8"),
+            "wrong-host": url.replace("nelonenmedia.fi", "nelonenmedia.fi.example.org")
+        };
+        r.player.source = addresses[tag] || url;
+        if (tag === "not-seekable") r.player.seekable = false;
+        if (tag === "file-length") r.player.duration = 60000;
+        if (tag === "already-moving") r.player.position = 5;
+        if (tag === "audition") { r.app._previewUrl = url; r.app._wantsPlaying = false; }
+        r.player.mediaStatus = MediaPlayer.BufferedMedia;
+        compare(r.player.seeks.length, 0);  // finish Qt's buffer notification first
+        if (tag === "left" || tag === "replaced") r.player.source = "";
+        if (tag === "replaced") r.player.source = url;
+        if (tag === "stopped") r.app.playing = false;
+        if (tag === "fading-out") r.app._wantsPlaying = false;
+        if (tag === "parked") r.app._tsPaused = true;
+        if (tag === "casting") r.app._casting = true;
+        if (tag === "episode") r.app._podPlayingKey = "show|1";
+        wait(5);
+        if (["saved", "loop", "suomipop", "audition", "next-open"].indexOf(tag) < 0) {
+            compare(r.player.seeks.length, 0);
+            return;
+        }
+        compare(r.player.seeks, [0], "release the ready audio without advancing the broadcast");
+        r.player.mediaStatus = MediaPlayer.BufferingMedia;
+        r.player.mediaStatus = MediaPlayer.BufferedMedia;
+        wait(5);
+        compare(r.player.seeks, [0], "a rebuffer is the same listening session");
+        if (tag === "next-open") {
+            r.player.source = "";
+            r.player.source = url;
+            r.player.mediaStatus = MediaPlayer.BufferingMedia;
+            r.player.mediaStatus = MediaPlayer.BufferedMedia;
+            wait(5);
+            compare(r.player.seeks, [0, 0]);
+        }
     }
 
     // A saved station starts to play; the clock the looks are given starts here.

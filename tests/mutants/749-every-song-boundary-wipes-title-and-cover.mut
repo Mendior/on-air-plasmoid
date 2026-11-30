@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The player's stopped edge wipes the header at the end of every part on
+  the tap.
+
+history:
+  On a FLAC station that chains per song the title and cover blinked out
+  at each song boundary and were painted again from the next poll, and an
+  instant recording's track list got the song a second time.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now()) && !timeshift.partEnds(Date.now())) root.metadata = "";
+
+replace:
+                  if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now())) root.metadata = "";
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in the case
+  test_the_end_of_a_part_is_not_a_stop_and_a_start. Line-neutral.

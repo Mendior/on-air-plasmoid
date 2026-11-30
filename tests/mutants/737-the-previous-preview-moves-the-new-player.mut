@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Apply the result of the older preview to the station opened more recently.
+history:
+  A delayed clock reading must never change a new click on the same station.
+target:
+  package/contents/ui/HitMixPreview.qml
+find:
+  if (!request || command !== request) return;
+replace:
+  if (!request) return;
+expect:
+  HitMixPreview::test_ready_audio_uses_the_newest_request_only

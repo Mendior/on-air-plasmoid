@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Append a station's temporary HTTP error page to its audio.
+
+history:
+  A 503 page before an Ogg stream delayed the first sound until a new connection.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+                 + " --retry 20 --retry-delay 2 --speed-limit 1 --speed-time 30 --fail";
+
+replace:
+                 + " --retry 20 --retry-delay 2 --speed-limit 1 --speed-time 30";
+
+expect:
+  Killed by tests/test_capture_http_error.py::test_an_http_error_page_never_reaches_the_audio_pipe. Line-neutral.

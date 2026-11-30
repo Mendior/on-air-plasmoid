@@ -20,12 +20,12 @@ target:
   package/contents/ui/main.qml
 
 find:
-          if (HealLogic.commitVerdict(byUuid, oldBase,
-                                      _baseDomain(_hostOf(newUrl)), exact) !== "permanent") {
+          if (HealLogic.commitVerdict(byUuid, HealLogic.stationHome(oldUrl),
+                                      HealLogic.stationHome(newUrl), exact) !== "permanent") {
 
 replace:
-          if (HealLogic.commitVerdict(byUuid, oldBase,
-              _baseDomain(_hostOf(newUrl)), exact) !== "permanent") { delete _healTried[oldUrl];
+          if (HealLogic.commitVerdict(byUuid, HealLogic.stationHome(oldUrl),
+              HealLogic.stationHome(newUrl), exact) !== "permanent") { delete _healTried[oldUrl];
 
 expect:
   Killed by test_invariants.py

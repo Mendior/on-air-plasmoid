@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the parked sleeve even after its last packet has played.
+
+history:
+  Resuming the Finnish HitMix station kept the parked song and its cover
+  over subsequent songs and advertisements.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (hitMixClock.songEnd >= 0 && playMusic.position >= hitMixClock.songEnd && isPlaying()) {
+
+replace:
+              if (!timeshift.shifted && hitMixClock.songEnd >= 0 && playMusic.position >= hitMixClock.songEnd && isPlaying()) {
+
+expect:
+  Killed by tests/test_shifted_playlist.py::test_shifted_song_expires_when_its_audio_ends. Line-neutral.

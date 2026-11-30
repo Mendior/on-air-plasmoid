@@ -30,6 +30,8 @@ Item {
     readonly property string artist: MusicLinks.artist(trackArtist, station)
     // The address of the picture the page shows; "" while it shows none.
     property string art: ""
+    property bool loadingArt: false
+    property bool largeDrawing: false
     // What that picture is of, in the artwork engine's word. A picture of
     // the artist and the sleeve of another record of theirs say so on the
     // picture, here and in the larger view; the song's own cover ("track")
@@ -69,7 +71,22 @@ Item {
     // Whether the picture is shown larger. It follows the cover: no picture
     // on the page, or one the view has nothing to add to, and it shuts.
     property bool larger: false
-    onLargerOfferedChanged: if (!largerOffered) larger = false
+    onLargerOfferedChanged: if (!largerOffered && larger) Qt.callLater(checkLoadedCover)
+    // A new picture can take a frame to load. Keep the view open and
+    // clear the old image while the new one is on its way. A failed or
+    // too-small replacement closes it once the page has answered.
+    onLoadingArtChanged: if (!loadingArt && larger) Qt.callLater(checkLoadedCover)
+    function checkLoadedCover() {
+        if (!loadingArt && !largerOffered) larger = false
+    }
+    // The page supplies the desktop's animation time, or zero on battery.
+    property int zoomDuration: 0
+    property point _from: Qt.point(0, 0)
+    property real _zoom: larger ? 1 : 0
+    Behavior on _zoom {
+        enabled: touch.zoomDuration > 0 && touch.largerOffered && touch.visible
+        NumberAnimation { duration: touch.zoomDuration; easing.type: Easing.InOutCubic }
+    }
 
     // Where the keyboard was when the menu or the larger view opened, to go
     // back to when it shuts. Both take the focus while they are up, for
@@ -128,10 +145,12 @@ Item {
     function showLarger() {
         if (!largerOffered) return
         _hold()
+        _from = touch.mapToItem(face, 0, 0)
         larger = true
         largerView.forceActiveFocus()
     }
     function closeLarger() {
+        if (larger && face) _from = touch.mapToItem(face, 0, 0)
         larger = false
     }
 
@@ -288,8 +307,9 @@ Item {
         parent: touch.face
         anchors.fill: parent
         z: 1000
-        visible: touch.larger
+        visible: touch.visible && (touch.larger || (touch.largerOffered && touch._zoom > 0))
         Accessible.role: Accessible.Button
+        Accessible.ignored: !touch.larger
         Accessible.name: i18n("Close the larger cover")
         Accessible.description: touch.note
         Accessible.onPressAction: touch.closeLarger()
@@ -307,17 +327,35 @@ Item {
         Rectangle {
             anchors.fill: parent
             color: Qt.alpha(Kirigami.Theme.backgroundColor, 0.94)
+            opacity: touch._zoom
+        }
+        // Start with the page's square crop. The frame opens out while the
+        // picture scales uniformly, revealing the edges of a wide or tall cover.
+        Item {
+            id: crop
+            clip: true
+            x: touch._from.x * (1 - touch._zoom)
+            y: touch._from.y * (1 - touch._zoom)
+            width: touch.width + (largerView.width - touch.width) * touch._zoom
+            height: touch.height + (largerView.height - touch.height) * touch._zoom
         }
         CoverImage {
             id: largerImage
+            parent: crop
             readonly property real by: CoverLogic.largerScale(touch.natural.width, touch.natural.height, touch.roomW, touch.roomH, touch.ratio)
+            readonly property real fromScale: CoverLogic.coverScale(width, height, touch.width, touch.height)
+            scale: fromScale + (1 - fromScale) * touch._zoom
             anchors.centerIn: parent
             width: touch.natural.width * by
             height: touch.natural.height * by
-            source: touch.larger ? touch.art : ""
+            prepared: true
+            preparedDrawing: touch.largeDrawing
+            source: largerView.visible ? touch.art : ""
         }
         CoverNote {
             id: largerNote
+            parent: crop
+            opacity: touch._zoom
             anchors.left: largerImage.left
             anchors.bottom: largerImage.bottom
             anchors.margins: Kirigami.Units.smallSpacing * 1.5
@@ -326,6 +364,7 @@ Item {
         }
         MouseArea {
             anchors.fill: parent
+            enabled: touch.larger
             acceptedButtons: Qt.AllButtons
             cursorShape: Qt.PointingHandCursor
             onClicked: touch.closeLarger()

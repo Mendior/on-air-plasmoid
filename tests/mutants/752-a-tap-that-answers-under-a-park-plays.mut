@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A tap that answers UP while the listener is parked sends the player to
+  it.
+
+history:
+  tsPlayRelay clears the park and plays. A capture that comes up behind a
+  pause, for whatever reason it was started, then puts the radio on with
+  nobody asking: issue #13's shape, at the one place that had no test.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                      if (!app._tsPaused) app.tsPlayRelay(relayUrl);
+
+replace:
+                      app.tsPlayRelay(relayUrl);
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_tap_that_comes_up_under_a_park_is_known_and_silent.
+  Line-neutral.

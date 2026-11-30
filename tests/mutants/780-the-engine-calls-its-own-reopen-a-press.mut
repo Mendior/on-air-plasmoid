@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Open the buffer file again at the horizon without telling the door that nobody pressed.
+history:
+  The door to the buffer treats an open as the listener's Play: it ends a sleep fade and sets the level. The engine's own reopen came through the same door unmarked.
+target:
+  package/contents/ui/TimeshiftEngine.qml
+find:
+  app.tsPlayBuffer("file://" + bufPath, shiftPosMs, true);
+replace:
+  app.tsPlayBuffer("file://" + bufPath, shiftPosMs);
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads (RelayRoads::test_a_mute_holds_where_the_buffer_is_opened_again).

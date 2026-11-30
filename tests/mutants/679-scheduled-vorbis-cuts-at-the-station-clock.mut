@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Copied Vorbis keeps the station's timestamp jump.
+
+history:
+  TheRadio.CC jumped seven seconds between consecutive packets. A timed
+  ten-second recording stopped after fewer than three seconds of audio.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+      return "ffmpeg -hide_banner -nostdin -loglevel error -i pipe:0 -map 0:a:0" + packetClock("PTS")
+
+replace:
+      return "ffmpeg -hide_banner -nostdin -loglevel error -i pipe:0 -map 0:a:0"
+
+expect:
+  Killed by tests/test_vorbis_record.py::test_vorbis_captures_the_sound_for_the_requested_window.

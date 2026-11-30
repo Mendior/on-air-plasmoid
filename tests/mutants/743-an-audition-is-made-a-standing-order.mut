@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An audition that played its buffer out comes back to the broadcast as a
+  standing order.
+
+history:
+  A search result is listened to with no order on purpose: nothing may
+  retry it or bring it back when the network returns. An order raised for
+  one on its way back to live hands it to every recovery road there is.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (shifted && app._previewUrl === "") app._orderGiven();
+
+replace:
+          if (shifted) app._orderGiven();
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_an_audition_that_runs_out_of_buffer_stays_an_audition.
+  Line-neutral.

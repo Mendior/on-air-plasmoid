@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The listening copy without the spoken edges keeps the staging file's private mode.
+
+history:
+  The trimmed FLAC was 0600 beside a broadcast MP3 that was 0644, so the
+  copy made for listening was the one file in the folder nobody else could
+  play.
+
+target:
+  package/contents/ui/speechtrim.py
+
+find:
+          with os.fdopen(os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666), "wb") as ready:
+
+replace:
+          with os.fdopen(os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as ready:
+
+expect:
+  Killed by tests/test_speechtrim.py::test_a_listening_copy_gets_the_permissions_the_session_gives_new_files.

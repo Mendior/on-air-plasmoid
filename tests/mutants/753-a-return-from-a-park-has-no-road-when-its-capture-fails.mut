@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A return to live from a park is armed like one made by a listener who
+  still hears the buffer.
+
+history:
+  Behind live the player keeps its sound until the fresh tap takes over,
+  and a capture that fails leaves that sound to end by itself. From a park
+  the player is silent: a capture that cannot start left the listener who
+  pressed Live with nothing, and no road that would try anything else.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+              armRelay(streamUrl, stationName, nowMs, undefined, !shifted);
+
+replace:
+              armRelay(streamUrl, stationName, nowMs);
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_return_to_live_from_a_park_is_a_first_start.
+  Line-neutral.

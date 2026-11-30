@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A temporary service error clears a song whose published end is still ahead.
+
+history:
+  An HTTP 200 error object had no list of entries. It produced the same result as a present, empty list.
+
+target:
+  package/contents/ui/stationplaylist.py
+
+find:
+          raise ValueError("missing playlist entries")
+
+replace:
+          return {}
+
+expect:
+  Killed by tests/test_reader_supla.py::test_a_service_error_sent_with_http_success_is_distinct_from_a_confirmed_gap.

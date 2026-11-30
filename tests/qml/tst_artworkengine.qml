@@ -38,6 +38,48 @@ TestCase {
         return engineComp.createObject(tc, { app: app, cfg: cfg });
     }
 
+    function test_a_broadcasters_decoded_sleeve_survives_a_late_artist_picture() {
+        var e = makeEngine()
+        var sleeve = Qt.resolvedUrl("covers/wide.svg").toString()
+        e.stationCover = sleeve
+        tryCompare(e, "trackArtUrl", sleeve)
+        e._artShow("https://catalogue.example/portrait.jpg", "artist", "song")
+        compare(e.trackArtUrl, sleeve)
+        e.stationCover = ""
+        compare(e.trackArtUrl, "")
+        e._artShow("https://catalogue.example/record.jpg", "track", "next")
+        e.stationCover = Qt.resolvedUrl("tst_artworkengine.qml").toString()
+        wait(50)
+        compare(e.trackArtUrl, "https://catalogue.example/record.jpg")
+        e.destroy()
+    }
+
+    function test_a_station_sleeve_spares_a_search_and_a_broken_one_falls_back() {
+        var e = makeEngine()
+        var c = _catalogue(e, {})
+        var record = "ABBA - SOS"
+        curKey = _key(record)
+        e._artLookupPendingRaw = record
+        e._artPendingKey = curKey
+        e.stationCover = Qt.resolvedUrl("covers/wide.svg").toString()
+        tryCompare(e, "trackArtUrl", e.stationCover)
+        e.lookupAlbumArt(record)
+        compare(c.asked.length, 0, "the station's working sleeve needs no catalogue")
+        e.stationCover = Qt.resolvedUrl("tst_artworkengine.qml").toString()
+        tryVerify(function() { return c.asked.length > 0 })
+        e.destroy()
+    }
+
+    function test_the_catalogue_looks_up_the_song_and_artist_the_playlist_named() {
+        var e = makeEngine(true, "HitMix")
+        tc.curKey = TL.normalizeQuery("A / B Friday - Live / In Helsinki")
+        e._artCache[tc.curKey] = { url: "https://catalogue.example/song.jpg", kind: "track", t: Date.now() }
+        e.lookupAlbumArt("__STATION_PLAYLIST__\nA / B\tFriday - Live / In Helsinki")
+        compare(e.trackArtUrl, "https://catalogue.example/song.jpg")
+        compare(tc.armed, 0)
+        e.destroy()
+    }
+
     // The debounce fires lookupAlbumArt; with album art switched off that
     // call clears albumArtUrl, which makes the moment it fires visible
     // without the network.
@@ -530,6 +572,20 @@ TestCase {
         e.destroy();
     }
 
+    function test_a_late_cover_after_a_station_song_ends_leaves_the_break_empty() {
+        var e = makeEngine(true, "HitMix");
+        tc.curKey = "artist song";
+        var h = _held(e, tc.curKey, 2);
+        tc.curKey = "on air";
+        e.artClear();
+        h.answer[0]("https://catalogue.example/finished-song.jpg", true, "track");
+        compare(e.albumArtUrl, "");
+        compare(e.trackArtUrl, "");
+        compare(e.albumArtKind, "");
+        compare(h.asked, ["q0"]);
+        e.destroy();
+    }
+
     // A long plan, cut after its third answer: the fourth request and the
     // thirty-six behind it stay home. A switch that reads as nothing counts
     // as off, the way lookupAlbumArt's own door reads it.
@@ -574,7 +630,7 @@ TestCase {
     // The lookup key main.qml would hold for a title line.
     function _key(line, station) {
         var parsed = TL.parseTrackString(TL.preCleanTrack(line, station || ""));
-        return TL.normalizeQuery((parsed.artist + " " + parsed.title).trim() || line);
+        return TL.normalizeQuery((parsed.artist + " " + parsed.title).trim() || line, true);
     }
 
     // A catalogue the engine asks in place of the network. book maps a
@@ -623,6 +679,25 @@ TestCase {
     function _deezerRow(artist, title, sleeve) {
         return { title: title, artist: { name: artist, picture_medium: "" },
                  album: { cover_big: sleeve, cover_medium: "" } };
+    }
+
+    function test_two_recordings_of_one_song_keep_their_own_sleeves() {
+        var e = makeEngine()
+        var studio = "Queen Radio Ga Ga"
+        var concert = studio + " (Live Aid)"
+        var rows = {data: [_deezerRow("Queen", "Radio Ga Ga", "studio.jpg"),
+                           _deezerRow("Queen", "Radio Ga Ga (Live Aid)", "concert.jpg")]}
+        var book = {}
+        book["deezer " + studio] = rows
+        book["deezer " + concert] = rows
+        var c = _catalogue(e, book)
+        for (var key of [studio, concert, studio]) {
+            tc.curKey = key
+            e.lookupAlbumArt(key.replace("Queen ", "Queen - "))
+            compare(e.albumArtUrl, key === studio ? "studio.jpg" : "concert.jpg")
+        }
+        compare(c.asked.length, 2, "returning to the studio recording uses its cache")
+        e.destroy()
     }
 
     readonly property string elmar: "Elmari tantsuõhtu 24/7"

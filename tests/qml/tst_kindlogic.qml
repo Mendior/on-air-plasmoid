@@ -30,15 +30,39 @@ TestCase {
         verify(KL.labelHints(new Array(5000).join("x") + "flac"))
     }
 
+    function test_club80_ogg_flac_mounts_are_a_correctable_hint_on_a_cold_start() {
+        const mounts = [
+            "https://stream.radioclub80.cl:8022/retro80.flac24",
+            "https://stream.radioclub80.cl:8002/clasicos80.flac24.bits",
+            "https://stream.radioclub80.cl:8052/trance80.flac24bits",
+            "https://stream.radioclub80.cl:8032/stream.euro80flac",
+            "http://stream.radioclub80.cl:8030/stream.euro80flac"
+        ];
+        for (const url of mounts) {
+            const start = KL.plan(url, "", "", "");
+            verify(start.relay, url);
+            verify(start.ask && start.pull, url);
+            verify(!KL.plan(url, "flac", "", "").relay, url);
+            verify(!KL.plan(url, "other", "", "").relay, url);
+        }
+        const retro = mounts[0];
+        for (const other of [retro.replace(".cl", ".cl.example"), retro.replace("8022", "8032"),
+                              retro.replace("https:", "http:"), retro + ".mp3",
+                              retro + "/copy", retro.replace("retro80", "other")]) {
+            const start = KL.plan(other, "", "", "");
+            verify(!start.relay && !start.ask, other);
+        }
+    }
+
     function test_the_road_before_was_the_ending_and_the_auditions_label() {
         var relay = ["http://x.example/live.flac", "http://x.example/live.ogg", "http://x.example/live.opus",
-                     "http://x.example/LIVE.OGG", "http://x.example/a.ogg?sid=1"];
+                     "http://x.example/LIVE.OGG", "http://x.example/a.ogg?sid=1", "http://x.example/live.ogg#now"];
         for (var i = 0; i < relay.length; i++) compare(KL.roadBefore(relay[i], ""), "relay", relay[i])
         compare(KL.roadBefore(bare, "FLAC"), "relay")
         compare(KL.roadBefore(bare, "ogg"), "relay")
         compare(KL.roadBefore("http://x.example/live.mp3", "Ogg Vorbis"), "relay")
-        // The .oga ending was never known, nor an ending behind a #.
-        var plain = [bare, "http://x.example/live.oga", "http://x.example/live.ogg#now", "http://x.example/live.mp3",
+        // The .oga ending needs a probe.
+        var plain = [bare, "http://x.example/live.oga", "http://x.example/live.mp3",
                      "http://x.example/a?f=b.flac", "http://x.example/live.ogg/", "http://flac.example/live", ""];
         for (i = 0; i < plain.length; i++) compare(KL.roadBefore(plain[i], ""), "plain", plain[i])
         compare(KL.roadBefore(bare, "mp3"), "plain")
@@ -48,6 +72,25 @@ TestCase {
             compare(KL.roadBefore(bare, junk[i]), "plain", String(junk[i]))
         }
         compare(KL.roadBefore("http://x.example/" + new Array(4000).join("a") + ".ogg", ""), "relay")
+    }
+
+    function test_theradiocc_vorbis_keeps_playing_from_the_first_start() {
+        const origin = "https://ogg.theradio.cc";
+        for (const address of [origin, origin + "/"]) {
+            for (const savedLabel of ["", "ogg"]) {
+                const first = KL.plan(address, "", "", savedLabel);
+                verify(first.relay && first.ask && first.pull, address);
+            }
+            const later = KL.plan(address, "ogg", "", "");
+            verify(later.relay && !later.ask, address);
+            verify(!KL.plan(address, "flac", "", "").relay);
+            verify(!KL.plan(address, "other", "", "").relay);
+        }
+        for (const other of [origin + ".example/", origin + "/show", origin + ":8080/",
+                              "https://listen.theradio.cc/", "https://ogg.example.org/"]) {
+            const first = KL.plan(other, "", "", "");
+            verify(!first.relay && !first.ask, other);
+        }
     }
 
     function test_a_hint_is_a_flac_ending_or_a_label_on_an_ending_that_says_nothing() {
@@ -262,6 +305,24 @@ TestCase {
 
     readonly property var none: ({ relay: false, ask: false, pull: false })
     readonly property var relayed: ({ relay: true, ask: false, pull: false })
+
+    function test_radio_paradise_ogg_flac_mounts_relay_on_first_play() {
+        var origin = "https://stream.radioparadise.com/"
+        compare(KL.plan(origin + "mellow-flac", "", "", ""), relayed)
+        compare(KL.plan(origin + "mellow-flac?listener=x", "", "", ""), none)
+        var mounts = ["flacm", "mellow-flacm", "rock-flacm", "global-flacm"]
+        for (var mount of mounts) {
+            var url = origin + mount
+            compare(KL.plan(url, "", "", ""), relayed, url)
+            compare(KL.plan(url + "?listener=web", "", "", "flac"), relayed, url)
+            compare(KL.plan(url, "flac", "", ""), none, url)
+            compare(KL.plan(url, "other", "", ""), none, url)
+        }
+        var plain = [origin + "mellow-320", origin + "main-flacm", origin + "other-flacm",
+                     origin + "flacm/sub", origin + "listen?station=mellow-flacm",
+                     "https://other.example/mellow-flacm", "https://stream.radioparadise.com.example/flacm"]
+        for (var other of plain) compare(KL.plan(other, "", "", ""), none, other)
+    }
 
     function test_a_known_stream_starts_by_what_it_is() {
         // Ogg FLAC: the relay at once. Plain FLAC and anything that is no

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let only a row that reports a passed health check be previewed in Settings.
+history:
+  IPRD, Icecast and laut.fm send no health check, so none of their rows could be played from the Search page, and after one page of them Radio Browser's rows were greyed out too.
+target:
+  package/contents/ui/config/configSearch.qml
+find:
+          srv.lastcheckok = srv.lastcheckok === 0 || srv.lastcheckok === "0" || srv.lastcheckok === false ? 0 : 1
+replace:
+          srv.lastcheckok = srv.lastcheckok === 1 ? 1 : 0
+expect:
+  Killed by tests/qml/tst_configaudiosearch.qml::test_a_row_nobody_has_failed_can_be_previewed.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Reset the box while the old station logo is still assigned to the image.
+
+history:
+  Switching between portrait and landscape logos sometimes fetched the old logo again at 600 by 600.
+
+target:
+  package/contents/ui/CoverImage.qml
+
+find:
+      onSourceChanged: img.source = ""
+
+replace:
+      onSourceChanged: _shape = Qt.size(0, 0)
+
+expect:
+  Killed by tests/test_cover_larger_fetch.py::test_switching_station_drawings_never_resizes_the_previous_source.

@@ -354,7 +354,8 @@ TestCase {
     function test_only_plain_http_streams_are_recordable() {
         verify(RecLogic.canRecordUrl("http://s1.radio.ee/live.mp3"))
         verify(RecLogic.canRecordUrl("https://s1.radio.ee/live"))
-        verify(!RecLogic.canRecordUrl("http://s1.radio.ee/live.m3u8"))
+        verify(RecLogic.canRecordUrl("https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8"))
+        verify(!RecLogic.canRecordUrl("https://radio.example/live.m3u8\nextra"))
         verify(!RecLogic.canRecordUrl("http://s1.radio.ee/list.pls"))
         verify(!RecLogic.canRecordUrl("file:///home/egon/song.mp3"))
         verify(!RecLogic.canRecordUrl(""))

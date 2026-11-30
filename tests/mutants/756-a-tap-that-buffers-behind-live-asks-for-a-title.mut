@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A player that buffers on the tap behind live asks for a title and starts
+  the poll.
+
+history:
+  The same question by the player's own road: every BufferedMedia under a
+  playing stream asks for the title at once and starts the poll, also
+  after a resume on the tap and at each song boundary behind live.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  && (!timeshift.shifted || hitMixClock.tap) && playMusic.source.toString().indexOf("file://") !== 0
+
+replace:
+                  && playMusic.source.toString().indexOf("file://") !== 0
+
+expect:
+  Killed by tests/test_invariants.py::test_a_tap_that_buffers_behind_live_asks_for_no_title.
+  Line-neutral.

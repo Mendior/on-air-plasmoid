@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Give up on a station that explicitly says its listener slots are full.
+
+history:
+  Radio Paradise Mellow returned a capacity-specific HTTP 403 on a fresh
+  connection. Treating it as a permanent rejection abandoned the relay
+  even when the next request for the same broadcast could play.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+      for delay in (0, 1, 3):
+
+replace:
+      for delay in (0,):
+
+expect:
+  Killed by tests/test_intense_clock.py::test_ogg_writer_recovers_only_from_an_explicit_listener_limit.

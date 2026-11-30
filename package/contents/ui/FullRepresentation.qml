@@ -22,16 +22,19 @@ import "ColorLogic.js" as ColorLogic
 import "CoverLogic.js" as CoverLogic
 import "EpisodeState.js" as EpisodeState
 import "FaviconLogic.js" as FaviconLogic
-import "HostGuard.js" as HostGuard
+import "PathLogic.js" as PathLogic
 import "PodcastLogic.js" as PodcastLogic
 import "ReorderLogic.js" as ReorderLogic
 import "RetryLogic.js" as RetryLogic
 import "SearchLogic.js" as SearchLogic
+import "StreamLogic.js" as StreamLogic
 import "TransportLogic.js" as TransportLogic
 import "ViewLogic.js" as ViewLogic
 
 PlasmaExtras.Representation {
     id: fullRepresentation
+    readonly property bool outputMenuOpen: castMenu.opened
+    function revealFile(path: string): void { librarySelection.selectFile(path); }
 
     // The floor the content actually needs, not a constant. A hard 16 gu
     // was narrower than the tabs in plenty of font environments, and the
@@ -99,33 +102,32 @@ PlasmaExtras.Representation {
         Component.onDestruction: root.faceHovered = false
     }
 
-    // Urls whose image failed to LOAD (404, broken file) — _bestArtUrl skips
-    // them so the chain falls through to the next candidate instead of
-    // showing the placeholder forever. Keyed by exact url, so a new track's
-    // fresh albumArtUrl self-heals; reset on station change. Always replaced
-    // as a whole object — QML var bindings don't see in-place mutation.
+    // Skip recently failed pictures (404, broken file) until retry or station change.
     property var _brokenArtUrls: ({})
 
-    // Switched off in Appearance, the Playing page keeps its words and
-    // loses its picture — the room some listeners asked for, and the one
-    // thing on that page that is pure decoration. Everything else about
-    // the art keeps working: MPRIS still hands the cover to the lock
-    // screen, and a cast device still gets it.
+    // Appearance can hide the picture to leave more room for the track text.
+    // MPRIS and cast devices still receive the cover.
     readonly property string _bestArtUrl: {
         if (Plasmoid.configuration.showCoverArt === false) return ""
+        // Two songs can share a sleeve. A new song gets a fresh look at
+        // an expired failure even when the picture addresses stayed put.
+        void root.trackArtist
+        void root.trackTitle
+        var now = Date.now()
         var broken = _brokenArtUrls
         // A playing podcast episode: its show cover comes first (the file
         // carries no embedded art). Gated on the SOURCE-EXACT _podcastPlaying,
         // not bare truthiness — an alarm firing over an episode, or a stop
         // that left the tracking fields to the fade, must show its own art,
         // never yesterday's show cover.
-        if (_podcastPlaying && root._podPlayingArt && !broken[root._podPlayingArt])
+        if (_podcastPlaying && root._podPlayingArt && !CoverLogic.failedRecently(broken, root._podPlayingArt, now))
             return root._podPlayingArt
-        if (root.albumArtUrl && !broken[root.albumArtUrl]) return root.albumArtUrl
-        if (root.imageurl && !broken[root.imageurl]) return root.imageurl
+        if (root.trackArtUrl && !CoverLogic.failedRecently(broken, root.trackArtUrl, now)) return root.trackArtUrl
+        if (root.albumArtUrl && !CoverLogic.failedRecently(broken, root.albumArtUrl, now)) return root.albumArtUrl
+        if (root.imageurl && !CoverLogic.failedRecently(broken, root.imageurl, now)) return root.imageurl
         if (root.currentStationFavicon) {
             var fav = root.faviconSrc(root.currentStationFavicon)
-            if (!broken[fav]) return fav
+            if (!CoverLogic.failedRecently(broken, fav, now)) return fav
         }
         return ""
     }
@@ -141,44 +143,51 @@ PlasmaExtras.Representation {
         // 15-min verdict cache here condemned live stations for as long as
         // the listener's own connection blinked. The cache takes verdicts
         // only from the probe, which read a real status line.
-        function on_FriendlyErrorChanged() {
-            if (root._friendlyError !== "" && root._previewUrl !== "")
-                fullRepresentation._webSetAlive(root._previewUrl, 0)
+        function onPreviewFailed(url) {
+            fullRepresentation._webSetAlive(url, 0)
         }
     }
 
     readonly property bool _streamActive: root._casting
                                           || (isPlaying()
                                               && (playMusic.mediaStatus === MediaPlayer.BufferedMedia
-                                                  || playMusic.mediaStatus === MediaPlayer.BufferingMedia))
-    // A local track is playback too, but it is not an "eter": no LIVE pill,
-    // no "Connecting…" — it plays from disk or it does not play at all.
-    // The timeshift buffer is a file as well but keeps its RADIO face: the
-    // episode seek/speed rows stay away and the timeshift pill owns the
-    // story instead.
+                                                  || playMusic.mediaStatus === MediaPlayer.BufferingMedia
+                                                  || (playMusic.mediaStatus === MediaPlayer.LoadedMedia && streamProgress.advancing)))
+    // A shifted station keeps its radio controls even when read from disk.
     readonly property bool _localPlayback: (playMusic.source.toString().indexOf("file://") === 0
                                             && !root.tsShifted)
                                            || (root._podPlayingKey !== ""
                                                && playMusic.source.toString() === root._podPlayingUrl)
-    // A podcast episode is playing (as opposed to a station or a plain My
-    // Music track): the transport and action rows swap to episode-appropriate
-    // controls, since "previous station" or "download this track" are noise
-    // for a file that is already on disk and belongs to a show.
     readonly property bool _podcastPlaying: root._podPlayingUrl !== ""
                                             && playMusic.source.toString() === root._podPlayingUrl
-    // Whether a stream that is on can be heard (ViewLogic.streamSounds). Its own property, so that the player's position,
-    // which moves many times a second, wakes one comparison and the footer's text only when the answer changes.
-    readonly property bool _sounds: ViewLogic.streamSounds(root.title !== Plasmoid.title, _localPlayback, playMusic.position)
+    StreamProgress {
+        id: streamProgress
+        player: playMusic
+        running: root.faceShown && isPlaying() && !fullRepresentation._localPlayback && !root._casting
+        onTriggered: if (root.bufferRate.path) root.bufferRate.refreshIfDue()
+    }
+    // Qt pins position at the duration seen on opening a sliding pause list.
+    // The buffer's clock tracks the later segments that are still playable.
+    readonly property bool _sounds: _localPlayback || streamProgress.advancing
+                                    || (root.tsListHasAudioAhead && playMusic.mediaStatus === MediaPlayer.BufferedMedia
+                                        && playMusic.duration > 0 && playMusic.position >= playMusic.duration)
+    readonly property bool _awaitingStation: !_localPlayback && root._friendlyError === "" && (root._wantsPlaying || root._previewComing)
 
-    readonly property int _nowBitrate: {
+    readonly property int _reportedBitrate: {
         if (!_streamActive) return 0
         var br = playMusic.metaData.value(MediaMetaData.AudioBitRate)
         if (br && br > 0) return Math.round(br / 1000)
-        // Qt reports no bitrate at all for FLAC-family streams (measured
-        // through the relay) — the directory's number, the same one the
-        // search row showed, is better than a footer stuck on "Playing".
-        return root._playingStationBitrate > 0 ? root._playingStationBitrate : 0
+        if (_localPlayback) return 0
+        return StreamLogic.nelonenRenditionKbps(root.upstreamSourceString())
     }
+    // A FLAC station can list the uncompressed rate while the stream varies with the music.
+    readonly property int _catalogBitrate: _streamActive && !_localPlayback && !_reportedBitrate
+                                           ? Math.max(0, root._playingStationBitrate) : 0
+    readonly property int _measuredBitrate: _streamActive && !_localPlayback && !root.tsShifted && !root._casting
+                                            ? root.bufferRate.kbps : 0
+    readonly property int _nowBitrate: _measuredBitrate || _reportedBitrate || _catalogBitrate
+    readonly property string _catalogBitrateText: _catalogBitrate ? i18n("%1 kb/s (catalog)", _catalogBitrate) : ""
+    readonly property string _bitrateSourceText: _measuredBitrate ? i18n("%1 kb/s (average)", _measuredBitrate) : _catalogBitrateText
 
     // ── Global search: radio-browser.info catalog (62,726 stations on 2026-08-20) ─
     // Type a country name ("Finland") → the country's most popular stations;
@@ -194,9 +203,38 @@ PlasmaExtras.Representation {
     // What the query MEANS: matched against names, genre tags, countries or
     // languages — the directory indexes all four, the field is one.
     property string webSearchMode: "all"
+    property bool extraDirectories: false
+    readonly property bool directoriesAvailable: Plasmoid.configuration.showExtraDirectories !== false
+    onDirectoriesAvailableChanged: {
+        if (!directoriesAvailable && extraDirectories) useDirectory(false)
+    }
+    property bool directoryPartial: false
+    property var _directorySpec: null
+    readonly property bool _directoryVisible: root.faceShown && root.view === 0
+    on_DirectoryVisibleChanged: {
+        if (_directoryVisible && _directorySpec && !webSearching && !webSearchFailed)
+            _probeKick(_webSearchSeq)
+    }
+    DirectorySearch { id: extraDirectory; generation: fullRepresentation._webSearchSeq }
+    readonly property bool songSearchAvailable: Plasmoid.configuration.showLiveSongSearch === true
+    onSongSearchAvailableChanged: if (!songSearchAvailable) songSearch.close()
+    LiveSongSearch {
+        id: songSearch
+        parent: fullRepresentation
+        musicDir: root.downloadDirPath
+        onListen: (station, artist, title) => {
+            const url = String(station.url_resolved || station.url || "")
+            if (!fullRepresentation.songSearchAvailable || !/^https?:\/\//i.test(url)) return
+            if (root._previewUrl === url && (isPlaying() || root._casting)) return
+            root.previewStation(station.name, url, station.favicon || "", station.stationuuid || "",
+                                station.url && station.url !== url ? station.url : "", station.codec || "", station.bitrate || 0)
+        }
+    }
     // votes = the directory's quality signal, clicktrend = what the world
     // plays right now, bitrate = audiophile ordering.
     property string webSearchOrder: "votes"
+    property var _webAudio: null
+    property string _webFlacPage: ""
     // The pinned country scope — set by an "in <country>" query (or the
     // home shortcut), shown as a flag chip, applied to every plain query until
     // the chip's ✕ releases it. Session-only by design: a scope is a
@@ -249,140 +287,18 @@ PlasmaExtras.Representation {
     // Recent successful searches, newest first, persisted in the config.
     property var webHistory: []
 
-    // ── Result liveness probes ────────────────────────────────────────────
-    // hidebroken=true only filters what the directory's checker KNOWS is
-    // broken — and that knowledge can be months stale (Bauer Media Finland
-    // moved hosts in January; in July every dead mount still read
-    // lastcheckok=1). Each shown row gets one real GET, aborted at the
-    // response headers: 2xx marks it alive, 4xx/5xx tags it "not
-    // answering" and dims the row. Timeouts and transport errors stay
-    // unknown — a slow server is not a dead station.
-    property var _probeSpent: ({})
-    property int _probeActive: 0
-    // Verdicts remembered for the session (15 min a piece) — retyping a
-    // query must not re-knock on the same thirty hosts. A CDN throttled
-    // exactly that burst during testing: every fresh connection got a
-    // non-standard 460, playback included. The cache is why the widget
-    // itself can never work a host up to that point.
-    property var _probeVerdicts: ({})
-    readonly property int _probeVerdictTtlMs: 15 * 60 * 1000
-    // URLs with a probe in flight right now. _probeSpent is cleared on every
-    // new search, but an in-flight probe from the previous generation has no
-    // cached verdict yet — without this, a retype whose rows overlap would
-    // open a SECOND GET to a host already being probed (the very per-host
-    // double-knock the verdict cache exists to prevent).
-    property var _probeInFlight: ({})
-    // The probes' own XHRs, for the teardown below. The timeout guards are
-    // main.qml's Timers and survive us; these do not get a second keeper.
-    property var _probeLiveXhrs: []
-
-    // A probe can outlive this representation: the popup closes, done()
-    // trips over the dead object after it already cleared the timeout
-    // guard, and the header-abort never runs — a stream body then
-    // downloads inside plasmashell until the process ends. Kill them
-    // with the representation; abort here runs outside any XHR handler.
-    Component.onDestruction: {
-        // Iterate a COPY: abort() delivers DONE synchronously and done()
-        // splices the live array mid-loop — walking the original skipped
-        // every second probe (measured with a standalone harness).
-        var live = _probeLiveXhrs.slice()
-        for (var i = 0; i < live.length; i++)
-            try { live[i].abort() } catch (e) {}
+    StationAvailability {
+        id: stationChecks
+        model: webResultsModel
+        timerOwner: root
+        makeRequest: () => new XMLHttpRequest()
+        addressRole: "url"
+        fallbackRole: "rawUrl"
+        active: fullRepresentation._directoryVisible
     }
 
     function _probeKick(seq) {
-        if (seq !== fullRepresentation._webSearchSeq) return
-        var rows = []
-        for (var i = 0; i < webResultsModel.count; i++) rows.push(webResultsModel.get(i))
-        // The walk only reads. A remembered "dead" used to be marked under it,
-        // which sinks the row and made the one behind it miss its turn
-        // (SearchLogic.probePass); marks and knocks come when the walk is over.
-        const pass = SearchLogic.probePass(rows, {
-            spent: fullRepresentation._probeSpent, verdicts: fullRepresentation._probeVerdicts,
-            inFlight: fullRepresentation._probeInFlight, active: fullRepresentation._probeActive,
-            now: Date.now(), ttl: fullRepresentation._probeVerdictTtlMs, slots: 6 })
-        for (const done of pass.spent) fullRepresentation._probeSpent[done] = true
-        SearchLogic.markAlive(webResultsModel, pass.known)
-        for (const url of pass.knock) {
-            fullRepresentation._probeInFlight[url] = true
-            fullRepresentation._probeActive++
-            _probeOne(url, seq)
-        }
-    }
-
-    // Drop expired verdicts so the map cannot grow for the whole session —
-    // plasmashell runs for weeks and every probed URL would otherwise stay.
-    function _probeVerdictsPrune(now) {
-        var v = fullRepresentation._probeVerdicts
-        for (var k in v)
-            if (now - v[k].t >= fullRepresentation._probeVerdictTtlMs)
-                delete v[k]
-    }
-
-    function _probeOne(url, seq) {
-        var xhr = new XMLHttpRequest()
-        var guard = null
-        var settled = false
-        var done = function(verdict) {
-            if (settled) return
-            settled = true
-            root._clearXhrTimeout(guard)
-            // The representation can die mid-probe; its id then reads null
-            // and the property writes below would throw INSIDE this XHR
-            // handler — before the deferred abort line ever runs.
-            if (!fullRepresentation) return
-            var keep = fullRepresentation._probeLiveXhrs
-            var ki = keep.indexOf(xhr)
-            if (ki !== -1) keep.splice(ki, 1)
-            fullRepresentation._probeActive = Math.max(0, fullRepresentation._probeActive - 1)
-            delete fullRepresentation._probeInFlight[url]
-            var now = Date.now()
-            _probeVerdictsPrune(now)
-            // Unknowns are cached too: a host that just timed out does not
-            // deserve a knock from every retyped query either.
-            fullRepresentation._probeVerdicts[url] = { "v": verdict, "t": now }
-            if (seq === fullRepresentation._webSearchSeq && verdict !== -1)
-                _webSetAlive(url, verdict)
-            // Kick the CURRENT generation, not this probe's: a freed slot must
-            // serve the search now on screen. If the user retyped while these
-            // probes were slow, the old seq would fail _probeKick's guard and
-            // the new rows would never be probed at all. Verdict application
-            // above stays guarded by this probe's own seq.
-            Qt.callLater(function() { _probeKick(fullRepresentation._webSearchSeq) })
-        }
-        var headerVerdict = null
-        xhr.onreadystatechange = function() {
-            if (settled) return
-            if (xhr.readyState === xhr.HEADERS_RECEIVED) {
-                // The verdict is in the status line — but abort() MUST NOT
-                // run inside this handler: it re-enters the dying reply and
-                // plasmashell segfaults in QIODevice::readAll (three cores
-                // measured live, reproduced standalone). One tick later is
-                // the same safe side the timeout guard's Timer aborts from,
-                // and still cuts the endless stream body off instantly.
-                //
-                // The verdict is HELD rather than applied, because WHERE the
-                // answer came from cannot be known yet: Qt follows redirects
-                // internally and responseURL is empty at this state, filled
-                // only from the next one on (measured on 6.11.1). The abort
-                // brings us to DONE within the tick that was already
-                // scheduled, and the origin is judged there.
-                headerVerdict = SearchLogic.probeVerdict(xhr.status)
-                Qt.callLater(function() { try { xhr.abort() } catch (e) {} })
-            } else if (xhr.readyState === xhr.DONE) {
-                // A public catalogue row can answer "302 → the listener's own
-                // LAN". An internal host's status line must not become a
-                // visible "alive" badge, so such an answer stays unknown.
-                if (!HostGuard.answerFromPublicHost(xhr)) { done(-1); return }
-                done(headerVerdict !== null
-                     ? headerVerdict : SearchLogic.probeVerdict(xhr.status))
-            }
-        }
-        xhr.open("GET", url)
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.44")
-        guard = root._armXhrTimeout(xhr, 6000)
-        fullRepresentation._probeLiveXhrs.push(xhr)
-        xhr.send()
+        if (seq === fullRepresentation._webSearchSeq) stationChecks.check()
     }
 
     // The verdict lands by URL, not by index, and a dead row sinks
@@ -405,6 +321,12 @@ PlasmaExtras.Representation {
     // already sitting in the user's own list.
     function _webFinish(q, seq, tail, gotAnswer, askedInCountry) {
         if (seq !== fullRepresentation._webSearchSeq) return
+        if (gotAnswer && fullRepresentation._webAudio && fullRepresentation._webPage.more
+                && !webResultsModel.count && !fullRepresentation._webHeld.length) {
+            fullRepresentation.webSearching = false
+            Qt.callLater(() => { if (seq === fullRepresentation._webSearchSeq) loadMoreWeb() })
+            return
+        }
         var stems = SearchLogic.spellings(q).concat(SearchLogic.stems(q))
         // A name typed with its country ("retro fm eesti") has a second reading,
         // the name inside the country. Once per search, and only without a fence.
@@ -546,13 +468,6 @@ PlasmaExtras.Representation {
             }
     }
 
-    // Canvas gradients want CSS color strings — built from the live accent
-    // so the aurora and the vinyl glint follow the follow-system setting
-    // instead of the hard-coded default green.
-    function cssRgba(c, a) {
-        return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255)
-               + "," + Math.round(c.b * 255) + "," + a + ")"
-    }
     // The hand-written country words live in SearchLogic.js, under tests:
     // the Estonian names, and the everyday ones the directory files under
     // something longer ("united states", "england", "south korea").
@@ -627,74 +542,59 @@ PlasmaExtras.Representation {
         return true
     }
 
+    function useDirectory(extra) {
+        fullRepresentation.extraDirectories = extra && fullRepresentation.directoriesAvailable
+        if (fullRepresentation.extraDirectories && fullRepresentation.webSearchMode === "language") fullRepresentation.webSearchMode = "all"
+        runWebSearch(root.searchFilter)
+    }
+
     function runWebSearch(q, releaseScope, plain) {
-        q = (q || "").trim()
-        // The country vocabulary rides in lazily with the first search of
-        // the session — a listener who never searches never fetches it.
+        const typed = (q || "").trim()
+        fullRepresentation._webAudio = SearchLogic.audioQuery(typed, _countryCodeOf)
+        fullRepresentation._webFlacPage = ""
+        fullRepresentation._directorySpec = null
+        fullRepresentation.directoryPartial = false
+        q = fullRepresentation._webAudio ? fullRepresentation._webAudio.text : typed
+        // Fetch the country vocabulary only when someone searches.
         _ensureCountryList()
-        // A chip click runs the search NOW — a debounce still pending from
-        // typing would fire the same query a beat later as a duplicate.
+        // A chip runs the pending search immediately.
         webSearchDebounce.stop()
         webResultsModel.clear()
         fullRepresentation._webPage = SearchLogic.pageAfter()
         fullRepresentation._webHeld = []
-        fullRepresentation._probeSpent = ({})
         const seq = ++fullRepresentation._webSearchSeq
         fullRepresentation.webSearchFailed = false
-        // How the text is read is SearchLogic.reading's to say: a country,
-        // a wish fenced to one with "in" or without. plain is the retry after
-        // a fence read without "in" came back empty.
+        // A plain retry drops a country guessed from the text.
         const read = SearchLogic.reading(q, fullRepresentation.webSearchMode, _countryCodeOf, plain)
         // Short queries are noise — EXCEPT exact country-map keys ("uk").
         const cc = read.cc, scoped = read.scoped
-        if (q.length < 3 && cc === "" && SearchLogic.decadeTag(q) === "") {
+        if (q.length < 3 && cc === "" && SearchLogic.decadeTag(q) === "" && !fullRepresentation._webAudio) {
             fullRepresentation.webSearching = false
             return
         }
         fullRepresentation.webSearching = true
         fullRepresentation.webResultCap = 30
-        // A fence the text names ("70s in UK", "rock 80 uk") holds every pass
-        // below inside that country and re-pins the chip. A country pinned by
-        // the scope CHIP does the same for a plain query.
-        // A ✕-released scope stays released for THIS text: a mode or order
-        // chip re-runs the same string and must not pin the country back.
-        // releaseScope marks the text released; new text clears the mark
-        // (the searchFilter handler) — new text is new intent.
+        // A dismissed country chip stays dismissed when an order or mode
+        // change reruns the same text. Typing a new query releases the mark.
         if (releaseScope && scoped)
-            fullRepresentation._webScopeReleasedFor = q
+            fullRepresentation._webScopeReleasedFor = typed
         const released = releaseScope
-                         || (scoped !== null && fullRepresentation._webScopeReleasedFor === q)
-        // History remembers what was TYPED — "70s in UK" replays the whole
-        // scoped search from its chip; the bare text would lose the country.
-        // The property mirror lets the stem chain (called via _webFinish,
-        // which only carries the working text) remember the same full string.
-        // A RELEASED run records the bare text instead: what actually ran
-        // was the global search, and replaying the scoped string would
-        // re-pin the very chip the ✕ dismissed.
-        const qTyped = (released && scoped) ? scoped.text : q
+                         || (scoped !== null && fullRepresentation._webScopeReleasedFor === typed)
+        // History replays the original country and audio filters. Dismissing
+        // the country must not create a history entry that pins it again.
+        const qTyped = (released && scoped) ? (fullRepresentation._webAudio ? "" : scoped.text) : typed
         fullRepresentation._webLastTyped = qTyped
-        // The country READING of the query applies only where a country
-        // search can actually run: in "all" (the cc branch below) and in
-        // the country mode itself. In genre/language mode "finland" is a
-        // tag/language word, not a country.
+        // In genre and language mode a country word belongs to that field.
         const mode = fullRepresentation.webSearchMode
         const ccActive = cc !== "" && (mode === "all" || mode === "country")
         if (scoped) {
-            // The chip's ✕ passes releaseScope — the "in UK" tail is still
-            // sitting in the field, and pinning from it here would undo the
-            // very release the tap asked for. The stem is the real query
-            // either way. `released` keeps that promise across the mode and
-            // order chips, which re-run the same text without the flag.
             if (!released) {
                 fullRepresentation.webScopeCc = scoped.cc
                 fullRepresentation.webScopeName = scoped.country
             }
             q = scoped.text
         } else if (ccActive || mode === "country") {
-            // A country search takes the country role over — a chip still
-            // pinned to some OTHER country would lie about the results now
-            // on screen (and "country=France&countrycode=GB" would be two
-            // contradictory filters and a guaranteed empty list).
+            // The country being searched replaces the previous country's chip.
             fullRepresentation.webScopeCc = ""
             fullRepresentation.webScopeName = ""
         }
@@ -705,8 +605,19 @@ PlasmaExtras.Representation {
         // Inherited = the fence came from the chip, not from this text.
         fullRepresentation._webScopeInherited = scopeCc !== "" && scoped === null
         fullRepresentation._webScopeBare = scopeCc !== "" && read.bareScope
+        if (fullRepresentation.extraDirectories) {
+            fullRepresentation._directorySpec = {
+                query: ccActive ? "" : q, mode: mode, country: ccActive ? cc : scopeCc,
+                audio: fullRepresentation._webAudio,
+                order: fullRepresentation.webSearchOrder === "bitrate" ? "bitrate" : "relevance"
+            }
+            fullRepresentation._webLastQs = ""
+            _directoryPage(seq, 0)
+            return
+        }
         const ccTail = scopeCc !== "" ? "&countrycode=" + scopeCc : ""
-        const tail = ccTail + "&hidebroken=true&order=" + fullRepresentation.webSearchOrder
+        const stationName = mode === "all" && !cc ? q : ""
+        const tail = ccTail + SearchLogic.audioParams(fullRepresentation._webAudio, stationName ? scopeCc : "", stationName) + "&hidebroken=true&order=" + fullRepresentation.webSearchOrder
                      + "&reverse=true&limit=50"
         // What is left once the country is out, read as tags: "rock 80" is
         // two of them, and no station carries the single tag "rock 80".
@@ -734,20 +645,30 @@ PlasmaExtras.Representation {
                              + encodeURIComponent(SearchLogic.countryQueryForm(q))
         else
             qs = "/json/stations/search?name=" + encodeURIComponent(q)
-        fullRepresentation._webLastQs = qs + tail
+        const firstQs = qs + tail
+        // Some FLAC stations are filed as Ogg. Page those named streams
+        // after the dedicated codec list, starting at their own offset.
+        if (q === "" && fullRepresentation._webAudio && tail.includes("&codec=FLAC&")) {
+            fullRepresentation._webFlacPage = "/json/stations/search?name=FLAC" + tail.replace("&codec=FLAC&", "&codec=OGG&")
+        }
+        fullRepresentation._webLastQs = firstQs
         // Mirror failover lives in main.qml's _rbFetch — the same chain every
         // other radio-browser call uses.
-        root._rbFetch(qs + tail, 4000, function(xhr) {
+        root._rbFetch(firstQs, 4000, function(xhr) {
             if (seq !== fullRepresentation._webSearchSeq) return // stale request
             var gotAnswer = _webAppendResults(xhr, lead || own)
             // The rest of that answer follows its leads at once, and "Show more" goes on where the last walk stopped.
             if (gotAnswer && own) _webAppendResults(xhr)
             if (gotAnswer) _webMark(0)
-            if (gotAnswer && webResultsModel.count > 0)
+            if (gotAnswer && (webResultsModel.count > 0 || fullRepresentation._webHeld.length > 0))
                 _webRememberQuery(qTyped)
             if (gotAnswer && mode === "all" && cc === "" && !SearchLogic.asksBitrate(tail))
                 _webBoostRelevance(q)
             _probeKick(seq)
+            if (fullRepresentation._webAudio && q === "") {
+                _webFinish(q, seq, tail, gotAnswer)
+                return
+            }
             // Genre pass: a short query is as likely a genre as a name — the
             // search field itself suggests "jazz". Tag matches fill in after
             // the name matches, deduped, same 30-row cap; under a genre word
@@ -829,20 +750,24 @@ PlasmaExtras.Representation {
         return true
     }
 
-    // Trending: what the world tunes into right now — a discovery rail for
-    // the empty query, one tap away.
-    function runWebTrending() {
-        // A debounce still pending from just-cleared search text would fire
-        // runWebSearch("") a beat later, bump the seq and wipe these results
-        // — the same stop() runWebSearch does for the same reason.
+    function _beginDiscovery() {
+        fullRepresentation._directorySpec = null
+        fullRepresentation.directoryPartial = false
+        fullRepresentation._webAudio = null
+        fullRepresentation._webFlacPage = ""
+        // A pending text search would otherwise replace the selected list.
         webSearchDebounce.stop()
         webResultsModel.clear()
-        fullRepresentation._probeSpent = ({})
         const seq = ++fullRepresentation._webSearchSeq
         fullRepresentation.webSearchFailed = false
         fullRepresentation.webResultCap = 30
         fullRepresentation._webPage = SearchLogic.pageAfter()
         fullRepresentation.webSearching = true
+        return seq
+    }
+
+    function runWebTrending() {
+        const seq = _beginDiscovery()
         // Trending is deliberately GLOBAL — release the country chip so it
         // can't sit over a worldwide list claiming the results are local.
         fullRepresentation.webScopeCc = ""
@@ -873,14 +798,7 @@ PlasmaExtras.Representation {
         // built here — so the gate lives here too.
         cc = String(cc || "").toUpperCase()
         if (!/^[A-Z]{2}$/.test(cc)) return
-        webSearchDebounce.stop()
-        webResultsModel.clear()
-        fullRepresentation._probeSpent = ({})
-        const seq = ++fullRepresentation._webSearchSeq
-        fullRepresentation.webSearchFailed = false
-        fullRepresentation.webResultCap = 30
-        fullRepresentation._webPage = SearchLogic.pageAfter()
-        fullRepresentation.webSearching = true
+        const seq = _beginDiscovery()
         fullRepresentation.webScopeCc = cc
         // The label reaches a styled-text-capable sink (the chip button) —
         // plain characters only.
@@ -933,10 +851,22 @@ PlasmaExtras.Representation {
     function _webMark(from, qs, page) {
         if (qs) fullRepresentation._webLastQs = qs
         fullRepresentation._webPage = page || SearchLogic.pageAfter(fullRepresentation._webLastQs, from, fullRepresentation._webLastParsed, fullRepresentation._webLastConsumed)
+        if (!fullRepresentation._webPage.more && fullRepresentation._webFlacPage) {
+            fullRepresentation._webLastQs = fullRepresentation._webFlacPage
+            fullRepresentation._webFlacPage = ""
+            fullRepresentation._webPage = {at: 0, more: true}
+        }
     }
 
     // The next page of whatever is showing — same query, same generation.
-    function loadMoreWeb() {
+    function loadMoreWeb(userAction) {
+        if (fullRepresentation._directorySpec && !fullRepresentation.webSearching
+                && SearchLogic.pageOpen(fullRepresentation._webPage, webResultsModel.count, fullRepresentation.webResultCapMax)) {
+            fullRepresentation.webResultCap = Math.min(fullRepresentation.webResultCapMax, webResultsModel.count + 30)
+            _directoryPage(fullRepresentation._webSearchSeq, fullRepresentation._webPage.at,
+                           userAction === true && fullRepresentation.webSearchFailed)
+            return
+        }
         if (fullRepresentation._webLastQs === "" || fullRepresentation.webSearching) return
         if (!SearchLogic.pageOpen(fullRepresentation._webPage, webResultsModel.count, fullRepresentation.webResultCapMax)) return
         const seq = fullRepresentation._webSearchSeq
@@ -947,6 +877,7 @@ PlasmaExtras.Representation {
         fullRepresentation.webSearching = true
         root._rbFetch(fullRepresentation._webLastQs + "&offset=" + from, 4000, function(xhr) {
             if (seq !== fullRepresentation._webSearchSeq) return
+            var firstAudioMatch = fullRepresentation._webAudio && !webResultsModel.count && !fullRepresentation._webHeld.length
             // A failed page gives the cap back and leaves the place alone:
             // the button returns and asks for that same page again.
             if (!_webAppendResults(xhr)) {
@@ -958,6 +889,8 @@ PlasmaExtras.Representation {
                 fullRepresentation.webSearchFailed = true
             } else {
                 fullRepresentation.webSearchFailed = false
+                if (firstAudioMatch && (webResultsModel.count || fullRepresentation._webHeld.length))
+                    _webRememberQuery(fullRepresentation._webLastTyped)
                 // The fresh page appends after previously sunk dead rows —
                 // re-sink so the living stay on top.
                 _webSinkDead()
@@ -969,6 +902,27 @@ PlasmaExtras.Representation {
             _probeKick(seq)
             fullRepresentation.webSearching = false
         })
+    }
+
+    function _directoryPage(seq, from, retryFailed) {
+        fullRepresentation.webSearching = true
+        const room = fullRepresentation.webResultCap - webResultsModel.count
+        extraDirectory.request(fullRepresentation._directorySpec, from, room, function(reply) {
+            if (seq !== fullRepresentation._webSearchSeq) return
+            fullRepresentation.webSearching = false
+            fullRepresentation.webSearchFailed = reply.error
+            fullRepresentation.directoryPartial = reply.partial
+            if (reply.error) {
+                fullRepresentation._webPage = {at: from, more: true}
+                return
+            }
+            _webAppendResults({status: 200, responseText: JSON.stringify(reply.rows)})
+            _webSinkDead()
+            _probeKick(seq)
+            fullRepresentation._webPage = {at: from + reply.rows.length, more: reply.more}
+            if (webResultsModel.count || fullRepresentation._webHeld.length)
+                _webRememberQuery(fullRepresentation._webLastTyped)
+        }, retryFailed === true)
     }
 
     function _webRememberQuery(q) {
@@ -1024,7 +978,7 @@ PlasmaExtras.Representation {
             // Asked by bitrate, the rows this page will show are first put in
             // the honest number's order (SearchLogic.pageOrder has the measurement).
             const results = SearchLogic.pageOrder(JSON.parse(xhr.responseText) || [], fullRepresentation._webLastQs,
-                                                  fullRepresentation.webResultCap - webResultsModel.count)
+                                                  fullRepresentation.webResultCap - webResultsModel.count).map(SearchLogic.stationRendition)
             fullRepresentation._webLastParsed = results.length
             // The listener's own rows, for SearchLogic.knownStation: a station
             // is known by its address, by where a heal moved it from and by its
@@ -1052,7 +1006,7 @@ PlasmaExtras.Representation {
                 // mirrors are only semi-trusted and every read below
                 // assumes string methods exist.
                 try {
-                if (keepRow && !keepRow(r)) continue
+                if (!SearchLogic.audioMatches(r, fullRepresentation._webAudio) || (keepRow && !keepRow(r))) continue
                 const u = (r.url_resolved || r.url || "").toString(), uKey = SearchLogic.urlKey(u)
                 // http(s) only — catalogue data is untrusted and these URLs
                 // reach playMusic.source, the config and ffmpeg (same rule
@@ -1068,7 +1022,7 @@ PlasmaExtras.Representation {
                 // gate every persisted favicon passes (scheme AND host), or
                 // a crafted catalogue row would probe local files, or aim a
                 // clickless GET at the listener's own LAN, behind the row.
-                var fav = FaviconLogic.webUrlOrEmpty(r.favicon)
+                var fav = FaviconLogic.stationLogo(r.name, u, r.favicon)
                 // Length caps: these strings reach the text shaper, the
                 // accessibility layer and — after a ⭐ — the config file,
                 // and a hostile mirror can put megabytes into one "name".
@@ -1113,142 +1067,15 @@ PlasmaExtras.Representation {
         id: webResultsModel
     }
 
-    // ── 2026 aurora background: two slowly drifting light blobs ──────────
-    // NB: every infinite animation in this file prices itself by visibility:
-    // paused with the popup closed (root.faceShown — a hidden popup must not
-    // burn CPU 24/7, a standard KDE reviewer requirement) and held by
-    // thrifty on battery. On a desktop containment expanded is pinned true
-    // for the applet's whole life, so the blobs take one brake more: an
-    // idle desktop face keeps a still gradient and only drifts while a
-    // stream actually plays (idle drift alone measured 3.4% CPU).
-    Item {
-        id: aurora
+    PlayerBackdrop {
         anchors.fill: parent
-        clip: true
-        // Plain colours mean plain: the drifting light is the most
-        // decorative thing on the page, and a listener who asked the
-        // widget to stop having a colour of its own did not ask for grey
-        // blobs instead. Off costs nothing and saves the canvas repaints.
-        visible: root._accentMode !== 2
-        opacity: fullRepresentation._streamActive ? 0.7 : 0.42
-        Behavior on opacity { NumberAnimation { duration: 1200; easing.type: Easing.InOutQuad } }
-
-        Canvas {
-            id: blobA
-            readonly property color tint: root.accent
-            onTintChanged: requestPaint()
-            width: Kirigami.Units.gridUnit * 16
-            height: width
-            x: -width * 0.3
-            y: -height * 0.25
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.reset()
-                var g = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, width / 2)
-                g.addColorStop(0, fullRepresentation.cssRgba(tint, 0.30))
-                g.addColorStop(0.55, fullRepresentation.cssRgba(tint, 0.10))
-                g.addColorStop(1, fullRepresentation.cssRgba(tint, 0))
-                ctx.fillStyle = g
-                ctx.fillRect(0, 0, width, height)
-            }
-
-            SequentialAnimation on x {
-                loops: Animation.Infinite
-                // running, not paused: a paused SequentialAnimation keeps its
-                // current child ticking (measured: the blob drifted ten seconds
-                // past paused=true) — only running=false stops the frames.
-                running: root.faceShown && !root.thrifty
-                         && !(root.planar && !fullRepresentation._streamActive)
-                NumberAnimation { to: fullRepresentation.width * 0.35; duration: 26000; easing.type: Easing.InOutSine }
-                NumberAnimation { to: -blobA.width * 0.3; duration: 26000; easing.type: Easing.InOutSine }
-            }
-            SequentialAnimation on y {
-                loops: Animation.Infinite
-                // running, not paused: a paused SequentialAnimation keeps its
-                // current child ticking (measured: the blob drifted ten seconds
-                // past paused=true) — only running=false stops the frames.
-                running: root.faceShown && !root.thrifty
-                         && !(root.planar && !fullRepresentation._streamActive)
-                NumberAnimation { to: fullRepresentation.height * 0.2; duration: 19000; easing.type: Easing.InOutSine }
-                NumberAnimation { to: -blobA.height * 0.25; duration: 19000; easing.type: Easing.InOutSine }
-            }
-        }
-
-        Canvas {
-            id: blobB
-            readonly property color tint: root.accentTeal
-            onTintChanged: requestPaint()
-            width: Kirigami.Units.gridUnit * 13
-            height: width
-            x: fullRepresentation.width - width * 0.4
-            y: fullRepresentation.height - height * 0.35
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.reset()
-                var g = ctx.createRadialGradient(width / 2, height / 2, 0, width / 2, height / 2, width / 2)
-                g.addColorStop(0, fullRepresentation.cssRgba(tint, 0.26))
-                g.addColorStop(0.55, fullRepresentation.cssRgba(tint, 0.09))
-                g.addColorStop(1, fullRepresentation.cssRgba(tint, 0))
-                ctx.fillStyle = g
-                ctx.fillRect(0, 0, width, height)
-            }
-
-            SequentialAnimation on x {
-                loops: Animation.Infinite
-                // running, not paused: a paused SequentialAnimation keeps its
-                // current child ticking (measured: the blob drifted ten seconds
-                // past paused=true) — only running=false stops the frames.
-                running: root.faceShown && !root.thrifty
-                         && !(root.planar && !fullRepresentation._streamActive)
-                NumberAnimation { to: fullRepresentation.width * 0.1; duration: 31000; easing.type: Easing.InOutSine }
-                NumberAnimation { to: fullRepresentation.width - blobB.width * 0.4; duration: 31000; easing.type: Easing.InOutSine }
-            }
-            SequentialAnimation on y {
-                loops: Animation.Infinite
-                // running, not paused: a paused SequentialAnimation keeps its
-                // current child ticking (measured: the blob drifted ten seconds
-                // past paused=true) — only running=false stops the frames.
-                running: root.faceShown && !root.thrifty
-                         && !(root.planar && !fullRepresentation._streamActive)
-                NumberAnimation { to: fullRepresentation.height * 0.35; duration: 23000; easing.type: Easing.InOutSine }
-                NumberAnimation { to: fullRepresentation.height - blobB.height * 0.35; duration: 23000; easing.type: Easing.InOutSine }
-            }
-        }
-    }
-
-    Image {
-        id: backdropImage
-        anchors.fill: parent
-        // With the blur setting off the texture is pure waste — don't
-        // even fetch it. (Not gated on the view: page swipes must fade
-        // the ready image, not reload it.)
-        source: Plasmoid.configuration.blurBackdrop ? fullRepresentation._bestArtUrl : ""
-        fillMode: Image.PreserveAspectCrop
-        // The source can be a catalog-controlled station favicon, and the
-        // catalog is publicly writable — a pixel-flood image (30000×30000)
-        // would otherwise decode full-res into plasmashell and exhaust
-        // memory. It only feeds a blurred backdrop; 512² is plenty.
-        sourceSize.width: 512
-        sourceSize.height: 512
-        asynchronous: true
-        visible: false
-    }
-
-    MultiEffect {
-        anchors.fill: parent
-        source: backdropImage
-        blurEnabled: true
-        blur: 1.0
-        blurMax: 64
-        brightness: -0.25
-        saturation: 0.2
-        opacity: backdropImage.status === Image.Ready
-                 && Plasmoid.configuration.blurBackdrop
-                 && root.view === 1 ? 0.55 : 0.0
-
-        Behavior on opacity {
-            NumberAnimation { duration: Kirigami.Units.veryLongDuration; easing.type: Easing.InOutQuad }
-        }
+        plain: root._accentMode === 2
+        motionAllowed: root.faceShown && !root.thrifty && !(root.planar && !fullRepresentation._streamActive)
+        streamActive: fullRepresentation._streamActive
+        playingPage: root.view === 1
+        accent: root.accent
+        accentTeal: root.accentTeal
+        artwork: Plasmoid.configuration.blurBackdrop ? fullRepresentation._bestArtUrl : ""
     }
 
     PlasmaComponents3.SwipeView {
@@ -1294,7 +1121,7 @@ PlasmaExtras.Representation {
                     Layout.fillWidth: true
                     autoAccept: true
                     onTextChanged: root.searchFilter = text
-                    placeholderText: i18n("Search station or country… (e.g. Finland, jazz)")
+                    placeholderText: i18n("Search stations… (e.g. Finland, jazz, 320 kb/s)")
                     // Both Return AND the numpad Enter (same pattern as CircleButton)
                     // A query with no local matches used to dead-end here: the
                     // web rows were on screen and Enter did literally nothing —
@@ -1335,6 +1162,13 @@ PlasmaExtras.Representation {
                     Keys.onEnterPressed: jumpToList()
                 }
 
+                StationSearchControls {
+                    directoriesAvailable: fullRepresentation.directoriesAvailable
+                    extraDirectories: fullRepresentation.extraDirectories
+                    songSearchAvailable: fullRepresentation.songSearchAvailable
+                    onSelectDirectory: extra => fullRepresentation.useDirectory(extra)
+                    onSearchSongs: songSearch.open()
+                }
                 CircleButton {
                     Layout.alignment: Qt.AlignVCenter
                     implicitWidth: Kirigami.Units.gridUnit * 2.4
@@ -1349,14 +1183,18 @@ PlasmaExtras.Representation {
             }
 
             // ── Search 2.0 rail ──────────────────────────────────────────
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: fullRepresentation.directoryPartial && !fullRepresentation.webSearchFailed
+                text: i18n("Some station directories could not be refreshed.")
+            }
             // While typing: what the query MEANS (name/genre/country/language)
             // and how to rank it. While idle: the recent searches and a
             // trending shortcut — discovery one tap away.
-            Flow {
-                Layout.fillWidth: true
+            DiscoveryPane {
+                pageHeight: listPage.height
                 Layout.leftMargin: Kirigami.Units.smallSpacing
                 Layout.rightMargin: Kirigami.Units.smallSpacing
-                spacing: Kirigami.Units.smallSpacing
                 // Always present: the discovery row (Trending, Popular-in-…,
                 // the genres) is the first-run door to the world catalog —
                 // gating it on history hid it from exactly the people who
@@ -1419,6 +1257,7 @@ PlasmaExtras.Representation {
                     ] : []
                     delegate: PlasmaComponents3.ToolButton {
                         required property var modelData
+                        visible: !fullRepresentation.extraDirectories || modelData.key !== "language"
                         text: modelData.label
                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                         checkable: true
@@ -1442,13 +1281,14 @@ PlasmaExtras.Representation {
                     ] : []
                     delegate: PlasmaComponents3.ToolButton {
                         required property var modelData
+                        visible: !fullRepresentation.extraDirectories || modelData.key === "bitrate"
                         text: modelData.label
                         icon.name: modelData.icon
                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                         checkable: true
                         checked: fullRepresentation.webSearchOrder === modelData.key
                         onClicked: {
-                            fullRepresentation.webSearchOrder = modelData.key
+                            fullRepresentation.webSearchOrder = fullRepresentation.extraDirectories && !checked ? "votes" : modelData.key
                             runWebSearch(root.searchFilter)
                             // Same restore as the mode chips above.
                             checked = Qt.binding(() => fullRepresentation.webSearchOrder === modelData.key)
@@ -1456,7 +1296,7 @@ PlasmaExtras.Representation {
                     }
                 }
                 PlasmaComponents3.ToolButton {
-                    visible: root.searchFilter === ""
+                    visible: root.searchFilter === "" && !fullRepresentation.extraDirectories
                     text: i18n("Trending now")
                     icon.name: "office-chart-line"
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
@@ -1466,20 +1306,16 @@ PlasmaExtras.Representation {
                 // fallback (webHomeCc). Zero setup, zero permissions, nothing
                 // leaves the machine.
                 PlasmaComponents3.ToolButton {
-                    visible: root.searchFilter === "" && fullRepresentation.webHomeCc !== ""
+                    visible: root.searchFilter === "" && fullRepresentation.webHomeCc !== "" && !fullRepresentation.extraDirectories
                     text: SearchLogic.countryFlag(fullRepresentation.webHomeCc) + " "
                           + i18n("Popular in %1", fullRepresentation.webHomeName)
                     font.pointSize: Kirigami.Theme.smallFont.pointSize
                     onClicked: runWebCountry(fullRepresentation.webHomeCc,
                                              fullRepresentation.webHomeName)
                 }
-                // The field's own placeholder promises "e.g. jazz", but the
-                // genre axis was reachable only by typing. These are the
-                // directory's genuinely biggest tags, one tap from idle —
-                // the tap just types the word, so the whole existing search
-                // road (mixed passes, scope chip, history) applies as-is.
+                // Shortcuts use the same field as a typed format, bitrate or genre.
                 Repeater {
-                    model: root.searchFilter === "" ? fullRepresentation._rbTags : []
+                    model: root.searchFilter === "" ? ["320 kb/s", "FLAC"].concat(fullRepresentation._rbTags) : []
                     delegate: PlasmaComponents3.ToolButton {
                         required property string modelData
                         text: ViewLogic.chipLabel(modelData)
@@ -1532,11 +1368,7 @@ PlasmaExtras.Representation {
 
                 contentItem: ListView {
                     id: stationView
-                    // The web-results Repeater lives inside the footer
-                    // component, whose ids are invisible out here — both
-                    // readers below threw ReferenceError from the day they
-                    // shipped (journal 2026-08-09 21:41). The instance
-                    // registers itself through this property instead.
+                    // The Repeater registers here because its id is local to the footer.
                     property Item webRows: null
                     // A live drag is in progress (a row handle owns the
                     // pointer and moves the row through the model as it
@@ -1545,6 +1377,9 @@ PlasmaExtras.Representation {
 
                     leftMargin: Kirigami.Units.smallSpacing
                     rightMargin: Kirigami.Units.smallSpacing
+                    // An empty ListView jumps to the top when its footer resizes.
+                    // The bottom margin gives web-only results room to scroll.
+                    bottomMargin: count === 0 && footerItem && footerItem.visible ? footerItem.implicitHeight : 0
                     model: filteredStationsModel
                     // Not gated on connectivity: a click while offline just
                     // runs the normal error path, and the red "Check internet
@@ -1666,7 +1501,7 @@ PlasmaExtras.Representation {
                         // A first page of nothing but saved stations keeps it too, for "Show more".
                         visible: webResultsModel.count > 0 || fullRepresentation.webSearching || fullRepresentation._webPage.more
                                  || (fullRepresentation.webSearchFailed && stationView.count > 0)
-                        height: visible ? implicitHeight : 0
+                        height: visible && stationView.count > 0 ? implicitHeight : 0
 
                         Item { width: 1; height: Kirigami.Units.smallSpacing }
 
@@ -1686,7 +1521,7 @@ PlasmaExtras.Representation {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: fullRepresentation.webSearching
                                       ? i18n("Searching the web…")
-                                      : i18n("%1 (%2)", i18n("From the web"), webResultsModel.count)
+                                      : i18n("%1 (%2)", fullRepresentation._directorySpec ? i18n("More directories") : i18n("From the web"), webResultsModel.count)
                                 font.weight: Font.DemiBold
                                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                                 color: root.accentText
@@ -1768,7 +1603,7 @@ PlasmaExtras.Representation {
                                     var rows = webRepeater
                                     var rowModel = webResultsModel
                                     rep._webHeld = rep._webHeld.concat([{ "url_resolved": webItem.model.url, "url": webItem.model.rawUrl, "stationuuid": webItem.model.rbUuid }])
-                                    root.addStationToList(webItem.model.name, webItem.model.url, webItem.model.favicon, true, webItem.model.rbUuid, webItem.model.codec, webItem.model.bitrate)
+                                    root.addStationToList(webItem.model.name, webItem.model.url, webItem.model.favicon, true, webItem.model.rbUuid, webItem.model.codec, webItem.model.bitrate, webItem.model.country || webItem.model.cc)
                                     rowModel.remove(wasIndex)
                                     // Keyboard flow: the focused row just vanished — land on
                                     // the row that took its place, or the last one left.
@@ -1822,7 +1657,7 @@ PlasmaExtras.Representation {
                                                 sourceSize.width: 128
                                                 sourceSize.height: 128
                                                 source: webItem.model.favicon || ""
-                                                fillMode: Image.PreserveAspectCrop
+                                                fillMode: Image.PreserveAspectFit
                                                 asynchronous: true
                                                 smooth: true
                                                 visible: status === Image.Ready
@@ -1936,11 +1771,13 @@ PlasmaExtras.Representation {
 
                         PlasmaComponents3.ToolButton {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            visible: !fullRepresentation.webSearching
-                                     && SearchLogic.pageOpen(fullRepresentation._webPage, webResultsModel.count, fullRepresentation.webResultCapMax)
-                            text: i18n("Show more results")
+                            visible: SearchLogic.pageOpen(fullRepresentation._webPage, webResultsModel.count, fullRepresentation.webResultCapMax)
+                            objectName: "moreWebResults"
+                            enabled: !fullRepresentation.webSearching
+                            text: fullRepresentation._directorySpec && fullRepresentation.webSearchFailed
+                                  ? i18n("Try again") : i18n("Show more results")
                             icon.name: "arrow-down"
-                            onClicked: loadMoreWeb()
+                            onClicked: loadMoreWeb(true)
                         }
 
                         // A failed fetch with rows still on screen (a dead
@@ -1981,6 +1818,8 @@ PlasmaExtras.Representation {
                         anchors.centerIn: parent
                         width: parent.width - Kirigami.Units.largeSpacing * 2
                         visible: stationView.count === 0 && webResultsModel.count === 0 && !fullRepresentation.webSearching
+                                 && (!fullRepresentation._webPage.more || fullRepresentation.webSearchFailed)
+                                 && (!webSearchDebounce.running || root.searchFilter.trim() === "")
                         spacing: Kirigami.Units.smallSpacing
 
                         Kirigami.Icon {
@@ -1999,6 +1838,14 @@ PlasmaExtras.Representation {
                                      : (emptyList.kind === "nomatch" ? i18n("No matching stations") : i18n("No stations")))
                             font.weight: Font.DemiBold
                             opacity: 0.7
+                        }
+                        PlasmaComponents3.ToolButton {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            objectName: "extraDirectoryShortcut"
+                            visible: fullRepresentation.directoriesAvailable && !fullRepresentation.extraDirectories && root.searchFilter.trim().length >= 3
+                            text: i18n("More directories")
+                            icon.name: "system-search"
+                            onClicked: fullRepresentation.useDirectory(true)
                         }
                         PlasmaComponents3.Label {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -2254,12 +2101,15 @@ PlasmaExtras.Representation {
                         anchors.fill: parent
                         face: fullRepresentation
                         accent: root.accent
-                        art: artImage.status === Image.Ready ? artImage.source : ""
+                        art: artImage.status === Image.Ready ? artImage.displaySource : ""
+                        largeDrawing: artImage.largeDrawing
                         natural: artImage.natural
                         kind: fullRepresentation._bestArtUrl === root.albumArtUrl ? root.albumArtKind : ""
                         corner: playingEq.visible ? playingEq.width + Kirigami.Units.smallSpacing * 3 : 0
                         trackArtist: fullRepresentation._podcastPlaying ? "" : root.trackArtist
                         station: root.currentStation
+                        zoomDuration: root.thrifty ? 0 : Kirigami.Units.longDuration
+                        loadingArt: fullRepresentation._bestArtUrl !== "" && artImage.status !== Image.Ready && artImage.status !== Image.Error
                     }
                 }
 
@@ -2352,7 +2202,7 @@ PlasmaExtras.Representation {
                         PlasmaComponents3.Label {
                             id: brLabel
                             anchors.centerIn: parent
-                            text: i18n("%1 kb/s", fullRepresentation._nowBitrate)
+                            text: fullRepresentation._bitrateSourceText || i18n("%1 kb/s", fullRepresentation._nowBitrate)
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                             color: root.accentText
                         }
@@ -2982,11 +2832,11 @@ PlasmaExtras.Representation {
                 nameFilters: ["#pending#"]
                 showDirs: false
                 sortField: FolderListModel.Time
-                sortReversed: true
+                sortReversed: false
 
                 function pointAtLibrary() {
                     nameFilters = libraryFilters;
-                    folder = "file://" + root.downloadDirPath;
+                    folder = PathLogic.folderModelUrl(root.downloadDirPath);
                 }
 
                 // The popup (and this model) is created lazily on first open —
@@ -2999,6 +2849,17 @@ PlasmaExtras.Representation {
             Connections {
                 target: root
                 function onMusicDirReady() { musicFolder.pointAtLibrary() }
+                function onViewChanged() { if (root.view !== 2) librarySelection.selectFile(""); }
+            }
+
+            LibraryReveal {
+                id: librarySelection
+                folderModel: musicFolder
+                onLocated: index => {
+                    libraryView.currentIndex = index;
+                    libraryView.positionViewAtIndex(index, ListView.Contain);
+                    if (libraryView.currentItem) libraryView.currentItem.forceActiveFocus();
+                }
             }
 
             // In-progress download bar
@@ -3346,6 +3207,16 @@ PlasmaExtras.Representation {
                 }
             }
 
+            PlasmaComponents3.Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                visible: librarySelection.filePath !== "" && librarySelection.row < 0
+                    && musicFolder.status === FolderListModel.Ready
+                text: i18n("File no longer in My Music: %1", librarySelection.filePath.split("/").pop())
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+            }
+
             PlasmaComponents3.ScrollView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -3362,6 +3233,7 @@ PlasmaExtras.Representation {
 
                     delegate: Item {
                         id: fileItem
+                        required property int index
                         required property string fileName
                         required property string filePath
                         // FolderListModel's fileUrl is already percent-encoded — a raw
@@ -3401,9 +3273,9 @@ PlasmaExtras.Representation {
                                 if (fileHover.hovered) return Qt.alpha(root.accent, 0.07)
                                 return Qt.alpha(Kirigami.Theme.textColor, 0.045)
                             }
-                            border.width: fileItem.activeFocus ? 2 : 1
+                            border.width: fileItem.activeFocus || librarySelection.row === fileItem.index ? 2 : 1
                             border.color: {
-                                if (fileItem.activeFocus) return root.accent
+                                if (fileItem.activeFocus || librarySelection.row === fileItem.index) return root.accent
                                 if (fileItem.isThisPlaying) return Qt.alpha(root.accent, 0.55)
                                 return fileHover.hovered ? Qt.alpha(root.accent, 0.25) : Qt.alpha(Kirigami.Theme.textColor, 0.06)
                             }
@@ -3612,7 +3484,7 @@ PlasmaExtras.Representation {
 
                 function pointAtPodcasts() {
                     nameFilters = podFilters;
-                    folder = "file://" + root.downloadDirPath + "/Podcasts";
+                    folder = PathLogic.folderModelUrl(root.downloadDirPath + "/Podcasts");
                 }
 
                 Component.onCompleted: if (root._musicDirEnsured) pointAtPodcasts()
@@ -3653,7 +3525,7 @@ PlasmaExtras.Representation {
                 // ask the ledger by the episode's own key: a show that moved
                 // host has a new feed, so every name computed from it misses
                 // while the file is right there on disk under the old tag.
-                var byKey = root.podcastFileForKey(PodcastLogic.episodeKey(guid, url))
+                var byKey = root.podcastFileForKey(PodcastLogic.episodeKey(guid, url), root.podcastEpisodesFor)
                 if (byKey !== "") {
                     for (var j = 0; j < podcastFolder.count; j++)
                         if (podcastFolder.get(j, "fileName") === byKey)
@@ -4693,6 +4565,9 @@ PlasmaExtras.Representation {
         // alarm reliably found the sleep timer first.
         Flickable {
             id: timersPage
+            // Scrolling this page should leave both timer drafts as entered.
+            component TimerSpinBox: QQC2.SpinBox { wheelEnabled: false }
+            component TimerComboBox: QQC2.ComboBox { wheelEnabled: false }
             clip: true
             contentHeight: timersCol.implicitHeight + Kirigami.Units.smallSpacing * 2
             boundsBehavior: Flickable.StopAtBounds
@@ -4894,7 +4769,7 @@ PlasmaExtras.Representation {
                         }
                         RowLayout {
                             spacing: Kirigami.Units.smallSpacing
-                            QQC2.SpinBox {
+                            TimerSpinBox {
                                 id: alarmHH
                                 from: 0; to: 23
                                 value: 7
@@ -4903,7 +4778,7 @@ PlasmaExtras.Representation {
                                 Accessible.name: i18n("Start hour")
                             }
                             PlasmaComponents3.Label { text: ":" }
-                            QQC2.SpinBox {
+                            TimerSpinBox {
                                 id: alarmMM
                                 // 55, because the step is five and the ceiling must be a multiple
                                 // of it. At 59 one press down from :00 gave :59, and the dial then
@@ -4923,13 +4798,13 @@ PlasmaExtras.Representation {
                         }
                         RowLayout {
                             spacing: Kirigami.Units.smallSpacing
-                            QQC2.ComboBox {
+                            TimerComboBox {
                                 id: alarmRepeat
                                 model: [i18n("Once"), i18n("Daily"), i18n("Weekly")]
                                 currentIndex: 1
                                 Accessible.name: i18n("Repeat")
                             }
-                            QQC2.ComboBox {
+                            TimerComboBox {
                                 id: alarmWeekday
                                 visible: alarmRepeat.currentIndex === 2
                                 // Day names via i18n — same language as the rest of the UI
@@ -4944,7 +4819,7 @@ PlasmaExtras.Representation {
                             text: i18n("Volume:")
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                         }
-                        QQC2.SpinBox {
+                        TimerSpinBox {
                             id: alarmVolume
                             // The floor is 15%: an alarm must never be silent.
                             from: 15; to: 100
@@ -5107,7 +4982,7 @@ PlasmaExtras.Representation {
                         }
                         RowLayout {
                             spacing: Kirigami.Units.smallSpacing
-                            QQC2.SpinBox {
+                            TimerSpinBox {
                                 id: schedHH
                                 from: 0; to: 23
                                 value: 20
@@ -5116,7 +4991,7 @@ PlasmaExtras.Representation {
                                 Accessible.name: i18n("Start hour")
                             }
                             PlasmaComponents3.Label { text: ":" }
-                            QQC2.SpinBox {
+                            TimerSpinBox {
                                 id: schedMM
                                 // Same five-minute grid as the wake-up dial, same ceiling, same reason.
                                 from: 0; to: 55
@@ -5132,7 +5007,7 @@ PlasmaExtras.Representation {
                             text: i18n("Duration:")
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                         }
-                        QQC2.SpinBox {
+                        TimerSpinBox {
                             id: schedDuration
                             from: 5; to: 600
                             stepSize: 5
@@ -5148,12 +5023,12 @@ PlasmaExtras.Representation {
                         }
                         RowLayout {
                             spacing: Kirigami.Units.smallSpacing
-                            QQC2.ComboBox {
+                            TimerComboBox {
                                 id: schedRepeat
                                 model: [i18n("Once"), i18n("Daily"), i18n("Weekly")]
                                 Accessible.name: i18n("Repeat")
                             }
-                            QQC2.ComboBox {
+                            TimerComboBox {
                                 id: schedWeekday
                                 visible: schedRepeat.currentIndex === 2
                                 // Day names via i18n — same language as the rest of the UI
@@ -5179,7 +5054,7 @@ PlasmaExtras.Representation {
                             elide: Text.ElideRight
                         }
                         // Shown instead of the hint when the selected station's
-                        // stream type can't be captured (HLS/playlist/local) —
+                        // stream type can't be captured (station lists and local files) —
                         // a disabled button alone would be a silent no-op.
                         PlasmaComponents3.Label {
                             Layout.fillWidth: true
@@ -5260,6 +5135,14 @@ PlasmaExtras.Representation {
             // must not leak onto a query the user is typing now.
             if (root.searchFilter !== fullRepresentation._webScopeReleasedFor)
                 fullRepresentation._webScopeReleasedFor = ""
+            // During the typing delay a click must already refer to the new text.
+            ++fullRepresentation._webSearchSeq
+            webResultsModel.clear()
+            fullRepresentation._webPage = SearchLogic.pageAfter()
+            fullRepresentation.webSearching = false
+            fullRepresentation.webSearchFailed = false
+            fullRepresentation.directoryPartial = false
+            fullRepresentation._directorySpec = null
             fullRepresentation._webHeld = []
             rebuildFilteredModel()
             webSearchDebounce.restart()
@@ -5559,7 +5442,7 @@ PlasmaExtras.Representation {
                 color: {
                     if (root.recording)
                         return root.recordRedText
-                    if (isError || ViewLogic.offlineWord(isConnected, fullRepresentation._localPlayback, fullRepresentation._streamActive))
+                    if ((isError && !fullRepresentation._awaitingStation) || ViewLogic.offlineWord(isConnected, fullRepresentation._localPlayback, fullRepresentation._streamActive))
                         return Kirigami.Theme.negativeTextColor
                     else if (fullRepresentation._streamActive)
                         return root.accentText
@@ -5591,17 +5474,14 @@ PlasmaExtras.Representation {
                         return root.tsBuffering ? i18n("Paused — still buffering live radio") : i18n("Paused")
                     if (ViewLogic.offlineWord(isConnected, fullRepresentation._localPlayback, fullRepresentation._streamActive))
                         return i18n("Check internet connection…")
-                    else if (root.isError)
-                        // The human sentence beats the backend's growl when
-                        // one is known (a preview whose whole retry ladder
-                        // ran dry — offline or geo-blocked station).
+                    else if (root.isError && !fullRepresentation._awaitingStation)
                         return root._friendlyError !== "" ? root._friendlyError
                              : playMusic.errorString !== "" ? i18n("Error: %1", playMusic.errorString)
                              : i18n("The stream stopped sending data")
                     else if (fullRepresentation._streamActive) {
-                        if (fullRepresentation._nowBitrate > 0)
-                            return i18n("Bitrate: %1 kb/s", fullRepresentation._nowBitrate)
-                        else   // sound is the proof, not a title: _sounds
+                        if (fullRepresentation._sounds && fullRepresentation._nowBitrate > 0)
+                            return fullRepresentation._bitrateSourceText || i18n("Bitrate: %1 kb/s", fullRepresentation._nowBitrate)
+                        else
                             return fullRepresentation._sounds ? "♪ " + i18n("Playing") : i18n("Connecting…")
                     } else if (playMusic.mediaStatus === MediaPlayer.LoadingMedia
                                || playMusic.mediaStatus === MediaPlayer.LoadedMedia)
@@ -5609,6 +5489,8 @@ PlasmaExtras.Representation {
                     else if (RetryLogic.betweenKnocks(root._wantsPlaying, root._healRetryAttempts))
                         // The player idles between knocks and this read as giving up (bench, 2026-09-23).
                         return i18n("Reconnecting…")
+                    else if (fullRepresentation._awaitingStation)
+                        return i18n("Connecting…")
                     else if (root._friendlyError !== "")
                         return root._friendlyError  // a dead preview's word, until the next play or stop
                     else

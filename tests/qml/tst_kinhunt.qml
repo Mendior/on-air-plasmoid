@@ -13,6 +13,96 @@ TestCase {
     id: tc
     name: "KinHunt"
 
+    function test_saved_relax_and_nrj_variants_open_their_own_broadcaster_mount_data() {
+        return [
+            { tag: "Estonian", label: "Raadio Relax FM", mount: "relax" },
+            { tag: "international", label: "Raadio Relax International", mount: "international" },
+            { tag: "NRJ", label: "NRJ", mount: "NRJ" }
+        ];
+    }
+    function test_saved_relax_and_nrj_variants_open_their_own_broadcaster_mount(data) {
+        var h = make();
+        var edge = "http://edge03.cdn.bitflip.ee:8888/";
+        compare(h.firstDoor(edge + data.mount + "?_i=1", data.label, 1000),
+                "https://stream.skymedia.ee/live/" + data.mount);
+        compare(h.firstDoor(edge + data.mount + "2", data.label, 1000), "");
+    }
+
+    function test_first_play_uses_the_broadcasters_public_mount() {
+        var h = make();
+        var edge = "https://edge05.cdn.bitflip.ee:8888/";
+        var route = "https://stream.skymedia.ee/live/";
+        compare(h.firstDoor(edge + "retro1.mp3", "Retro fm disco", 1000), route + "retro1.mp3");
+        compare(h.firstDoor(edge + "RETRO?example=volatile", "Retro FM Estonia", 1000), route + "RETRO");
+        compare(h.firstDoor(edge + "RetroJ6ulud", "Retro Love", 1000), route + "RetroJ6ulud");
+        compare(h.firstDoor(edge + "kadi", "Raadio Kadi", 1000), "");
+        compare(h.firstDoor(edge + "RETRO", "Another tenant", 1000), "");
+        compare(h.firstDoor(edge + "retro", "Retro FM Estonia", 1000), "");
+        compare(h.firstDoor("https://edge05.cdn.bitflip.ee.example:8888/RETRO", "Retro FM Estonia", 1000), "");
+        compare(h.firstDoor("https://name@edge05.cdn.bitflip.ee:8888/RETRO", "Retro FM Estonia", 1000), "");
+        h.routeFailed(edge + "retro1.mp3", 1000);
+        compare(h.firstDoor(edge + "retro1.mp3", "Retro fm disco", 2000), "");
+        compare(h.firstDoor(edge + "retro1.mp3", "Retro fm disco", 1000000), route + "retro1.mp3");
+    }
+
+    function test_back_to_a_buffered_replacement_before_the_saved_address_changes() {
+        var h = make();
+        var home = "https://le11.euddn.net/elmar.aac";
+        var alt = "https://le302.euddn.net/elmar.aac";
+        var m = { oldUrl: home, newUrl: alt, name: "Elmar" };
+        compare(h.firstDoor(home, "Elmar", 1000), "");
+        h.remember(m, 1000);
+        compare(h.firstDoor("https://le11.euddn.net/other.aac", "Elmar", 2000), "");
+        compare(h.firstDoor(home, "Elmar", 2000), alt);
+        verify(h.pendingMove(home, "Elmar", 2000) !== h.pendingMove(home, "Elmar", 2000));
+        compare(h.pendingMove(home, "Other name", 2000), null);
+        compare(h.firstDoor(home, "Elmar", 1000000), "");
+        var other = make();
+        other.remember({ oldUrl: home, newUrl: alt + "?example=temporary", name: "Elmar" }, 1000);
+        compare(other.firstDoor(home, "Elmar", 2000), "");
+        h.remember(m, 1000);
+        h.routeFailed(home, 2000);
+        compare(h.firstDoor(home, "Elmar", 3000), "");
+    }
+
+    function test_pleier_favourite_uses_the_broadcasters_router_not_an_old_edge_ticket() {
+        var h = make();
+        var edge = "https://le11.euddn.net/" + "a".repeat(352) + "/";
+        var router = "https://router.euddn.net/8103046e16b71d15d692b57c187875c7/";
+        compare(h.firstDoor(edge + "elmarikuld.aac", "Elmari Kuld", 1000), router + "elmarikuld.aac");
+        compare(h.firstDoor("http://le06.euddn.net/" + "a".repeat(320) + "/elmar.aac", "Raadio Elmar", 1000), router + "elmar.aac");
+        compare(h.firstDoor(edge + "elmaritantsuohtu.aac?example=temporary", "Elmari tantsuõhtu 24/7", 1000), router + "elmaritantsuohtu.aac");
+        compare(h.firstDoor(edge + "kuld.aac", "Duo Gold (Estonia)", 1000), router + "kuld.aac");
+        compare(h.firstDoor(edge + "elmar.aac", "Elmari Kuld", 1000), "");
+        compare(h.firstDoor(edge + "DHM_Hitmix.aac", "Duo Hitmix", 1000), "");
+        compare(h.firstDoor("https://le11.euddn.net/custom/elmarikuld.aac", "Elmari Kuld", 1000), "");
+        compare(h.firstDoor(edge.replace("le11.", "other.") + "elmarikuld.aac", "Elmari Kuld", 1000), "");
+        verify(!h.reusable(edge + "elmarikuld.aac"));
+        verify(h.reusable(router + "elmarikuld.aac"));
+    }
+
+    function test_high_bitrate_and_older_duo_feeds_keep_their_own_format_and_mount() {
+        var h = make();
+        var edge = "https://le01.euddn.net/" + "a".repeat(352) + "/";
+        var router = "https://router.euddn.net/8103046e16b71d15d692b57c187875c7/";
+        compare(h.firstDoor(edge + "kuku_high.mp3", "Raadio Kuku", 1000), router + "kuku_high.mp3");
+        compare(h.firstDoor(edge + "kuku.aac", "Raadio Kuku", 1000), router + "kuku.aac");
+        compare(h.firstDoor(edge + "rokk.aac", "Duo Rock", 1000), router + "rokk.aac");
+        compare(h.firstDoor(edge + "hitmix.aac", "Duo GreatestHits (Estonia)", 1000), router + "hitmix.aac");
+        compare(h.firstDoor(edge + "MHR_myhitsrock.aac", "Duo Rock", 1000), "");
+        compare(h.firstDoor(edge + "DHM_hitmix.aac", "Duo GreatestHits (Estonia)", 1000), "");
+    }
+
+    function test_a_live_decoder_advancing_on_the_audition_counts_as_heard() {
+        var h = make();
+        var a = "https://live.example/one";
+        verify(!h.advanced(a, a, true, 280));
+        verify(!h.advanced(a, a, false, 1800));
+        verify(!h.advanced(a, a + "b", true, 1800));
+        verify(!h.advanced("", "", true, 1800));
+        verify(h.advanced(a, a, true, 1200));
+    }
+
     Component {
         id: huntComp
         KinHunt {}
@@ -97,7 +187,7 @@ TestCase {
         // and it will still be right when edge43 is gone too.
         compare(r.url, "https://skymedia-live.bitflip.ee/RETRO");
         compare(tc.opened, ["https://skymedia-live.bitflip.ee/RETRO"]);
-        compare(tc.sent[0].headers["User-Agent"], "OnAir/2026.44");
+        compare(tc.sent[0].headers["User-Agent"], "OnAir/2026.45");
         compare(r.calls, 1);
     }
 

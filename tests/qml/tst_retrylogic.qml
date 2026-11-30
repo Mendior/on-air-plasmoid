@@ -9,6 +9,7 @@ import QtQuick
 import QtTest
 
 import "../../package/contents/ui/RetryLogic.js" as RL
+import "../../package/contents/ui/FaviconLogic.js" as FaviconLogic
 
 TestCase {
     name: "RetryLogic"
@@ -246,6 +247,67 @@ TestCase {
     // poll's next tick is up to five seconds away, eight on battery.
     function test_opening_the_popup_onto_a_playing_station_asks_for_the_title() {
         compare(RL.titleOnOpen(false, true, true), true);
+    }
+
+    function test_qt_repeating_a_title_keeps_its_stream_cover_until_the_next_song() {
+        var record = "Shriekback - The Underwaterboys\thttp://img.radioparadise.com/covers/l/7058.jpg";
+        compare(RL.qtTitleRecord(record, "Shriekback - The Underwaterboys", "Shriekback - The Underwaterboys"), record);
+        compare(RL.qtTitleRecord(record, "Shriekback - The Underwaterboys", "Another track"), "Another track\t");
+        compare(RL.qtTitleRecord("", "On Air", "On Air"), "On Air\t");
+    }
+
+    function test_an_empty_title_ends_a_song_only_where_one_was_shown() {
+        compare(RL.icyAnswer("__ICY_CLEAR__", true), "__ICY_CLEAR__");
+        compare(RL.icyAnswer("__ICY_CLEAR__", false), "", "a station that has shown no title is told its song ended");
+        compare(RL.icyAnswer("__ICY_CLEAR__"), "");
+        compare(RL.icyAnswer("__ICY_CLEAR__", "yes"), "");
+        // Nothing else is the clear's to change.
+        compare(RL.icyAnswer("Artist - Song\t", false), "Artist - Song\t");
+        compare(RL.icyAnswer("", true), "");
+        compare(RL.icyAnswer("__NO_ICY__", false), "__NO_ICY__");
+    }
+
+    function test_the_station_playlist_can_publish_a_song_or_clear_its_predecessor() {
+        var tune = RL.stationPlaylistTrack("__STATION_PLAYLIST__\nA / B\tFriday - Live / In Helsinki");
+        compare(tune.artist, "A / B");
+        compare(tune.title, "Friday - Live / In Helsinki");
+        compare(RL.stationPlaylistTrack("__STATION_PLAYLIST__"), null);
+        compare(RL.stationPlaylistTrack("Friday - Live\thttps://img.example/p.jpg"), null);
+        compare(RL.stationPlaylistTitle("__STATION_PLAYLIST__"), "");
+        compare(RL.stationPlaylistTitle("ABBA - SOS\t"), null);
+        compare(RL.stationPlaylistTitle("__STATION_PLAYLIST__\t"), null);
+        compare(RL.stationPlaylistTitle("__NO_ICY__"), null);
+    }
+
+    function test_icy_and_station_playlists_choose_their_own_poll_rate() {
+        compare(RL.titlePollInterval(false, false), 5000);
+        compare(RL.titlePollInterval(false, true), 8000);
+        compare(RL.titlePollInterval(true, false), 30000);
+        compare(RL.titlePollInterval(true, true), 60000);
+        verify(RL.titlePollInterval(true, false, true) <= 8000, "check for the first song after the break")
+        verify(RL.titlePollInterval(true, true, true) <= 15000, "a new song on battery fits inside fifteen seconds")
+        verify(RL.titlePollInterval(true, true, true) > RL.titlePollInterval(true, false, true))
+    }
+
+    function test_a_timed_station_song_keeps_its_fields_and_its_own_deadline() {
+        var prefix = "__STATION_PLAYLIST__\nA / B\tFriday - Live"
+        var track = RL.stationPlaylistTrack(prefix + "\t1795664630")
+        verify(track !== null, "a timed station song must still have artwork and a title")
+        compare(track.artist, "A / B")
+        compare(track.title, "Friday - Live")
+        compare(track.until, 1795664630000)
+        compare(RL.stationPlaylistTrack(prefix + "\tbad"), null)
+        compare(RL.stationPlaylistTrack(prefix + "\t-1"), null)
+        verify(!RL.stationPlaylistTrack(prefix).until)
+        var art = "https://media.bauerradio.com/image/upload/tracks/78528.jpg"
+        var illustrated = RL.stationPlaylistTrack(prefix + "\t1795664630\t" + art, FaviconLogic.webUrlOrEmpty)
+        verify(illustrated !== null, "an illustrated event still names its song")
+        compare(illustrated.cover, art)
+        compare(illustrated.until, 1795664630000)
+        compare(RL.stationPlaylistTrack(prefix + "\t1795664630\t" + art).cover, "")
+        compare(RL.stationPlaylistTrack(prefix + "\t1795664630\tfile:///tmp/p.jpg", FaviconLogic.webUrlOrEmpty).cover, "")
+        compare(RL.stationPlaylistTrack(prefix + "\t1795664630\thttps://127.0.0.1/p.jpg", FaviconLogic.webUrlOrEmpty).cover, "")
+        compare(RL.stationPlaylistTrack(prefix + "\t1795664630\t" + art + "\textra"), null)
     }
 
     function test_the_desktop_form_never_asks_on_its_own() {

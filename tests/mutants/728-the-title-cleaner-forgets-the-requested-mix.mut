@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Trust the title cleaner when it drops or replaces the requested recording version.
+history:
+  Cleaning Sing It Back dropped the Boris Musical Mix credit. The download button then chose the ordinary recording.
+target:
+  package/contents/ui/TrackLogic.js
+find:
+      return required.length === offered.length && required.every((part, i) => _bare(part) === _bare(offered[i]))
+             ? cleaned : local;
+replace:
+      return cleaned;
+expect:
+  tests/test_download_titles.py::test_download_button_keeps_the_requested_recording

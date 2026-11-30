@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Use the original address to assign the rate when the station opens somewhere else.
+history:
+  The catalogue may keep both an original mount and a resolved stream URL. Only the latter plays.
+target:
+  package/contents/ui/SearchLogic.js
+find:
+  nelonenRenditionKbps(row.url_resolved || row.hostname || row.url)
+replace:
+  nelonenRenditionKbps(row.url || row.url_resolved || row.hostname)
+expect:
+  SearchLogic::test_only_the_playable_address_can_identify_a_fixed_bitrate

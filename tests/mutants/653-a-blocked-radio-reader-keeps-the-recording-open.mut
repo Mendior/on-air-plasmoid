@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A manual Stop waits for the next HLS segment.
+
+history:
+  A network read can remain blocked after TERM while the local muxer waits for its end of input.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          var stopSignal = StreamLogic.streamFormat(_recUrl, true) === "hls" ? " kill -KILL \"$p\";"
+
+replace:
+          var stopSignal = StreamLogic.streamFormat(_recUrl, true) === "hls" ? " kill -TERM \"$p\";"
+
+expect:
+  Killed by tests/test_hls_capture.py::test_stop_while_the_next_segment_is_blocked[original]. Line-neutral.

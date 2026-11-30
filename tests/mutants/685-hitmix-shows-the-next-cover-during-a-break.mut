@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Display the next song as soon as the broadcaster publishes it.
+
+history:
+  The next album appeared during a spoken promotion on the Finnish station.
+
+target:
+  package/contents/ui/stationplaylist.py
+
+find:
+      return _live(artist, song, math.ceil(late + longest), math.floor(end + shortest))
+
+replace:
+      return _live(artist, song, start, math.floor(end + shortest))
+
+expect:
+  Killed by tests/test_hitmix_air_clock.py::test_a_delay_range_only_shows_music_common_to_both_ends.

@@ -27,6 +27,5 @@ replace:
               // root._icyInFlight = false;
 
 expect:
-  A test that issues two title queries in sequence and asserts the second one
-  actually goes out. No such test exists yet — this mutant is expected to
-  survive until the metadata engine is testable (stage 4 of the plan).
+  Killed by tests/test_reader_reply.py::test_reader_completions. After a
+  temporary outage the station must be able to issue its next poll.

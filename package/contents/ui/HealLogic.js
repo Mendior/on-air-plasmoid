@@ -10,6 +10,7 @@
 .pragma library
 .import "StreamLogic.js" as StreamLogic
 .import "HostGuard.js" as HostGuard
+.import "SearchLogic.js" as SearchLogic
 
 // The normalized name form both sides of every comparison use.
 function normName(s) {
@@ -17,6 +18,50 @@ function normName(s) {
     // arrived as a number used to throw here and take the other twenty-nine
     // rows of the answer down with it.
     return (s === undefined || s === null ? "" : String(s)).replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+// Sky Media's station pages publish these mounts through stream.skymedia.ee.
+// The numbered Bitflip edge in an old favourite is just that day's redirect.
+// Match the saved label and the case-sensitive mount: other broadcasters rent
+// the same edges. Construct the public URL independently of any saved query.
+var SKY_MOUNTS = { "retro fm estonia": "RETRO", "retro fm disco": "retro1.mp3",
+                   "retro love": "RetroJ6ulud", "relax fm eesti": "relax",
+                   "raadio relax fm": "relax", "raadio relax international": "international",
+                   "nrj": "NRJ", "kiss fm": "KISS", "sky plus": "SKYPLUS" };
+
+// Pleier.ee publishes a router link for each channel. Its numbered EUDDN
+// edge is temporary: even with the same filename the redirect carries a
+// fresh ticket in its path. Older favourites also carry 320-character tickets.
+var PLEIER_ROUTER = "https://router.euddn.net/8103046e16b71d15d692b57c187875c7/";
+var PLEIER_MOUNTS = { "elmari kuld": "elmarikuld.aac", "elmari tantsuõhtu": "elmaritantsuohtu.aac",
+                      "elmari tantsuõhtu 24/7": "elmaritantsuohtu.aac", "raadio elmar": "elmar.aac", "elmar": "elmar.aac",
+                      "duo gold (estonia)": "kuld.aac", "duo gold": "kuld.aac", "duo country": "dc_duocountry.aac",
+                      "duo hitmix": "DHM_hitmix.aac", "duo softmix": "DS_softmix.aac", "duo party": "duodance.aac",
+                      "myhits": "myhits.aac", "myhits dance": "md_mhdance.aac", "myhits rock": "MHR_myhitsrock.aac",
+                      "duo rock": "rokk.aac", "duo greatesthits (estonia)": "hitmix.aac",
+                      "raadio duo": "radioduo.aac", "raadio kidzone": "kidzone.aac", "kuku": "kuku.aac",
+                      "raadio kuku": "kuku.aac" };
+
+function pleierTicketMount(url) {
+    var edge = /^https?:\/\/le\d+\.euddn\.net\/[0-9a-f]{320}(?:[0-9a-f]{32}){0,2}\/([a-zA-Z0-9_]+\.(?:aac|mp3))(?:\?[^#]*)?$/.exec(url);
+    return edge ? edge[1] : "";
+}
+
+function operatorDoor(saved, name) {
+    var label = normName(name);
+    var mount = pleierTicketMount(saved);
+    if (mount === "kuku_high.mp3" && (label === "kuku" || label === "raadio kuku")) return PLEIER_ROUTER + mount;
+    if (mount !== "" && PLEIER_MOUNTS[label] === mount) return PLEIER_ROUTER + mount;
+    var edge = /^https?:\/\/edge\d+\.cdn\.bitflip\.ee:8888\/([^?#/]+)(?:\?[^#]*)?$/.exec(saved);
+    return edge && SKY_MOUNTS[label] === edge[1]
+           ? "https://stream.skymedia.ee/live/" + edge[1] : "";
+}
+
+function operatorCandidate(official, url) {
+    if (!official || url === official) return true;
+    if (official.indexOf(PLEIER_ROUTER) === 0) return official === PLEIER_ROUTER + pleierTicketMount(url);
+    var twin = /^https?:\/\/(?:edge\d+\.cdn\.bitflip\.ee:8888|skymedia-live\.bitflip\.ee(?::8888)?)\/([^?#/]+)$/.exec(url);
+    return !!twin && official === "https://stream.skymedia.ee/live/" + twin[1];
 }
 
 // Streaming hosts that rent one base domain to thousands of unrelated
@@ -104,12 +149,12 @@ function addrKey(u) {
 // permanent — same own domain, same name. A new domain, a new name or a
 // shared landlord lets it go; the address typed in then stays the one
 // thing the directory cannot overrule.
-// Contract: true = the uuid stays. Scheme, a trailing slash and letter
-// case are not a move. null and undefined are answered, never thrown on.
+// Contract: true = the uuid stays. An IP belongs to a station only on its
+// own port, including the scheme's implicit port. null and undefined are accepted.
 function editKeepsIdentity(oldName, oldUrl, newName, newUrl) {
-    if (addrKey(oldUrl) === addrKey(newUrl)) return true;
-    var oldBase = StreamLogic.baseDomain(StreamLogic.hostOf((oldUrl || "").toString().trim()));
-    var newBase = StreamLogic.baseDomain(StreamLogic.hostOf((newUrl || "").toString().trim()));
+    var oldBase = stationHome(oldUrl), newBase = stationHome(newUrl);
+    if (oldBase === newBase && addrKey(oldUrl) === addrKey(newUrl)) return true;
+    if (!StreamLogic.matchesRadioParadiseMix(oldUrl, newUrl)) return false;
     var text = function(n) { return n === undefined || n === null ? "" : String(n); };
     return commitVerdict(false, oldBase, newBase,
                          normName(text(oldName)) === normName(text(newName))) === "permanent";
@@ -128,6 +173,7 @@ function rank(cands) {
     sorted.sort(function(a, b) {
         if ((a.hls === true) !== (b.hls === true)) return a.hls ? 1 : -1;
         if (b.score !== a.score) return b.score - a.score;
+        if (!!a.lossless !== !!b.lossless) return a.lossless ? -1 : 1;
         return (b.bitrate || 0) - (a.bitrate || 0);
     });
     var seen = {}, out = [];
@@ -161,17 +207,20 @@ function rowCountry(r) {
 function homeCountry(results, savedUrl) {
     var saved = (savedUrl || "").toString().trim();
     var want = addrKey(saved);
-    var base = StreamLogic.baseDomain(StreamLogic.hostOf(saved));
+    var base = stationHome(saved);
     var roof = base !== "" && !sharedBase(base);
+    function ownAddress(url) {
+        return want !== "" && addrKey(url) === want && stationHome(url) === base;
+    }
     var own = "", under = "";
     for (var i = 0; i < (results || []).length; i++) {
         var r = results[i] || {};
         var c = rowCountry(r);
         if (c === "??") continue;
-        if (want !== "" && (addrKey(r.url) === want || addrKey(r.url_resolved) === want)) {
+        if (ownAddress(r.url) || ownAddress(r.url_resolved)) {
             if (own === "") own = c;
             else if (own !== c) own = "!";
-        } else if (roof && StreamLogic.baseDomain(StreamLogic.hostOf((r.url_resolved || r.url || "").toString())) === base) {
+        } else if (roof && stationHome(r.url_resolved || r.url) === base) {
             if (under === "") under = c;
             else if (under !== c) under = "!";
         }
@@ -211,40 +260,55 @@ function searchTail(anySound) {
 // than from the rows agreeing among themselves). Only kin plays without
 // the notice naming it. A row never carries a favicon: a name search's
 // logo must not reach the saved station.
-function ladder(results, savedUrl, savedName, knownCc, anySound) {
+function ladder(results, savedUrl, savedName, knownCc, anySound, profile) {
     var saved = (savedUrl || "").toString();
     var norm = normName(savedName === undefined || savedName === null ? "" : String(savedName));
-    var base = StreamLogic.baseDomain(StreamLogic.hostOf(saved));
+    var homeKey = stationHome(saved);
     // A shared streaming host is a landlord, not a home: its bonus would
     // rank a stranger's tenancy above the station's real name match.
-    var roof = base !== "" && !sharedBase(base);
+    var roof = homeKey !== "" && !sharedBase(homeKey);
+    var lossless = anySound !== true && SearchLogic.audioMatches(profile || {name: savedName, hostname: saved}, {codec: "FLAC"});
     var rows = [], i;
     for (i = 0; i < (results || []).length; i++) {
         var r = results[i] || {};
         // lastcheckok: the directory's own probe reached this address on
         // its latest sweep, which is the point of asking them.
         if (String(r.lastcheckok) !== "1") continue;
+        if (lossless && otherCodec(r)) continue;
         // http(s) only (frontDoor). This address is auditioned straight into
         // the player, and a file: or data: row must never become its source.
-        var cand = frontDoor(r).filter(function(d) { return !sameDoor(d, saved); })[0] || "";
+        var cand = frontDoor(r, saved).filter(function(d) { return !sameDoor(d, saved); })[0] || "";
         if (cand === "") continue;
         var fmt = StreamLogic.streamFormat(cand);
         if (fmt === "playlist") continue;
         var rowNorm = normName(r.name);
-        var rowBase = StreamLogic.baseDomain(StreamLogic.hostOf(cand));
+        var rowBase = stationHome(cand);
         // A bare address has no name to share: another port on the same
         // number is another server, rented to anyone.
-        var home = roof && rowBase === base && (!_bareAddr(base) || _port(cand) === _port(saved));
+        var home = roof && rowBase === homeKey;
         var score = scoreRow(rowNorm, norm, home);
         if (score < 0) continue;
         var br = parseInt(r.bitrate) || 0;
         if (br >= 8000) br = Math.round(br / 1000);
         rows.push({ url: cand, score: score, bitrate: br, hls: fmt === "hls",
+                    lossless: lossless && SearchLogic.audioMatches(r, {codec: "FLAC"}),
                     exact: rowNorm === norm, home: home, cc: rowCountry(r),
                     roof: sharedBase(rowBase) ? "" : rowBase,
                     name: (r.name || "").toString(), country: (r.country || "").toString() });
     }
     var cc = (knownCc || "").toString().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(cc) && profile && profile.country) {
+        var place = String(profile.country).trim();
+        cc = /^[a-z]{2}$/i.test(place) ? place.toUpperCase()
+             : SearchLogic.countryCode(place, SearchLogic.countryAliases(), null);
+        if (!cc) {
+            for (var row of rows) {
+                if (row.cc === "??" || SearchLogic.fold(row.country) !== SearchLogic.fold(place)) continue;
+                if (cc && cc !== row.cc) { cc = ""; break; }
+                cc = row.cc;
+            }
+        }
+    }
     if (!/^[A-Z]{2}$/.test(cc)) cc = homeCountry(results, saved);
     var known = cc !== "";
     // What the best name tier present says about itself. A row without a
@@ -273,10 +337,12 @@ function ladder(results, savedUrl, savedName, knownCc, anySound) {
     // foreign broadcaster with two mounts is still a foreigner.
     var oneRoof = roofs !== "!" && roofs !== "" && (agreed === "!" || (!known && blank > 1)) ? roofs : "";
     var keep = [], refused = 0;
+    var official = operatorDoor(saved, savedName);
     for (i = 0; i < rows.length; i++) {
         var w = rows[i];
         w.near = w.home || (cc !== "" && w.cc === cc) || (oneRoof !== "" && w.roof === oneRoof);
         w.kin = w.exact && (w.home || (known && w.cc === cc));
+        if (!operatorCandidate(official, w.url)) { refused++; continue; }
         if (w.near || anySound === true) keep.push(w); else refused++;
     }
     return { cands: rank(keep), refused: refused };
@@ -305,7 +371,7 @@ function strangerLabel(row, countryName) {
 // rotated and the old ones' certificate expired. A playlist or HLS list
 // stays second, because the alarm and the recorder play an address as it is.
 // Contract: up to two http(s) addresses, no repeats; [] for nothing usable.
-function frontDoor(row) {
+function frontDoor(row, saved) {
     var r = row || {};
     // http(s) on a public host. The catalogue is publicly writable and no
     // one clicked, so a row may not send the player knocking on the router.
@@ -322,7 +388,9 @@ function frontDoor(row) {
     var doors = kin ? [url, res] : [res, url];
     // One door in two spellings is one audition, not two.
     if (sameDoor(doors[0], doors[1])) doors = [doors[0]];
-    return doors.filter(function(d, i) { return d !== "" && doors.indexOf(d) === i; });
+    return doors.filter(function(d, i) {
+        return d !== "" && doors.indexOf(d) === i && StreamLogic.matchesRadioParadiseMix(saved, d);
+    });
 }
 
 // The identity rung's doors. byuuid answers with the station's own row, and
@@ -341,17 +409,25 @@ function frontDoor(row) {
 // the first one that is not the saved address.
 // The logo gate arrives as a function because FaviconLogic asks this file
 // about shared hosts, and two files cannot import each other.
-function uuidRung(reply, orig, firstOnly, logoGate) {
+// Ogg is a container that can carry FLAC. An unspecified codec cannot prove
+// a downgrade; an explicit MP3, AAC or other encoding can.
+function otherCodec(row) {
+    var codec = String(row.codec || "").trim().toUpperCase();
+    return codec !== "" && codec !== "UNKNOWN" && codec !== "OGG" && codec !== "FLAC";
+}
+
+function uuidRung(reply, orig, firstOnly, logoGate, profile) {
     if (!reply || reply.status !== 200) return null;
     var rows = null;
     try { rows = JSON.parse(reply.responseText); } catch (e) { return null; }
     if (!Array.isArray(rows)) return null;
     var row = rows[0];
     if (!row || String(row.lastcheckok) !== "1") return [];
+    if (!firstOnly && otherCodec(row) && SearchLogic.audioMatches(profile, {codec: "FLAC"})) return [];
     var fav = logoGate(row.favicon);
     // http(s) only (frontDoor), as on the name rung: the catalogue is
     // publicly writable and this address goes straight into the player.
-    var doors = frontDoor(row).filter(function(d) { return !sameDoor(d, orig); });
+    var doors = frontDoor(row, orig).filter(function(d) { return !sameDoor(d, orig); });
     if (firstOnly === true) doors = doors.slice(0, 1);
     return doors.map(function(d) { return { url: d, byUuid: true, favicon: fav }; });
 }
@@ -362,6 +438,14 @@ function uuidCountry(reply) {
     try {
         return (((JSON.parse(reply.responseText) || [])[0] || {}).countrycode || "").toString();
     } catch (e) { return ""; }
+}
+
+// Snapshot the saved station before the async directory lookup. The model
+// can be reloaded while the listener's chosen country and codec are needed.
+function repairRun(seq, orig, name, station) {
+    return {seq: seq, orig: orig, name: name, cc: "", favicon: station.favicon || "",
+            profile: {name: name, hostname: orig, codec: station.codec || "", country: station.country || ""},
+            answered: false, candidates: [], nameSearched: false, rows: [], kin: 0};
 }
 
 // The ladder ran empty and no rung ever heard from the directory: every
@@ -424,9 +508,14 @@ function _addr(u) {
     return { scheme: scheme, host: m[2].toLowerCase(), port: port, path: m[4] === "" ? "/" : m[4] };
 }
 
-function _port(u) {
-    var a = _addr(u);
-    return a ? a.port : "";
+// A broadcaster can move between hosts under its own name. An IP address
+// has no such name: the server on the next port may belong to anyone.
+function stationHome(url) {
+    const a = _addr(url);
+    if (!a) return "";
+    const base = StreamLogic.baseDomain(a.host);
+    if (!_bareAddr(base)) return base;
+    return base + ":" + (a.port || (a.scheme === "https" ? "443" : "80"));
 }
 
 function _origin(a) {

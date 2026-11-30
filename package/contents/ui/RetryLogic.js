@@ -143,3 +143,58 @@ function beatOnTime(prevAt, nowAt, intervalMs) {
 function titleOnOpen(planar, ticking, listening) {
     return planar === false && ticking === true && listening === true;
 }
+
+// Playlist replies carry a line of their own before the two published fields.
+// null is another kind of reader reply; "" is a playlist with no current song.
+function stationPlaylistTitle(record) {
+    var marker = "__STATION_PLAYLIST__";
+    if (record === marker) return "";
+    if (record.indexOf(marker + "\n") !== 0) return null;
+    return record.substring(marker.length + 1);
+}
+
+// A playlist supplies the fields that an ICY free-text title can only hint at.
+function stationPlaylistTrack(record, publicUrl) {
+    var line = stationPlaylistTitle(record);
+    var parts = line ? line.split("\t") : [];
+    if (!parts[0] || !parts[1]) return null;
+    if (parts.length === 2) return { artist: parts[0], title: parts[1] };
+    if ((parts.length === 3 || parts.length === 4) && /^[1-9]\d{9}$/.test(parts[2])) {
+        const cover = typeof publicUrl === "function" && /^https:\/\//i.test(parts[3] || "") ? publicUrl(parts[3]) : "";
+        return { artist: parts[0], title: parts[1], until: Number(parts[2]) * 1000, cover: cover };
+    }
+    return null;
+}
+
+// Qt repeats a title without the StreamUrl that came with it on ICY.
+function qtTitleRecord(record, shown, title) {
+    return record && shown === title ? record : title + "\t";
+}
+
+// What the handler is to make of the reader's answer. reader.py prints
+// __ICY_CLEAR__ for an empty StreamTitle, which is how a station that
+// announces it ends a song. From a station that has shown no title it ends
+// nothing: it is one more poll that came back empty, and six of those stop
+// the poll until the five-minute recheck. Read as an end every time, it
+// started that count over, and a station whose title is always empty had a
+// reader and a second connection every five seconds for the whole listen,
+// 720 an hour where the count and its recheck make about 42.
+// titled: the caller's word that this station has shown a title; main.qml
+// keeps the one whose title was shown last.
+// Contract: icyAnswer("__ICY_CLEAR__", true) = "__ICY_CLEAR__";
+//   icyAnswer("__ICY_CLEAR__", false) = ""; any other text is returned as it is.
+function icyAnswer(text, titled) {
+    return text === "__ICY_CLEAR__" && titled !== true ? "" : text;
+}
+
+// Poll delays in milliseconds. An ICY poll opens the stream to read its tag.
+// Fifteen seconds on battery left the previous song on screen for a mean of
+// eight seconds plus the reader's own 1.2 s. Eight keeps that mean under five.
+// The broadcaster's playlist needs only one small request per half minute,
+// or per minute on battery. The source-file acknowledgement asks for the
+// first title without waiting for any of these intervals.
+function titlePollInterval(playlist, thrifty, betweenSongs) {
+    if (playlist && betweenSongs) return thrifty ? 15000 : 8000;
+    if (playlist) return thrifty ? 60000 : 30000;
+    return thrifty ? 8000 : 5000;
+}

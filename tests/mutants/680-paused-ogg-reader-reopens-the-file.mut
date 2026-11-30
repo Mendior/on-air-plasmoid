@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A short pause on an Ogg relay replays the beginning of the buffer.
+
+history:
+  TheRadio.CC resumed almost five seconds before its listener paused.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  (timeshift.hlsRelay || timeshift.bufPath.endsWith(".ogg")) && playMusic.source.toString() === timeshift.relayUrl
+
+replace:
+  timeshift.hlsRelay && playMusic.source.toString() === timeshift.relayUrl
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes.

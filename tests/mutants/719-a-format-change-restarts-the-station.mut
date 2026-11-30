@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Miss the part the local FLAC relay has waiting for a fresh decoder.
+
+history:
+  Changing bit depth in a continuous FLAC broadcast silenced the second part.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          return next === String(_relayChain + 1) ? { elapsedMs: elapsed } : null;
+
+replace:
+          return next === String(_relayChain + 2) ? { elapsedMs: elapsed } : null;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_the_next_flac_format_reopens_only_the_local_decoder.

@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stop that falls in a part's last seconds leaves the old title and cover
+  on the header.
+
+history:
+  The tap names the next part seconds before the player has played the old
+  one out. The header is kept at a stop there, because the end of a part
+  looks the same; a stop that turned out to be a stop has to clear it a
+  turn later, or a wake-up tone that starts in those seconds plays under
+  the radio's last song.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+              if (!app._tsPaused && !shifted && !sleeveKept(nowMs)) app.metadata = "";
+
+replace:
+              if (false) app.metadata = "";
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_stop_that_was_no_parts_end_clears_the_header_after_all.
+  Line-neutral.

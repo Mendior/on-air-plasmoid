@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A redirect to another host or to an address with a query is noted as the station's own port.
+
+history:
+  A redirect to a content network, or one that carries a session in its query,
+  is good for one listener and one moment. Noted, it would be asked again
+  later in place of the station.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+          if plain_twin(saved, target) and _notes().get(saved, [None])[0] != "":
+
+replace:
+          if _notes().get(saved, [None])[0] != "":
+
+expect:
+  Killed by tests/test_flac_shortcut.py::test_only_the_same_host_and_path_without_a_query_is_remembered.

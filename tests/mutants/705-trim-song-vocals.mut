@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Treat a sung vocal that scores as speech as a spoken announcement.
+
+history:
+  A song can start with an unaccompanied human voice.
+
+target:
+  package/contents/ui/speechtrim.py
+
+find:
+          if speech >= .78 and music <= .08 and vocals <= .08:
+
+replace:
+          if speech >= .78 and music <= .08:
+
+expect:
+  Killed by test_only_cut_spoken_edges_next_to_confirmed_music.

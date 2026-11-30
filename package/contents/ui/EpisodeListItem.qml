@@ -39,6 +39,7 @@ PlasmaComponents3.ItemDelegate {
     // The show's cover, supplied by the page as a fallback for episodes that
     // carry no artwork of their own. Already http(s)-gated upstream.
     property string showArt: ""
+    readonly property string episodeArt: image || showArt
     // The page owns which row is expanded (one at a time); the row asks it
     // to toggle through this signal.
     property bool expanded: false
@@ -56,9 +57,12 @@ PlasmaComponents3.ItemDelegate {
                                            && (root._podPlayingRawUrl === epItem.localUrl
                                                || root._podPlayingRawUrl === epItem.url))
                                           && root.onOrKept
-    readonly property bool isDownloading: root._podDownloadKey === epItem.epKey
+    readonly property bool isDownloading: root.podcastIsDownloading(epItem.epKey, root.podcastEpisodesFor)
     // The maps are mutated in place; the rev ticks are their change signals.
-    readonly property int resumeSec: { root._podPosRev; return root.podcastPositionSec(epKey) }
+    readonly property var bookmark: { root._podPosRev; return root._podPositions[epKey] }
+    readonly property int resumeSec: bookmark && bookmark.sec > 0 ? bookmark.sec : 0
+    // The downloaded audio can have a different length from the one in the feed.
+    readonly property int playbackDurationSec: bookmark && bookmark.dur > 0 ? bookmark.dur : durationSec
     readonly property bool played: { root._podPlayedRev; return root.isEpisodePlayed(epKey) }
     readonly property string shownTitle: title !== "" ? title : i18n("Episode")
 
@@ -68,14 +72,18 @@ PlasmaComponents3.ItemDelegate {
             var d = new Date(pubMs)
             parts.push(Qt.formatDate(d, Qt.locale(), Locale.ShortFormat))
         }
-        if (durationSec > 0) parts.push(PodcastLogic.fmtTime(durationSec))
+        if (playbackDurationSec > 0) parts.push(PodcastLogic.fmtTime(playbackDurationSec))
         // The download size, but only while it is still a download — once the
         // file is here it SAYS so instead: the play-shaped action button alone
         // read as "the download option disappeared" to real users.
         if (epItem.downloaded) parts.push(i18n("Downloaded"))
         else if (sizeBytes > 0) parts.push(PodcastLogic.fmtSize(sizeBytes))
-        if (resumeSec > 0) parts.push(i18n("%1 left", PodcastLogic.fmtTime(Math.max(0,
-            (durationSec > 0 ? durationSec : resumeSec) - resumeSec))))
+        if (resumeSec > 0) {
+            if (playbackDurationSec >= resumeSec)
+                parts.push(i18n("%1 left", PodcastLogic.fmtTime(playbackDurationSec - resumeSec)))
+            else
+                parts.push(i18n("resume at %1", PodcastLogic.fmtTime(resumeSec)))
+        }
         return parts.join(" · ")
     }
 
@@ -94,12 +102,8 @@ PlasmaComponents3.ItemDelegate {
     // enclosure right now — 'listen' must never cost a wait it does not
     // have to. The ⬇ button remains the explicit take-it-offline word.
     function primaryAction() {
-        if (epItem.downloaded)
-            root.playPodcastEpisode(epItem.localUrl, epItem.shownTitle, epItem.epKey)
-        else
-            root.playPodcastEpisode(epItem.url, epItem.shownTitle, epItem.epKey,
-                                    root.podcastEpisodesTitle, root.podcastEpisodesArt,
-                                    root.podcastEpisodesFor)
+        root.playPodcastEpisode(epItem.localUrl || epItem.url, epItem.shownTitle, epItem.epKey,
+                                root.podcastEpisodesTitle, epItem.episodeArt, root.podcastEpisodesFor)
     }
 
     Keys.onPressed: (event) => {
@@ -155,9 +159,6 @@ PlasmaComponents3.ItemDelegate {
             Layout.preferredHeight: Kirigami.Units.gridUnit * 2.2
             Layout.alignment: Qt.AlignVCenter
 
-            readonly property string artUrl: epItem.image !== "" ? epItem.image
-                                                                 : epItem.showArt
-
             Rectangle {
                 anchors.fill: parent
                 radius: Kirigami.Units.smallSpacing
@@ -167,7 +168,7 @@ PlasmaComponents3.ItemDelegate {
                 Image {
                     id: artImg
                     anchors.fill: parent
-                    source: artTile.artUrl
+                    source: epItem.episodeArt
                     asynchronous: true
                     cache: true
                     fillMode: Image.PreserveAspectCrop
@@ -308,7 +309,7 @@ PlasmaComponents3.ItemDelegate {
                                 : i18n("Play next (add to the queue)")
             onClicked: root.podcastQueueToggle({
                 "key": epItem.epKey, "title": epItem.shownTitle,
-                "show": root.podcastEpisodesTitle, "art": root.podcastEpisodesArt,
+                "show": root.podcastEpisodesTitle, "art": epItem.episodeArt,
                 "feed": root.podcastEpisodesFor, "url": epItem.url,
                 "fileTitle": epItem.shownTitle
             })
@@ -381,9 +382,9 @@ PlasmaComponents3.ItemDelegate {
                 // (streaming when no file), this button is the download.
                 if (epItem.isThisPlaying) root.stopWithFade()
                 else if (epItem.downloaded)
-                    root.playPodcastEpisode(epItem.localUrl, epItem.shownTitle, epItem.epKey)
+                    epItem.primaryAction()
                 else
-                    root.downloadEpisode(epItem.shownTitle, epItem.url, epItem.guid)
+                    root.downloadEpisode(epItem.shownTitle, epItem.url, epItem.guid, epItem.episodeArt)
             }
         }
 
@@ -438,7 +439,7 @@ PlasmaComponents3.ItemDelegate {
                             playMusic.position = modelData.sec * 1000
                         else
                             root.playPodcastEpisodeAt(epItem.localUrl, epItem.shownTitle,
-                                                      epItem.epKey, modelData.sec)
+                                                      epItem.epKey, modelData.sec, epItem.episodeArt)
                     }
                 }
             }

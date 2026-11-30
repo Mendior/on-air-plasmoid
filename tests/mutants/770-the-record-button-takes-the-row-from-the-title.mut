@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Spell "Record next match" out on the button of a song result again.
+history:
+  The button's words took most of a result row, and in most languages the artist and title beside it were cut down to a few letters.
+target:
+  package/contents/ui/LiveSongSearch.qml
+find:
+                          display: QQC2.AbstractButton.IconOnly
+replace:
+                          display: QQC2.AbstractButton.TextOnly
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_the_dialog_keeps_inside_its_width.

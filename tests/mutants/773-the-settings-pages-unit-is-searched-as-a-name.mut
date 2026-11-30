@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Refuse "kBit/s" as a bitrate unit in the station search.
+history:
+  The Search settings page prints a row's rate as "128 kBit/s", and that text typed into the search was looked for as a station name.
+target:
+  package/contents/ui/SearchLogic.js
+find:
+  [kKmM](?:b\/s|bps|[bB]it\/s)
+replace:
+  [kKmM](?:b\/s|bps|bit\/s)
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_the_unit_the_settings_page_prints_is_a_bitrate.

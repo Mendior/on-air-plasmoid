@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Apply puts externally reordered rows back in their old places.
+
+history:
+  The listener renamed one station in Settings and reordered two others in the popup before pressing Apply.
+
+target:
+  package/contents/ui/ReorderLogic.js
+
+find:
+      var order = _sharedOrder(baseOf, extOf, ext)
+
+replace:
+      var order = baseOf.map((_, i) => i)
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_save_after_popup_reorder.

@@ -10,6 +10,236 @@ import "../../package/contents/ui/FaviconLogic.js" as FL
 TestCase {
     name: "FaviconLogic"
 
+    readonly property string clubRoot: "https://radioclub80.cl/logo.php?file="
+    readonly property string clubHost: "https://stream.radioclub80.cl:"
+    readonly property string clubIcon: "https://www.radioclub80.cl/brand/radioclub80-icon.png"
+    readonly property string clubTrance: clubRoot + "f9df0300d4b72ceb4343d4732e8265a6.jpg"
+    readonly property string clubRetro: clubRoot + "1e1f06f04347a27c3f7b7b5e347fb6b1.jpg"
+    readonly property string priorRetro: "https://cdn.sanity.io/images/orhkaa59/production/"
+                                         + "143a67d9a64de62032bdb8f06b0e665f82a62d4a-1080x1080.jpg?w=384&q=75"
+
+    function test_radio_club_logo_follows_the_mount() {
+        const cases = [
+            ["8052/trance80.flac", clubIcon, clubTrance],
+            ["8052/trance80.flac24bits", "", clubTrance],
+            ["8052/trancelive80.mp3", "", clubTrance],
+            ["8022/retro80.flac", priorRetro, clubRetro],
+            ["8022/retro80.mp3", "", clubRetro],
+            ["8002/clasicos80.flac24.bits", "", clubRoot + "845bc719e443830d977395dcc3e1d5e6.jpg"],
+            ["8012/espanol80.flac", "", clubRoot + "70b1965f474e8639c14454cf43137754.jpg"],
+            ["8032/stream.euro80flac", "https://streaminghires.cl/foto.jpg", clubRoot + "960d0e85c6f674e11ffd8d3b1bcd5f28.jpg"],
+            ["8042/baladas80.flac", "", clubRoot + "e6ae7c2480f253f0c6187e6669aa70d1.jpg"],
+            ["8072/peliculas80.flac24", "", clubRoot + "72f8ba67b3474e25217b4fb2c8e5dc01.jpg"],
+            ["9042/live.flac", "https://streaminghires.cl/foto.jpg", clubRoot + "36912904ef63bc6851b2e659a9a48581.jpg"]
+        ]
+        for (const [mount, old, want] of cases)
+            compare(FL.stationLogo("My station", clubHost + mount, old), want, mount)
+        compare(FL.stationLogo("My station", "http://stream.radioclub80.cl:8050/trance80.flac", ""), clubTrance)
+        for (const addr of [clubHost + "8052/not-in-the-directory.flac", clubHost + "8022/trance80.flac",
+                clubHost + "8050/trance80.flac", clubHost + "9042/autodj.mp3",
+                clubHost + "8052/trance80.flac?channel=another", clubHost + "8052/trance80.flac#other",
+                "https://elsewhere.example:8052/trance80.flac",
+                "https://stream.radioclub80.cl.example:8052/trance80.flac"])
+            compare(FL.stationLogo("Radio Club 80 Trance", addr, clubIcon), clubIcon, addr)
+        for (const mark of ["https://my.example/art.png", priorRetro, clubTrance,
+                "https://other.example/brand/radioclub80-icon.png"])
+            compare(FL.stationLogo("Radio Club 80 Trance", clubHost + "8052/trance80.flac", mark), mark)
+    }
+
+    function test_unidentified_mounts_on_a_radio_club_server_keep_their_icon() {
+        // These ports also host streams with no confirmed channel identity.
+        for (const mount of ["8032/stream.euro80acc", "8032/stream.euro80acc2", "8032/stream.euro80gg",
+                             "9042/live.ogg", "9042/live.opus"])
+            compare(FL.stationLogo("Radio Club 80", clubHost + mount, clubIcon), clubIcon, mount)
+    }
+
+    function test_radio_club_saved_rows_change_only_when_the_right_jpeg_is_cached() {
+        const rows = [{name: "Trance", hostname: clubHost + "8052/trance80.flac", favicon: clubIcon},
+                      {name: "Retro", hostname: clubHost + "8022/retro80.flac", favicon: priorRetro}]
+        compare(FL.cacheLogoUrls(rows).sort(), [clubIcon, priorRetro, clubTrance, clubRetro].sort())
+        const ready = {}, failed = {}
+        ready[clubRetro] = true
+        failed[clubRetro] = true
+        verify(!FL.useCachedStationLogos(rows, ready, failed))
+        verify(FL.useCachedStationLogos(rows, ready, {}))
+        compare(rows.map(row => row.favicon), [clubIcon, clubRetro])
+        ready[clubTrance] = true
+        verify(FL.useCachedStationLogos(rows, ready, {}))
+        compare(rows.map(row => row.favicon), [clubTrance, clubRetro])
+        verify(!FL.useCachedStationLogos(rows, ready, {}))
+    }
+
+    function suplaStream(channel, file) {
+        return "https://aud-stream-" + channel + ".nm-elemental.nelonenmedia.fi/" + file
+    }
+
+    function suplaArt(file) {
+        return "https://img.nm-ovp.nelonenmedia.fi/v1/novelist?src="
+            + encodeURIComponent("/files/promo-items/square/" + file) + "&width=640&height=640"
+    }
+
+    function test_supla_network_icon_gives_way_to_the_selected_channel() {
+        const shared = "https://www.supla.fi/supla/icons/240312/48.png"
+        const channels = {
+            suomipop: "2024/Suomipop_2560x2560.jpg", groove: "2024/Groove_2560x2560.jpg",
+            hitmix: "2026/HitMix_2560x2560_2026.jpg", aitoiskelma: "2024/AitoIskelma_2560x2560.jpg",
+            radiorock: "2024/RadioRock_2560x2560.jpg", easyhits: "2024/EasyHits_2560x2560.jpg",
+            classichits: "2024/ClassicHits_2560x2560.jpg", loop: "2024/Loop_2560x2560.jpg",
+            kantriradio: "2024/Kantriradio_2560x2560.jpg",
+            jouluradio01: "2024/Jouluradio_neliotaustalla_tooni.jpg", jouluradio02: "2024/Julradion_neliotaustalla_tooni.jpg",
+            jouluradio03: "2026/KauneimmatJoululaulut_v26.png", jouluradio04: "2024/LastenJouluradio_neliotaustalla_tooni.jpg",
+            jouluradio05: "2024/Popjoulu_neliotaustalla_tooni.jpg", jouluradio06: "2024/RouheaJoulu_neliotaustalla_tooni.jpg",
+            jouluradio07: "2024/Klassinen_neliotaustalla_tooni.jpg", jouluradio08: "2024/HappyHolidays_neliotaustalla_tooni.jpg"
+        }
+        for (const [channel, image] of Object.entries(channels)) {
+            const mounts = channel.startsWith("jouluradio") ? ["master.m3u8", "master-128000.m3u8"]
+                                                           : ["playlist.m3u8", "playlist-256000.m3u8"]
+            for (const mount of mounts)
+                compare(FL.stationLogo("Renamed", suplaStream(channel, mount), shared), suplaArt(image), channel)
+        }
+        const hit = suplaStream("hitmix", "playlist-256000.m3u8")
+        const old = "https://static.novelist.nelonenmedia.fi/files/styles/1_360x360/s3/promo-items/square/2024/HitMix_2560x2560.jpg"
+        for (const mark of ["", "https://supla.fi/favicon.ico", "https://www.supla.fi/_next/static/media/favicon.a-b.ico",
+                "https://www.supla.fi/supla/icons/240312/apple-touch.png", old, old + "?itok=1234_abC"])
+            compare(FL.stationLogo("HitMix", hit, mark), suplaArt(channels.hitmix))
+        for (const addr of [suplaStream("hitmix", "master.m3u8"), suplaStream("jouluradio03", "playlist.m3u8"),
+                suplaStream("other", "playlist.m3u8"), "https://stream.hitmix.ee:8443/HIT_320",
+                hit.replace(".fi/", ".fi.example/"), hit + "?channel=another"])
+            compare(FL.stationLogo("HitMix", addr, shared), shared)
+        for (const custom of ["https://www.supla.fi/custom.png", old + "?overlay=my-mark",
+                "https://elsewhere.example/supla/icons/240312/48.png", suplaArt(channels.hitmix)])
+            compare(FL.stationLogo("HitMix", hit, custom), custom)
+        compare(FL.stationLogo("Radio Suomipop", suplaStream("suomipop", "playlist.m3u8"), old), old)
+    }
+
+    function test_commons_thumbnail_keeps_the_same_file_at_a_served_width() {
+        const dir = "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dd/"
+        const file = "KEXP_logo_%28black_on_orange%29.svg"
+        const image = w => dir + file + "/" + w + "px-" + file + ".png"
+        const stream = "https://radio.example/live"
+        compare(FL.stationLogo("KEXP", stream, image(1890)), image(250))
+        for (const width of [20, 40, 60, 120, 250, 330, 500, 960, 1280, 1920, 3840])
+            compare(FL.stationLogo("KEXP", stream, image(width)), image(width))
+        const photo = dir + "Channel_mark.jpg/450px-Channel_mark.jpg"
+        compare(FL.stationLogo("Channel", stream, photo), photo.replace("450px-", "250px-"))
+        for (const untouched of [dir.replace("/thumb/", "/") + file, image(1890) + "?v=1",
+                image(1890).replace("wikimedia.org", "wikimedia.org.example.com"),
+                image(1890).replace("/d/dd/", "/e/dd/"), image(1890).replace("1890px-", "page1-1890px-"),
+                dir + file + "/1890px-Different.svg.png", "https://radio.example/1890px-logo.png"])
+            compare(FL.stationLogo("KEXP", stream, untouched), untouched)
+        const rows = [{name: "KEXP", hostname: stream, favicon: image(1890)}]
+        compare(FL.cacheLogoUrls(rows).sort(), [image(1890), image(250)].sort())
+        verify(!FL.useCachedStationLogos(rows, {}, {}))
+        const cached = {}
+        cached[image(250)] = true
+        verify(!FL.useCachedStationLogos(rows, cached, cached))
+        compare(rows[0].favicon, image(1890))
+        verify(FL.useCachedStationLogos(rows, cached, {}))
+        compare(rows[0].favicon, image(250))
+        verify(!FL.useCachedStationLogos(rows, cached, {}))
+    }
+
+    function test_elmar_station_logos_data() {
+        const edge = "https://le11.euddn.net/" + "a".repeat(352) + "/"
+        const router = "https://router.euddn.net/8103046e16b71d15d692b57c187875c7/"
+        const small = "https://elmar.pleier.ee/favicons/elmar/apple-touch-icon.png"
+        const outline = "https://f303.pmo.ee/media/2025/08/"
+        const main = "https://assets.radioplayer.org/233/233125/600/600/mbklofvr.png"
+        const dance = "https://assets.radioplayer.org/233/233130/600/600/mbklu3yz.png"
+        const gold = "https://assets.radioplayer.org/233/233134/600/600/mbklfmyd.png"
+        const own = "https://example.net/my-logo.png"
+        return [
+            {tag: "main tab icon", name: "Raadio Elmar", stream: edge + "elmar.aac", icon: small, want: main},
+            {tag: "main directory", name: "Elmar", stream: router + "elmar.aac", icon: "", want: main},
+            {tag: "dance outline", name: "Elmari tantsuõhtu 24/7", stream: edge + "elmaritantsuohtu.aac",
+                icon: outline + "elmari-tantsu-htu-outline-dark.svg", want: dance},
+            {tag: "dance directory", name: "Elmari tantsuõhtu", stream: router + "elmaritantsuohtu.aac", icon: "", want: dance},
+            {tag: "gold outline", name: "Elmari Kuld", stream: edge + "elmarikuld.aac",
+                icon: outline + "elmari-kuld-outline-dark.svg", want: gold},
+            {tag: "gold directory", name: "Elmari Kuld", stream: edge + "elmarikuld.aac", icon: small, want: gold},
+            {tag: "gold HTTP router", name: "Elmari Kuld", stream: router.replace("https:", "http:") + "elmarikuld.aac",
+                icon: "", want: gold},
+            {tag: "HTTP other router path", name: "Elmari Kuld", stream: "http://router.euddn.net/other/elmarikuld.aac",
+                icon: "", want: ""},
+            {tag: "listener's picture", name: "Elmari Kuld", stream: edge + "elmarikuld.aac", icon: own, want: own},
+            {tag: "other operator", name: "Elmari Kuld", stream: "https://example.net/elmarikuld.aac", icon: "", want: ""},
+            {tag: "other channel", name: "Elmari Kuld", stream: edge + "elmar.aac", icon: small, want: small},
+            {tag: "shared host", name: "Another station", stream: edge + "elmarikuld.aac", icon: "", want: ""},
+            {tag: "other tenant", name: "Raadio Elmar", stream: "https://le11.euddn.net/other/elmar.aac", icon: "", want: ""},
+            {tag: "no station", name: null, stream: null, icon: "file:///tmp/picture", want: ""}
+        ]
+    }
+
+    function test_elmar_station_logos(data) {
+        compare(FL.stationLogo(data.name, data.stream, data.icon), data.want)
+    }
+
+    function test_elmar_ballaadid_has_its_own_picture() {
+        const stream = "https://le302.euddn.net/" + "a".repeat(384) + "/EB_elmariballaadid.aac"
+        const icon = FL.stationLogo("Elmari ballaadid", stream, "")
+        compare(icon, "https://assets.radioplayer.org/233/233208/600/600/mdhdt9u3.png")
+        compare(FL.stationLogo("Elmari ballaadid", "http://router.euddn.net/8103046e16b71d15d692b57c187875c7/EB_elmariballaadid.aac", ""), icon)
+        compare(FL.stationLogo("Elmari Kuld", stream, ""), "")
+        compare(FL.stationLogo("Elmari ballaadid", stream.replace("le302.euddn.net", "example.net"), ""), "")
+    }
+
+    function test_a_saved_station_keeps_its_icon_until_its_channel_logo_is_cached() {
+        const old = "https://elmar.pleier.ee/favicons/elmar/apple-touch-icon.png"
+        const gold = "https://assets.radioplayer.org/233/233134/600/600/mbklfmyd.png"
+        const own = "https://example.net/my-logo.png"
+        const host = "https://le11.euddn.net/" + "a".repeat(352) + "/elmarikuld.aac"
+        const rows = [{name: "Elmari Kuld", hostname: host, favicon: old, active: false},
+                      {name: "Other", hostname: host, favicon: old, active: true}]
+        const available = {}
+        available[gold] = true
+        compare(FL.cacheLogoUrls(rows).sort(), [old, gold].sort())
+        verify(!FL.useCachedStationLogos(rows, {}, {}))
+        verify(!FL.useCachedStationLogos(rows, available, available))
+        compare(rows[0].favicon, old)
+        rows[0].favicon = own
+        verify(!FL.useCachedStationLogos(rows, available, {}))
+        compare(rows[0].favicon, own)
+        rows[0].favicon = old
+        verify(FL.useCachedStationLogos(rows, available, {}))
+        compare(rows[0], {name: "Elmari Kuld", hostname: host, favicon: gold, active: false})
+        compare(rows[1].favicon, old)
+        verify(!FL.useCachedStationLogos(rows, available, {}))
+    }
+
+    function test_sky_network_icon_recognises_the_same_file_on_the_three_channel_hosts() {
+        var mark = "https://sky.ee/storage/radio-stations/2026/03/Station-Icon.png"
+        for (var host of ["sky.ee", "skyplus.sky.ee", "retrofm.sky.ee", "relaxfm.sky.ee",
+                          "news.sky.ee", "retrofm.sky.ee.example.net"]) {
+            var current = "https://" + host + "/favicon-96x96.png"
+            var chosen = FL.probeOrder([{url: current, kind: "current"}, {url: mark, kind: "station"}])[0]
+            compare(chosen, ["sky.ee", "skyplus.sky.ee", "retrofm.sky.ee", "relaxfm.sky.ee"].includes(host) ? mark : current)
+        }
+    }
+
+    function test_a_broadcasters_channel_page_places_its_station_artwork_before_the_network_icon() {
+        var old = "https://sky.ee/favicon-96x96.png"
+        var mark = "https://sky.ee/storage/radio-stations/2026/03/Station-Icon-1024x1024.png"
+        var tags = '<link rel="icon" href="/favicon-96x96.png"><meta property="og:image" content="' + mark + '">'
+        for (var channel of [["skyplus", "Sky Plus"], ["retrofm", "Retro FM Estonia"], ["relaxfm", "Relax FM Eesti"]]) {
+            var home = "https://" + channel[0] + ".sky.ee/"
+            var list = FL.homepageCandidates(FL.extractIconLinks(tags, home), home, channel[1])
+            compare(FL.probeOrder([{url: old, kind: "current"}].concat(list))[0], mark)
+            var custom = "https://logos.example.net/my-station.png"
+            compare(FL.probeOrder([{url: custom, kind: "current"}].concat(list))[0], custom)
+        }
+        for (var page of ["https://sky.ee/", "https://skyplus.sky.ee/news/", "https://other.example.net/"]) {
+            var regular = FL.homepageCandidates(FL.extractIconLinks(tags, page), page, "Sky Plus")
+            compare(FL.probeOrder([{url: old, kind: "current"}].concat(regular))[0], old)
+        }
+        var wrong = tags.replace(mark, "https://sky.ee/storage/news/show-photo.png")
+        var channelHome = "https://skyplus.sky.ee/"
+        var news = FL.homepageCandidates(FL.extractIconLinks(wrong, channelHome), channelHome, "Sky Plus")
+        compare(FL.probeOrder([{url: old, kind: "current"}].concat(news))[0], old)
+        var parentPage = "https://retrofm.sky.ee/"
+        var otherChannel = FL.homepageCandidates(FL.extractIconLinks(tags, parentPage), parentPage, "Retro FM Disco")
+        compare(FL.probeOrder([{url: old, kind: "current"}].concat(otherChannel))[0], old)
+    }
+
     // ── webUrlOrEmpty: the one gate to Image.source and the shell ─────────
 
     function test_gate_passes_plain_web_urls() {

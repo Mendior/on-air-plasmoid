@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave the station search empty after a name with a country returns no rows.
+history:
+  The settings search found no station for HitMix Suomi although Radio Browser lists HitMix in Finland.
+target:
+  package/contents/ui/config/configSearch.qml
+find:
+  if (!servers.length && _tryNameInCountry(by, val)) return
+replace:
+  if (servers.length && _tryNameInCountry(by, val)) return
+expect:
+  ConfigAudioSearch::test_name_and_country_find_the_station_after_an_empty_literal_search

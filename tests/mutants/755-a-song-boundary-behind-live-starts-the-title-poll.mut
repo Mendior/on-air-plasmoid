@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The door to the tap starts the title poll for a listener who is behind
+  live.
+
+history:
+  A park stops the poll and a Play behind live leaves it stopped: the
+  reader answers for the broadcast, which is minutes ahead of what is
+  heard. The listener's own song boundary came through this door, which
+  started the poll again, and the header took the title of a song still to
+  come.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (!infoTimer.running && !timeshift.shifted) infoTimer.restart();   // behind live the poll would read the live edge's song
+
+replace:
+          if (!infoTimer.running) infoTimer.restart();   // behind live the poll would read the live edge's song
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in the case
+  test_a_listener_behind_live_is_not_polled_at_a_song_boundary. Line-neutral.

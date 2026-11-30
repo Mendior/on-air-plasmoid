@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A buffered HLS recording resumes where the writer's clock thinks the listener was.
+
+history:
+  The live reader and the captured file share an audio timeline. Using the
+  time since the writer started put the first words after Play at a different place.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+              ? tapPosition(livePosMs) : TimeshiftLogic.clampSeekMs(captured, captured, edgeGuardMs);
+
+replace:
+              ? captured : TimeshiftLogic.clampSeekMs(captured, captured, edgeGuardMs);
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_live_hls_relay_resumes_the_audio_frame_that_was_parked.

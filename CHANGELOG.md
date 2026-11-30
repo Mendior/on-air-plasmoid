@@ -1,5 +1,181 @@
 # Changelog
 
+## 2026.45
+
+- **More places to find a station.** Station search in the popup and in
+  Settings can also browse IPRD, the Icecast directory and laut.fm. The extra
+  directories are cached on the first search. When two directories list the
+  same stream, their station and audio details share one result. Appearance
+  can hide the extra directories.
+
+- **Search by bitrate or codec.** Searches such as `Finland 128 kb/s`,
+  `6000+ kb/s` and `FLAC` use the directory's audio information. Settings
+  shows the full codec and bitrate, and shows and saves bitrates in kb/s even
+  when the directory reports bits per second. Settings search understands a
+  station name followed by its country. Finnish stations with a known fixed
+  AAC stream can be found by their bitrate even when the directory leaves it
+  blank.
+
+- **Search that keeps its place.** Station search accepts the words in either
+  order. An exact station name comes first among saved search results, and a
+  saved station is still found when two letters are swapped. Changing the
+  query clears the previous directory results before they can be selected.
+  Loading another page of results keeps the list at the station you were
+  reading. Search history and genre suggestions scroll in a small window so
+  the stations below them stay within reach. Adding a hidden station from the
+  directory restores the matching entry.
+
+- **Stations whose address went away.** Search tries a station's original
+  address when a directory link has gone away, and results with confirmed
+  missing addresses disappear. A saved station's country and audio format help
+  identify a suitable replacement. Saved Sky Media and Pleier stations can use
+  the broadcaster's current stream when an old server address expires, and
+  returning to a station can reuse an alternative that already played.
+  Relative links in redirected playlists use the final playlist address.
+  Automatic quality selection can choose a high-bitrate FLAC stream and
+  retries after a directory outage.
+
+- **Find a song on the radio.** Appearance has a new option, off by default,
+  for live song search. Search by artist or title, compare reported bitrates
+  and listen to a current match. On eligible MP3 stations, listeners can save
+  the next matching broadcast to My Music. Song recording can trim spoken
+  introductions and endings on this computer: My Music keeps the broadcast
+  and adds a separate listening copy when the spoken passage can be
+  distinguished from the music.
+
+- **FLAC radio.** FLAC playback uses the duration of complete audio packets
+  to decide when enough sound is buffered. High-bitrate FLAC stations can
+  build a short reserve of playable audio at startup, and the wait takes time
+  already spent opening the stream into account. Stations that connect
+  quickly can build a little more audio before playback to cover short gaps
+  in delivery. When a station starts a new FLAC stream between songs, the
+  player finishes the old stream and opens the next one on the same station
+  connection. This also handles changes in sample rate, channel count and bit
+  depth. A station previewed from search plays on across such a change, and a
+  muted widget or a fading sleep timer keeps its volume there. When a FLAC
+  server reports that all listener slots are taken, the player shows when it
+  will retry the saved station. A full station stays
+  available in search results, and choosing another station cancels the
+  pending retry while the new playlist opens. A station's HTTP error page is
+  kept out of the decoder when the connection is retried. The player and
+  footer show the average encoded bitrate of buffered Ogg FLAC radio. When
+  only the station catalog supplies a bitrate, both views label it. Switching
+  time shift on while Intense Radio FLAC is playing keeps the audio going.
+  A FLAC station whose address sends every listener on to another port of
+  the same server is asked there directly from its second start on. Radio
+  Club 80's 4.5 Mbit/s stream had its first half megabyte after 1.6 s
+  instead of 2.2 s that way. If that port stops answering, the saved address
+  is used again.
+
+- **Radio Paradise.** Four Radio Paradise FLAC streams start through the
+  relay immediately, as does Groove FM's 256 kb/s stream. Previously saved
+  Radio Paradise FLAC addresses now show the title and cover from the
+  matching mix. The audio still plays from the saved address. A replacement
+  stream for Radio Paradise keeps the selected mix.
+
+- **Ogg and Vorbis stations.** Ogg FLAC stations and TheRadio.CC's Vorbis
+  stream start on the relay. TheRadio.CC starts as soon as the relay has
+  enough Vorbis audio buffered. A jump in the station's timestamps no longer
+  inserts silence after the first notes or cuts a timed recording short.
+  Pausing an Ogg station on the local relay resumes at the same point.
+  Resuming a paused Ogg stream keeps the listening position when the decoder
+  briefly reports a length of zero. Going back to live from a paused FLAC
+  station starts the broadcast again. While playback is behind live, the
+  title on screen is no longer replaced by the song that is on air at that
+  moment, and a mute or the sleep timer's fade holds while a FLAC or Ogg
+  station plays from the pause buffer.
+
+- **HLS stations.** HitMix and other HLS radio stations support live and
+  scheduled recording. With time shift on, pausing HitMix keeps the next
+  audio packet ready for Play. HitMix, Loop and Radio Suomipop can start as
+  soon as their first audio is buffered. HitMix starts at the current
+  broadcast when previewed from station settings, skipping the silence caused
+  by the timestamps in its live playlist. Loudness matching can measure live
+  HLS stations such as Finland's HitMix with time shift on or off. With time
+  shift on it reads the buffered audio. HitMix's footer shows playback and
+  the bitrate of its fixed AAC stream even when the decoder stays in the
+  loaded state.
+
+- **Songs and covers from the broadcaster.** Radio Nova, Iskelmä, FIP, ABC
+  Jazz and triple j NSW can show the song and album cover from the
+  broadcaster's playlist. Ten Finnish Supla stations can show the artist and
+  song, including the version in the title. HitMix, Aito Iskelmä and Radio
+  Rock use the song's published end time, and a temporary outage keeps the
+  current song on screen until that deadline. Finland's HitMix checks the
+  playing audio against the station's song times before showing its cover,
+  and clears the previous song and its artwork when the broadcaster marks the
+  song as finished. A song cover supplied by the station takes priority over
+  a catalog artist photo.
+
+- **Covers.** Cover lookup distinguishes concert and remix versions. Groove
+  FM's spelling of Earth, Wind & Fire now finds artwork for the matching song
+  in the music catalogs. Podcasts use the episode artwork in the player,
+  playback queue and downloads when available. Switching from a local song to
+  a station clears the local song's artwork. The album cover zooms from its
+  place on the Playing page and stays open when the next cover loads. It
+  changes size immediately in power-saving mode or when desktop animations
+  are disabled. Switching between wide and tall covers avoids downloading the
+  old image again.
+
+- **Station logos.** Radio Club 80, Supla and Jouluradio stations show the
+  broadcaster's individual channel logos in the station list. Raadio Elmar,
+  Elmari Kuld, Elmari tantsuõhtu and Elmari ballaadid show their own orange
+  station logos in the saved list and in search results. A manually chosen
+  logo is kept. Logo refresh prefers the channel artwork for Sky Plus, Retro
+  FM and Relax FM over their shared network icon. When a saved logo breaks
+  and the directory has no replacement, the widget looks on the station's
+  homepage. A newly recovered station logo now appears in the open player as
+  soon as it appears in the station list. The station list fits wide logos
+  and keeps the logo visible while a station plays. Station logos keep their
+  proportions on Qt 6.12.1 when the picture address has no file extension,
+  and logos from Wikimedia Commons use a supported thumbnail size.
+
+- **Recordings and downloads.** Recording and track download notifications
+  can take you directly to the saved file in My Music. The file is
+  highlighted and ready to play. My Music shows new recordings at the top as
+  they arrive, and playing a saved recording uses the file's own bitrate when
+  available. YouTube downloads keep the mix named by the station. If the
+  search only finds other versions, the player shows the closest result and
+  skips the download. YouTube audio downloads can embed the cover in an Opus
+  file on systems without Mutagen. If the picture is unavailable, My Music
+  keeps the audio and the download notification tells you the cover is
+  missing. A failed or timed-out YouTube search shows the reason in the
+  download panel. Song-title cleanup runs Claude Code with its tools
+  disabled.
+
+- **Alarms and timers.** One-time alarms and recordings keep their scheduled
+  day across a clock change. Waking during a recording captures the time
+  left, also in the final minute of a scheduled programme. An alarm now sets
+  a timer for its start time, alongside the regular wake-up check. Scrolling
+  the Timers page keeps the selected station, time and repeat options. The
+  arrow buttons and keyboard still change the selected value.
+
+- **Podcasts.** Two podcast feeds can share an address and select different
+  shows through the query string. Episode notes display escaped HTML as
+  readable text. The episode list uses the duration reported by the player to
+  show how much listening time remains. When the duration is unknown it shows
+  where to resume.
+
+- **The station list.** Editing a station keeps changes to the list order
+  made in the popup. Removing another station that shares its stream address
+  keeps the current station playing. Station backups preserve long addresses
+  and report entries that exceed the import limit. The station list shows the
+  connecting state until playback advances and while a station recovers. The
+  Add and Edit dialogs take an address pasted without `http://` and keep OK
+  disabled for text that is not an address.
+
+- **Smaller fixes.** Pausing a live stream that has stopped sending audio
+  keeps the panel responsive, and Play can still resume from the saved
+  buffer. After resuming from a radio pause, the footer keeps showing
+  playback and bitrate as the pause buffer grows past the duration first
+  reported by the player. Opening the output menu reads the current system
+  volume. Closing it stops the regular checks unless a connected device
+  follows that volume. The plain colour theme pauses its hidden animations,
+  and a minimized player does less background work. Failed cover requests
+  expire, and a clock adjustment no longer leaves automatic speaker
+  correction waiting on a timestamp in the future. A FLAC station that is
+  still connecting when the network comes back is no longer stopped.
+
 ## 2026.44
 
 - **Pause live radio, and step back thirty seconds.** With "Pause live

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Save the picture beside an Ogg download and omit its embedded cover.
+history:
+  The player could show the adjacent image, but taking the Opus file to another player lost the artwork.
+target:
+  package/contents/ui/oggcover.py
+find:
+  _PICTURE = b"METADATA_BLOCK_PICTURE="
+replace:
+  _PICTURE = b"SAVED_IMAGE="
+expect:
+  tests/test_download_cover.py::test_download_keeps_the_audio_and_reports_its_cover[opus-jpg-opus]

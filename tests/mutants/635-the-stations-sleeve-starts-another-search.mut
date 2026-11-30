@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A working station sleeve starts a redundant catalogue search.
+
+history:
+  The playlist supplies a release picture that the player can decode directly.
+
+target:
+  package/contents/ui/ArtworkEngine.qml
+
+find:
+          if (stationCover && sleeve.status !== Image.Error) {
+
+replace:
+          if (stationCover && sleeve.status === Image.Error) {
+
+expect:
+  Killed by tst_artworkengine::test_a_station_sleeve_spares_a_search_and_a_broken_one_falls_back. Line-neutral.

@@ -107,7 +107,7 @@ function revealFooter(view) {
     // The view's own end knows where the last rows really are, where a
     // footer y read before them is only an estimate.
     view.positionViewAtEnd();
-    if (f.height > view.height) view.contentY = f.y;
+    if (view.count === 0 || f.height > view.height) view.contentY = f.y;
     return true;
 }
 
@@ -124,21 +124,10 @@ function offlineWord(connected, local, active) {
     return connected === false && !(local === true && active === true);
 }
 
-// Whether the footer may say "Playing" over a stream that is on and has no
-// bitrate to show.
-// It used to ask for a title, and without one said "Connecting…": measured
-// on a real panel on 2026-11-12, an Ogg Vorbis station played back from its
-// buffer after a pause has neither a title nor a bitrate, and the word stood
-// over 44 s of music. A live station that sends no titles and names no
-// bitrate read the same for as long as it played. A title was only ever a
-// sign that sound had begun; the player's position having left zero is the
-// sound itself, and before the first sound it stands at zero.
-// Contract: streamSounds(titled, local, posMs) is true when titled or local
-//   is exactly true (a title has arrived; the source is a file of the
-//   listener's), or posMs is a number above 0. Anything else is false, also
-//   a position that is no number.
-function streamSounds(titled, local, posMs) {
-    return titled === true || local === true || (typeof posMs === "number" && isFinite(posMs) && posMs > 0);
+// The decoder clock must advance between two samples of the same station.
+// A stalled FLAC decoder can retain both its first position and its title.
+function positionAdvanced(previous, posMs) {
+    return Number.isFinite(previous) && previous >= 0 && Number.isFinite(posMs) && posMs > previous;
 }
 
 // A list row that is a button, under the keyboard. Return, Enter and Space

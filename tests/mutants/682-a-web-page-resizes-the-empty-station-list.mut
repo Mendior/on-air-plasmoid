@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Give the footer its full height even when there are no saved matches.
+
+history:
+  Reading the last rows of a station search and asking for more sent the
+  listener back to the first result as the empty ListView resized its footer.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                          height: visible && stationView.count > 0 ? implicitHeight : 0
+
+replace:
+                          height: visible ? implicitHeight : 0
+
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search. Line-neutral.

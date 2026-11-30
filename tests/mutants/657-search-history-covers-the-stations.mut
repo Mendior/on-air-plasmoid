@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Allow the full discovery and search history to use all of a compact station page.
+
+history:
+  Eight saved searches and eight genre suggestions filled the popup and left the saved station list zero pixels high.
+
+target:
+  package/contents/ui/DiscoveryPane.qml
+
+find:
+      Layout.maximumHeight: Math.floor(pageHeight / 3)
+
+replace:
+      Layout.maximumHeight: contentHeight
+
+expect:
+  Killed by tests/test_station_search_layout.py::test_search_history_leaves_room_to_select_a_station.

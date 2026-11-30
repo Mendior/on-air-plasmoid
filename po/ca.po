@@ -141,6 +141,15 @@ msgstr "Reproduint"
 msgid "My Music"
 msgstr "La meva música"
 
+#: package/contents/ui/main.qml
+msgid "Show in My Music"
+msgstr "Mostra a «La meva música»"
+
+#: package/contents/ui/FullRepresentation.qml
+#, kde-format
+msgid "File no longer in My Music: %1"
+msgstr "El fitxer ja no és a «La meva música»: %1"
+
 #: package/contents/ui/config/configAppearance.qml:132
 #: package/contents/ui/config/configAutomation.qml:57
 #: package/contents/ui/FullRepresentation.qml:5502
@@ -741,6 +750,140 @@ msgstr ""
 "No s'ha trobat res.\n"
 "Canvieu la cerca."
 
+#: package/contents/ui/config/configAppearance.qml:163
+msgid "Show additional station directories"
+msgstr "Mostra més directoris d’emissores"
+
+#: package/contents/ui/StationSearchControls.qml:58
+#: package/contents/ui/StationSearchControls.qml:59
+#: package/contents/ui/config/configAppearance.qml:168
+msgid "Search for a song on the radio"
+msgstr "Cerca una cançó a la ràdio"
+
+#: package/contents/ui/LiveSongSearch.qml:11
+msgid "Find a song on air"
+msgstr "Troba una cançó que s’està emetent"
+
+#: package/contents/ui/LiveSongSearch.qml:42
+#: package/contents/ui/LiveSongSearch.qml:54
+msgid "The song directory is busy. Try again later."
+msgstr "El directori de cançons està ocupat. Torna-ho a provar més tard."
+
+#: package/contents/ui/LiveSongSearch.qml:58
+msgid "Could not confirm what is playing."
+msgstr "No s’ha pogut confirmar què està sonant."
+
+#: package/contents/ui/LiveSongSearch.qml:65
+#: package/contents/ui/LiveSongSearch.qml:99
+msgid "Could not read the song directory's answer."
+msgstr "No s’ha pogut llegir la resposta del directori de cançons."
+
+#: package/contents/ui/LiveSongSearch.qml:78
+msgid "These results have expired. Search again."
+msgstr "Aquests resultats han caducat. Torna a cercar."
+
+#: package/contents/ui/LiveSongSearch.qml:93
+msgid "Enter at least two characters."
+msgstr "Introdueix almenys dos caràcters."
+
+#: package/contents/ui/LiveSongSearch.qml:103
+msgid "No station currently reports a matching song."
+msgstr "Cap emissora indica que ara mateix estigui emetent una cançó que coincideixi amb la cerca."
+
+#: package/contents/ui/LiveSongSearch.qml:120
+msgid "This station is no longer available for this song."
+msgstr "Ja no es pot escoltar aquesta cançó en aquesta emissora."
+
+#: package/contents/ui/LiveSongSearch.qml:127
+msgid "This station cannot record the next match."
+msgstr "No es pot enregistrar la pròxima cançó que coincideixi en aquesta emissora."
+
+#: package/contents/ui/LiveSongSearch.qml:151
+msgid "The song directory took too long to answer."
+msgstr "El directori de cançons no ha respost a temps."
+
+#: package/contents/ui/LiveSongSearch.qml:163
+msgid "Artist or song title"
+msgstr "Artista o títol de la cançó"
+
+#: package/contents/ui/LiveSongSearch.qml:182
+msgid "Checking the live broadcast…"
+msgstr "S’està comprovant l’emissió en directe…"
+
+#: package/contents/ui/LiveSongSearch.qml:197
+msgid "Play %1 on %2"
+msgstr "Escolta %1 a %2"
+
+#: package/contents/ui/main.qml:3158
+msgid "The station is full. Waiting to retry."
+msgstr "L’emissora ha arribat al límit d’oients. Es tornarà a provar d’aquí a una estona."
+
+#: package/contents/ui/main.qml:3167
+msgid "The station is full. Try again shortly."
+msgstr "L’emissora ha arribat al límit d’oients. Torneu-ho a provar d’aquí a una estona."
+
+#: package/contents/ui/LiveSongSearch.qml:218
+msgid "Playback unavailable"
+msgstr "La reproducció no està disponible"
+
+#: package/contents/ui/LiveSongSearch.qml:227
+msgid "Record next match"
+msgstr "Enregistra la pròxima coincidència"
+
+#: package/contents/ui/LiveSongSearch.qml:243
+msgid "Wait for the next matching song on this station. Keep this window open."
+msgstr "Espera la pròxima cançó que coincideixi en aquesta emissora. Deixa aquesta finestra oberta."
+
+#: package/contents/ui/LiveSongSearch.qml:248
+msgid "Cancel recording"
+msgstr "Cancel·la l’enregistrament"
+
+#: package/contents/ui/SongCapture.qml:24
+msgid "Waiting up to one hour for the next match."
+msgstr "S’espera fins a una hora la pròxima cançó que coincideixi."
+
+#: package/contents/ui/SongCapture.qml:33
+msgid "Recording cancelled."
+msgstr "S’ha cancel·lat l’enregistrament."
+
+#: package/contents/ui/SongCapture.qml:43
+msgid "Saved %1 in My Music."
+msgstr "S’ha desat %1 a «La meva música»."
+
+#: package/contents/ui/SongCapture.qml:45
+msgid "No complete match was received within one hour."
+msgstr "En una hora no s’ha rebut sencera cap cançó que coincideixi."
+
+#: package/contents/ui/SongCapture.qml:47
+msgid "This station does not supply MP3 audio with song boundaries."
+msgstr "Aquesta emissora no proporciona àudio MP3 amb indicacions de l’inici i el final de les cançons."
+
+#: package/contents/ui/SongCapture.qml:49
+msgid "Recording interrupted before a complete song could be saved."
+msgstr "L’enregistrament s’ha interromput abans que es pogués desar la cançó sencera."
+
+#: package/contents/ui/LiveSongSearch.qml:253
+msgid "Data by Tuneping"
+msgstr "Dades de Tuneping"
+
+#: package/contents/ui/StationSearchControls.qml:25
+#: package/contents/ui/StationSearchControls.qml:27
+#: package/contents/ui/config/configSearch.qml:591
+msgid "Station directory"
+msgstr "Directori d’emissores"
+
+#: package/contents/ui/StationSearchControls.qml:44
+#: package/contents/ui/FullRepresentation.qml:1643
+#: package/contents/ui/FullRepresentation.qml:1965
+#: package/contents/ui/config/configSearch.qml:592
+msgid "More directories"
+msgstr "Més directoris"
+
+#: package/contents/ui/FullRepresentation.qml:1308
+#: package/contents/ui/config/configSearch.qml:923
+msgid "Some station directories could not be refreshed."
+msgstr "No s’han pogut actualitzar alguns directoris d’emissores."
+
 #: package/contents/ui/config/configSearch.qml:474
 msgid "Search stations"
 msgstr "Busca emissores"
@@ -948,8 +1091,8 @@ msgid "Download episode for offline listening"
 msgstr "Descarrega l'episodi per a escoltar-lo sense connexió"
 
 #: package/contents/ui/FullRepresentation.qml:1296
-msgid "Search station or country… (e.g. Finland, jazz)"
-msgstr "Cerca emissora o país… (com ara Finland, jazz…)"
+msgid "Search stations… (e.g. Finland, jazz, 320 kb/s)"
+msgstr "Cerca emissores… (p. ex. Finlàndia, jazz, 320 kb/s)"
 
 #: package/contents/ui/FullRepresentation.qml:1345
 msgid "Show all stations"
@@ -1042,6 +1185,14 @@ msgstr "no respon"
 #: package/contents/ui/FullRepresentation.qml:2362
 msgid "%1 kb/s"
 msgstr "%1 kb/s"
+
+#: package/contents/ui/FullRepresentation.qml
+msgid "%1 kb/s (catalog)"
+msgstr "%1 kb/s (directori)"
+
+#: package/contents/ui/FullRepresentation.qml
+msgid "%1 kb/s (average)"
+msgstr "%1 kb/s (mitjana)"
 
 #: package/contents/ui/FullRepresentation.qml:1920
 #: package/contents/ui/FullRepresentation.qml:2724
@@ -2119,6 +2270,22 @@ msgstr "L'yt-dlp no està instal·lat."
 msgid "Install yt-dlp (and ffmpeg) to download tracks."
 msgstr "Instal·leu l'yt-dlp (i l'ffmpeg) per a descarregar peces."
 
+#: package/contents/ui/main.qml:6431
+msgid "Download search timed out"
+msgstr "S’ha esgotat el temps de cerca de la baixada"
+
+#: package/contents/ui/main.qml:6432
+msgid "YouTube did not answer in time. Try again."
+msgstr "YouTube no ha respost a temps. Torneu-ho a provar."
+
+#: package/contents/ui/main.qml:6434
+msgid "Download search failed"
+msgstr "Ha fallat la cerca de la baixada"
+
+#: package/contents/ui/main.qml:6436
+msgid "yt-dlp exited with status %1."
+msgstr "El yt-dlp ha sortit amb el codi %1."
+
 #: package/contents/ui/main.qml:6453 package/contents/ui/main.qml:6523
 msgid "Nothing found to download"
 msgstr "No s'ha trobat res per a descarregar."
@@ -2131,25 +2298,22 @@ msgstr "yt-dlp no ha pogut cercar: %1"
 msgid "No track matched \"%1\" — a show or album title often has no single track to find."
 msgstr "Cap peça ha coincidit amb «%1». Normalment, un programa o el títol d'un àlbum no tenen només un tema o episodi."
 
-#: package/contents/ui/main.qml:6467
-msgid "Found only a different show — skipped"
-msgstr "Només s'ha trobat un programa diferent. S'omet."
+#: package/contents/ui/main.qml:6453
+msgid "No matching recording found"
+msgstr "No s'ha trobat cap enregistrament que coincideixi"
 
 #: package/contents/ui/main.qml:6468
 msgid "Best match for \"%1\" was \"%2\". Not downloading the wrong one."
 msgstr "La millor coincidència per a «%1» ha estat «%2». L'equivocada no es descarrega."
 
-#: package/contents/ui/main.qml:6490
-msgid "Downloading again without the cover"
-msgstr "Es torna a descarregar sense la caràtula"
-
-#: package/contents/ui/main.qml:6491
-msgid "Embedding tags needs the python-mutagen package — install it to get covers in your files."
-msgstr "Per a incrustar etiquetes fa falta el paquet python-mutagen. Instal·leu-lo per a afegir les caràtules als vostres fitxers."
-
 #: package/contents/ui/main.qml:6519
 msgid "Track downloaded ✓"
 msgstr "Peça descarregada ✓"
+
+#: package/contents/ui/main.qml:6474
+#, kde-format
+msgid "Saved as \"%1\" without an embedded cover"
+msgstr "S’ha desat com a «%1» sense caràtula incrustada"
 
 #: package/contents/ui/main.qml:6520
 msgid "Saved as \"%1\" — newest first in My Music"
@@ -2686,6 +2850,34 @@ msgstr "No hi ha prou espai lliure al disc"
 #: package/contents/ui/TimeshiftEngine.qml:1193
 msgid "The paused place is no longer kept — playing from the oldest moment"
 msgstr "El punt de la pausa ja no es conserva — es reprodueix des del moment més antic"
+
+#: package/contents/ui/LiveSongSearch.qml:238
+msgid "Trim spoken intros and outros (keep original)"
+msgstr "Retalla la veu parlada de l’inici i el final (conserva l’original)"
+
+#: package/contents/ui/LiveSongSearch.qml:244
+msgid "Installing speech tools…"
+msgstr "S’estan instal·lant les eines de veu…"
+
+#: package/contents/ui/LiveSongSearch.qml:244
+msgid "Download speech tools"
+msgstr "Baixa les eines de veu"
+
+#: package/contents/ui/LiveSongSearch.qml:251
+msgid "Setup failed. Check your connection, FFmpeg and Python venv support."
+msgstr "La instal·lació ha fallat. Comprova la connexió, l’FFmpeg i el suport de venv del Python."
+
+#: package/contents/ui/SongCapture.qml:64
+msgid "Saved %1 and %2 in My Music."
+msgstr "S’han desat %1 i %2 a «La meva música»."
+
+#: package/contents/ui/SongCapture.qml:66
+msgid "Saved %1. No clear spoken intro or outro was found."
+msgstr "S’ha desat %1. No s’ha identificat cap fragment clar de veu parlada a l’inici ni al final."
+
+#: package/contents/ui/SongCapture.qml:68
+msgid "Saved %1. Speech trimming was unavailable for this recording."
+msgstr "S’ha desat %1. No s’ha pogut retallar la veu d’aquest enregistrament."
 
 #~ msgid "Paused — the station keeps recording"
 #~ msgstr "En pausa — l'emissora es continua gravant"

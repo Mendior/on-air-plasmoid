@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A direct try that fails is the answer, and the saved address is not asked.
+
+history:
+  A station that closes the port it used to send listeners to would stay
+  silent for thirty days, although its saved address still knows the way.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+          if not empty:
+              return rc
+          if not (rc == 22 and full):
+
+replace:
+          return rc
+          if not (rc == 22 and full):
+
+expect:
+  Killed by tests/test_flac_shortcut.py::test_a_remembered_port_that_is_gone_falls_back_to_the_saved_address.

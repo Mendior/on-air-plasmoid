@@ -14,10 +14,10 @@ target:
   package/contents/ui/TimeshiftLogic.js
 
 find:
-      return ": TS_STOP; " + srv + "[ -f " + q(pidPath) + " ] && read -r p _ < " + q(pidPath)
+          + "[ -f " + q(pidPath) + " ] && read -r p _ < " + q(pidPath)
 
 replace:
-      return ": TS_STOP; " + srv + "[ -f " + q(pidPath) + " ] && p=$(cat " + q(pidPath) + ")"
+          + "[ -f " + q(pidPath) + " ] && p=$(cat " + q(pidPath) + ")"
 
 expect:
   Killed by tests/qml/tst_timeshiftlogic.qml::test_the_stop_kills_the_first_field_of_the_pid_file.

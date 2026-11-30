@@ -7,6 +7,20 @@
 // Sizes in, a factor out: the page and CoverTouch.qml place the pictures.
 // A picture's own size is what its Image read, in pixels.
 .pragma library
+.import "TimeshiftLogic.js" as TimeshiftLogic
+
+// These mounts publish a numeric album sleeve in StreamUrl. Other stations
+// often put a homepage or their own logo in that field.
+function stationSleeve(stream, url) {
+    if (!TimeshiftLogic.radioParadiseTitleUrl(stream)) return "";
+    var cover = /^https?:\/\/img\.radioparadise\.com(\/covers\/l\/[0-9]+\.jpg)$/i.exec(url);
+    return cover ? "https://img.radioparadise.com" + cover[1] : "";
+}
+
+// The player changed title during the poll. Only the new title may supply its sleeve.
+function staleSleeveReply(stream, asked, shown, record) {
+    return !!TimeshiftLogic.radioParadiseTitleUrl(stream) && asked !== shown && record.split("\t")[0] !== shown;
+}
 
 // How far past its own pixels the larger view enlarges a picture. Station
 // logos of 32 and 64 pixels were looked at on 2026-11-12 at one to nine
@@ -67,14 +81,31 @@ function largerAdds(natW, natH, w, h, roomW, roomH, ratio) {
     return page > 0 && view >= page * GAIN;
 }
 
-// A copy of a set of addresses with one more in it. The page keeps the
-// addresses whose picture failed to load and replaces the set as a whole,
-// because a binding does not see a key added in place.
-function marked(set, key) {
+// Keep the last 64 failed picture addresses, newest first. A radio left
+// on one station can see a different sleeve every few minutes for days.
+// Replacing the map lets QML see the failure and choose the next picture.
+var FAILURE_LIMIT = 64;
+var FAILURE_WAIT_MS = 5 * 60 * 1000;
+
+function marked(set, key, nowMs) {
+    var now = nowMs === undefined ? Date.now() : nowMs;
     var out = {};
-    for (var k in set) out[k] = true;
-    out[key] = true;
+    out[key] = now;
+    var count = 1;
+    for (var k in set) {
+        if (count >= FAILURE_LIMIT) break;
+        if (k !== key && failedRecently(set, k, now)) {
+            out[k] = set[k];
+            count++;
+        }
+    }
     return out;
+}
+
+function failedRecently(set, key, nowMs) {
+    if (!set) return false;
+    var age = nowMs - set[key];
+    return age >= 0 && age < FAILURE_WAIT_MS;
 }
 
 // The size a drawing of w by h is rendered at: its own shape, as large as
@@ -114,4 +145,11 @@ function localPath(address) {
 // source size with it.
 function namedSvg(address) {
     return /^https?:\/\/[^?#]*\.svgz?(?:[?#]|$)/i.test(typeof address === "string" ? address : "");
+}
+
+// Named formats go straight to Qt. A server may also return a picture at
+// an endpoint with no image suffix (including a path ending in .php).
+function unknownRemote(address) {
+    return /^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(address)
+        && !/\.(?:jpe?g|png|gif|webp|bmp|ico|avif|heic|heif|tiff?|svgz?)$/i.test(address.split(/[?#]/)[0]);
 }

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A Vorbis station waits again after its connection burst.
+
+history:
+  TheRadio.CC delivered several seconds of audio before the relay's short clock elapsed.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+              if rate and first and any(sample - first >= rate * LEAD_SEC for sample in samples):
+
+replace:
+              if rate and first and any(sample - first >= rate * 60 for sample in samples):
+
+expect:
+  Killed by tests/test_relayserve.py::test_a_vorbis_burst_with_seconds_of_audio_needs_no_second_wait. Line-neutral.

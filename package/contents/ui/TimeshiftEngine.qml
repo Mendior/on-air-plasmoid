@@ -4,8 +4,11 @@
  *  SPDX-License-Identifier: LGPL-2.0-or-later
  */
 import QtQuick
+import QtCore as Core
 
+import "PathLogic.js" as PathLogic
 import "TimeshiftLogic.js" as TimeshiftLogic
+import "StreamLogic.js" as StreamLogic
 import "SlideLogic.js" as SlideLogic
 
 // Pausing live radio, as a state machine and nothing else. A background
@@ -20,9 +23,11 @@ Item {
     id: engine
 
     // exec(cmd) / nextSeq() / notify(t, x, i) / tsBufferDir()
-    // tsPlayBuffer(fileUrl, posMs) / tsPlayLive(streamUrl)
+    // tsPlayBuffer(fileUrl, posMs, reopened) / tsPlayLive(streamUrl)
     // tsPlayRelay(relayUrl) — point the player at the loopback tap
     // tsServeScriptPath() — where the tap's python lives on disk
+    // _previewUrl — the search result being auditioned, "" for a saved station
+    // _orderGiven() — the standing order is up again, dated now
     required property var app
     // timeshiftEnabled (bool), timeshiftWindowMin (int)
     required property var cfg
@@ -49,12 +54,17 @@ Item {
     property bool relay: false
     // The loopback tap answered on its port — the player may connect.
     property bool serveUp: false
+    property bool waitingForTap: false
     // Known only from the tap's UP ack: the kernel assigns the port at
     // bind. (An early scheme derived one from the global exec counter,
     // which every metadata poll advances — the 180-slot range recycled
     // within minutes and a collision was a silently dead tap.)
     property int relayPort: 0
-    readonly property string relayUrl: relayPort > 0 ? "http://127.0.0.1:" + relayPort + "/" : ""
+    property int _relayChain: 0
+    property bool _capturedChains: false
+    property double _relayElapsedMs: 0
+    readonly property string relayUrl: relayPort > 0 ? "http://127.0.0.1:" + relayPort + "/" + (_relayChain ? "?chain=" + _relayChain : "") : ""
+    Component { id: chainMarker; Core.Settings {} }
     property string srvPidPath: ""
     property string srvPortPath: ""
     property string _srvPendingRun: ""
@@ -119,6 +129,8 @@ Item {
     // The list the player is on: its name and the last segment it names.
     property string listName: ""
     property int listLast: -1
+    readonly property bool listHasAudioAhead: slide && shifted && placeMs >= 0
+                                              && !SlideLogic.mustLeave((listLast + 1) * SlideLogic.SEG_MS, placeMs)
     property int _listN: 0
     // A wish for a place, on its way through the folder: "have" while the
     // folder is asked what it holds, "list" while the list is written. One
@@ -220,7 +232,7 @@ Item {
         id: tsHorizonWatch
         interval: 1000
         repeat: true
-        running: engine.shifted && !engine.slide
+        running: engine.shifted && !engine.slide && !(engine.relay && engine.app.tsOnPausableTap)
         onTriggered: {
             var player = engine.app.playMusicRef;
             if (player) engine._horizonTick(engine.app.isPlaying(), player.position, Date.now());
@@ -361,9 +373,15 @@ Item {
     // (a fresh seq would fail the ack's identity check and go ignored).
     function _serveRun(seq) {
         return TimeshiftLogic.buildServeCommands({
-            bufPath: bufPath, srvPidPath: srvPidPath, portPath: srvPortPath,
-            scriptPath: app.tsServeScriptPath(), seq: seq
+            bufPath: bufPath, srvPidPath: srvPidPath, portPath: srvPortPath, cfgPath: cfgFilePath,
+            scriptPath: app.tsServeScriptPath(), seq: seq, hls: hlsRelay
         }).run;
+    }
+
+    readonly property bool hlsRelay: relay && StreamLogic.streamFormat(streamUrl, true) === "hls"
+    function wantsHlsRelay(url) {
+        return StreamLogic.streamFormat(url, true) === "hls"
+               && (cfg.timeshiftEnabled === true || StreamLogic.needsHlsRelay(url));
     }
 
     // A stream the backend cannot play directly: same arm, three
@@ -387,7 +405,11 @@ Item {
     // enough that the evening is not lost to one bad second.
     property double _relayBirthDeathAt: 0
 
-    function armRelay(url, name, nowMs, oggFamily) {
+    function armRelay(url, name, nowMs, oggFamily, firstPlayer) {
+        if (firstPlayer && relay && active && streamUrl === url && !serveUp) {
+            waitingForTap = true;
+            return true;
+        }
         if (url === _relayBirthDeathUrl && nowMs - _relayBirthDeathAt < 10 * 60 * 1000) {
             console.log("[ARP] timeshift: this stream's relay writer died"
                         + " at birth once already — not re-arming");
@@ -397,6 +419,18 @@ Item {
         else if (url !== streamUrl)
             relayOggFamily = (TimeshiftLogic.relayExtension(url) === "ogg");
         if (!armCommon(url, name, nowMs, true)) return false;
+        waitingForTap = firstPlayer === true;
+        return true;
+    }
+
+    // If this start left the player idle, a failed writer or tap still owes
+    // the listener a direct attempt. A rescue already has a direct player.
+    function _directOnFailure() {
+        if (!waitingForTap && !serveUp) return false;
+        var url = streamUrl;
+        var wanted = !shifted && !app._tsPaused && !app._orderLapsed();
+        disarm();
+        if (wanted) app.tsPlayDirect(url);
         return true;
     }
 
@@ -408,7 +442,7 @@ Item {
     // Contract: true when a title poll for url is to read the buffer file.
     function titlesInBuffer(url) {
         return relay && relayOggFamily && active && bufPath !== "" && url === streamUrl
-               && TimeshiftLogic.titleRoad(_bufTitleMisses, _icyRefused) === "buffer";
+               && TimeshiftLogic.titleRoad(_bufTitleMisses, _icyRefused, url) === "buffer";
     }
 
     // Every title answer for url passes here: fromBuffer says which reader
@@ -429,23 +463,86 @@ Item {
     // Playback of the tap fell over (serve died, port stolen, the player
     // erred out). Returns whether the engine took the recovery: a bounded
     // burst of quiet re-arms, then the caller's heal road owns it.
-    function relayPlaybackFell(nowMs) {
-        if (!relay || !active) return false;
+    function relayPlaybackFell(nowMs, positionMs) {
+        if (!relay || (!active && !windowFull)) return false;
         // A park owns the silence. The tap's own death arrives as a player
         // error against a source that was already stopped, and rebuilding it
         // here brought the room back up over the listener's pause — the same
         // terminus as the window-cap re-arm, by a second entrance.
         if (app._tsPaused) return false;
+        // Somebody has to be listening: a standing order, a listener behind
+        // live, whose order the park took, or an audition, which never had
+        // one. Left out, an audition ended at its first song boundary.
+        if (app.fadeStopInProgress || (!app._wantsPlaying && !shifted && app._previewUrl === "")) return false;
         // Nor does a night: the order has lapsed and is being taken down.
         if (app._orderLapsed()) return true;
+        // A FLAC encoder can change format between programmes. The tap
+        // publishes the next part before ending this decoder's HTTP body.
+        const next = serveUp && relayOggFamily && app.tsOnPausableTap ? nextChain() : null;
+        if (next) {
+            // Qt can reset position to zero before it reports EndOfMedia.
+            if (next.elapsedMs >= _relayElapsedMs) _relayElapsedMs = next.elapsedMs;
+            else if (Number.isFinite(positionMs) && positionMs > 0) _relayElapsedMs += positionMs;
+            ++_relayChain;
+            // An error can end a part with the player still called playing:
+            // the door's own stop is then reported inside this call.
+            _turnedAt = nowMs;
+            _turning = true;
+            app.tsPlayRelay(relayUrl);
+            _turning = false;
+            return true;
+        }
+        if (!active) return false;
         if (_relayRestarts >= 3) {
             disarm();
             return false;
         }
         _relayRestarts++;
         relayRestartDecay.restart();
+        // A listener behind live who has played the buffer out is on the
+        // broadcast from here. The park that took their order is long over,
+        // and with no order the next song boundary was the end of the
+        // station: it comes back, as a person's Live brings it. An audition
+        // stays nobody's.
+        if (shifted && app._previewUrl === "") app._orderGiven();
         armRelay(streamUrl, stationName, nowMs);
         return true;
+    }
+
+    // ── The end of a part on the tap ────────────────────────────────────
+    // The tap ends the player's HTTP body where the broadcast begins a new
+    // Ogg stream, and the player tells that like any stop: it is no longer
+    // playing, then EndOfMedia, and the next part is handed over inside the
+    // second. Measured on Qt 6.12.1 with a file served over loopback: both
+    // came in one turn of the event loop, a function left with Qt.callLater
+    // at the first ran after the second, and the next body was playing
+    // 0.24 s on, in a turn of its own. For the listener nothing ended
+    // there: the header stays, and that first sound is no new listen.
+    property bool _turning: false
+    property double _turnedAt: 0
+    // How long after a part was handed over its first sound may still come.
+    readonly property int partTurnMs: 10000
+
+    // Contract: true when the stop the player has just reported may be the
+    // end of a part, which is when the tap has named the part that follows.
+    // The caller then leaves the header as it is. The tap names that part
+    // seconds before the player has played the old one out, and a stop made
+    // in those seconds looks no different from here: once its signals are
+    // through and no part was opened, the header is cleared after all.
+    function partEnds(nowMs) {
+        if (_turning) return true;
+        if (!(serveUp && relayOggFamily && app.tsOnPausableTap) || nextChain() === null) return false;
+        const arm = _armSeq, part = _relayChain;
+        Qt.callLater(function() {
+            if (arm === _armSeq && part !== _relayChain) return;
+            if (!app._tsPaused && !shifted && !sleeveKept(nowMs)) app.metadata = "";
+        });
+        return true;
+    }
+
+    // Contract: true while the part handed over last may still be opening.
+    function partTurned(nowMs) {
+        return _turnedAt > 0 && nowMs - _turnedAt < partTurnMs;
     }
 
     // A station starts playing: begin catching it, if the feature is on
@@ -468,7 +565,7 @@ Item {
                                             kindPath: kindPath, outPath: filePath, seq: app.nextSeq() }));
         else if (bufPath !== "" && (active || writerUp || windowFull))
             app.exec(TimeshiftLogic.buildStopCommand(pidPath, bufPath, cfgFilePath, app.nextSeq(),
-                                                     srvPidPath, srvPortPath));
+                                                     srvPidPath, srvPortPath, StreamLogic.streamFormat(streamUrl, true) === "hls"));
         reset(false);
     }
 
@@ -501,7 +598,13 @@ Item {
         shifted = false;
         relay = false;
         serveUp = false;
+        waitingForTap = false;
         relayPort = 0;
+        _relayChain = 0;
+        _capturedChains = false;
+        _relayElapsedMs = 0;
+        _turning = false;
+        _turnedAt = 0;
         srvPidPath = "";
         srvPortPath = "";
         _srvPendingRun = "";
@@ -616,10 +719,32 @@ Item {
         if (!active || !writerUp || bufStartMs <= 0) return -1;
         var captured = _captured(nowMs);
         if (captured < minShiftMs) return -1;
-        shiftPosMs = TimeshiftLogic.clampSeekMs(captured, captured, edgeGuardMs);
+        // A live tap's decoder knows the frame it will resume. An independent
+        // reader may have joined the broadcast at a different point.
+        shiftPosMs = (hlsRelay || (relay && app.tsOnPausableTap)) && Number.isFinite(livePosMs) && livePosMs >= 0
+            ? tapPosition(livePosMs) : TimeshiftLogic.clampSeekMs(captured, captured, edgeGuardMs);
         console.log("[ARP] timeshift: parked at " + shiftPosMs + " ms of "
                     + captured + " captured" + (windowFull ? " (window full)" : ""));
         return shiftPosMs;
+    }
+
+    function tapPosition(positionMs) {
+        return app.tsOnPausableTap && positionMs >= 0 ? _relayElapsedMs + positionMs : positionMs;
+    }
+
+    function nextChain() {
+        if (!srvPortPath) return null;
+        const marker = chainMarker.createObject(engine, {location: PathLogic.fileUrl(srvPortPath + ".next")}) as Core.Settings;
+        if (!marker) return null;
+        marker.sync();
+        const next = String(marker.value("chain", ""));
+        const elapsed = Number(marker.value("elapsedMs", -1));
+        marker.destroy();
+        return next === String(_relayChain + 1) ? { elapsedMs: elapsed } : null;
+    }
+
+    function canResumeChain() {
+        return windowFull && relayOggFamily && (_capturedChains || _relayChain > 0 || nextChain() !== null);
     }
 
     // Play resumes: hand the player the buffer at the parked sentence. nowMs
@@ -651,6 +776,7 @@ Item {
     // Where the single file is opened for the place asked. A file whose
     // writer has ended has no unfinished end to keep clear of.
     function _openPlace(placeMs, capturedMs) {
+        if (hlsRelay) return Math.max(0, placeMs);
         return TimeshiftLogic.openPlaceMs(placeMs, capturedMs, windowFull ? 0 : TimeshiftLogic.OPEN_GAP_MS);
     }
 
@@ -693,7 +819,10 @@ Item {
         liveReturnAt = nowMs > 0 ? nowMs : 0;   // no clock, no keep
         sleeveGuard.restart();
         if (relay) {
-            armRelay(streamUrl, stationName, nowMs);
+            // From a park the player is silent, and the fresh capture is all
+            // there is to hear: it is waited for like a first start, which
+            // also owes the station a direct attempt should it not come up.
+            armRelay(streamUrl, stationName, nowMs, undefined, !shifted);
             return;
         }
         // Held before the note: a frozen sliding buffer is replaced there.
@@ -715,20 +844,28 @@ Item {
         }
         var captured = _captured(nowMs);
         // The player's position is not always a place (endPlaceMs says when).
-        var place = TimeshiftLogic.endPlaceMs(posMs, captured, _heardPosMs);
+        // A growing Ogg file can report EndOfMedia at zero as soon as Qt
+        // seeks. The last place we heard or requested survives that edge.
+        var place = Math.max(_heardPosMs, TimeshiftLogic.endPlaceMs(posMs, captured, _heardPosMs));
         console.log("[ARP] timeshift: horizon at " + place + " ms, captured " + captured + " — " + (captured - place)
-                    + " ms behind" + (place === posMs ? "" : "; the player gave " + posMs + ", which is past the capture"));
+                    + " ms behind" + (place === posMs ? "" : "; the player reported " + posMs));
         var stalled = _lastReopenPosMs >= 0 && place - _lastReopenPosMs < 500;
         if (!stalled && place >= 0 && captured - place > edgeGuardMs + 1000) {
             shiftPosMs = _openPlace(place - reopenOverlapMs, captured);
             _lastReopenPosMs = shiftPosMs;
             _freshHorizon();
-            app.tsPlayBuffer("file://" + bufPath, shiftPosMs);
+            // The same file, further on, and nobody pressed anything: the
+            // door is told, so that it leaves the level as the listener has
+            // it. A mute was lifted here and a sleep fade ended.
+            app.tsPlayBuffer("file://" + bufPath, shiftPosMs, true);
             return true;
         }
         // A drained relay buffer (window cap, writer death) starts over
-        // with a fresh capture — the direct stream is not an option.
+        // with a fresh capture — the direct stream is not an option. What
+        // it plays is the broadcast, so the order is the listener's again,
+        // like the one tsPlayLive raises on the other road.
         if (relay) {
+            if (app._previewUrl === "") app._orderGiven();
             armRelay(streamUrl, stationName, nowMs);
             return true;
         }
@@ -966,7 +1103,7 @@ Item {
                     _srvPendingRun = "";
                     app.exec(srv);
                 }
-            } else {
+            } else if (!_directOnFailure()) {
                 reset(false);
             }
             return true;
@@ -980,12 +1117,16 @@ Item {
             var pm = /__TS_SRV_UP__ port=(\d+)/.exec(stdout);
             var port = pm ? parseInt(pm[1], 10) : 0;
             if (port > 0 && port < 65536) {
-                // A park that landed while the tap was coming up must not be
-                // undone by its UP ack: tsPlayRelay clears _tsPaused and plays.
-                if (relay && active && !shifted && !app._tsPaused) {
+                if (relay && active && !shifted) {
                     relayPort = port;
                     serveUp = true;
-                    app.tsPlayRelay(relayUrl);
+                    waitingForTap = false;
+                    // A park that landed while the tap was coming up must not
+                    // be undone by its UP ack: tsPlayRelay clears _tsPaused and
+                    // plays. The tap itself is up all the same. With the whole
+                    // ack dropped the next start of the station found an arm
+                    // without a tap and waited for an UP that had come.
+                    if (!app._tsPaused) app.tsPlayRelay(relayUrl);
                 }
                 return true;
             }
@@ -1000,6 +1141,7 @@ Item {
             // children). The player stays where it is: worst case is
             // exactly the pre-relay status quo.
             serveUp = false;
+            _directOnFailure();
             return true;
         }
         if (cmd.indexOf(": TS_RUN;") === 0) {
@@ -1042,6 +1184,14 @@ Item {
                 var exitBytes = -1;
                 var ebM = stdout.match(/__TS_EXIT__ rc=\d+ bytes=(\d+)/);
                 if (ebM) exitBytes = parseInt(ebM[1], 10);
+                if (relay && exitBytes === 0 && /^__TS_STATION_BUSY__$/m.test(stdout)) {
+                    // A full server says nothing about whether its audio can be decoded.
+                    const pending = (waitingForTap || serveUp) && !shifted && !app._tsPaused
+                                    && !app.fadeStopInProgress && !app._orderLapsed();
+                    disarm();
+                    if (pending) app.tsStationFull();
+                    return true;
+                }
                 if (relay && exitBytes === 0) {
                     console.log("[ARP] timeshift: relay writer died at birth"
                                 + " — zero bytes; returning to the direct"
@@ -1059,10 +1209,10 @@ Item {
                     // 0.35 s. The player had been sent to the tap by then
                     // and was still opening it, which is not "playing".
                     var onTap = serveUp;
-                    reset(true);
-                    active = false;
                     _relayBirthDeathUrl = backTo;
                     _relayBirthDeathAt = nowMs;
+                    if (waitingForTap && _directOnFailure()) return true;
+                    reset(true);
                     // Live sound only for a room that was audibly playing,
                     // or one this arm itself had just sent to its tap: a
                     // parked or shifted listener chose silence, and a
@@ -1102,6 +1252,8 @@ Item {
                 }
                 // The window cap or the stream's end — the caught audio
                 // stays servable. Live-side listeners just lose the arm.
+                // The paused player's socket may still be full of the first part.
+                _capturedChains = /^__TS_FLAC_CHAINS__$/m.test(stdout);
                 windowFull = true;
                 frozenCapturedMs = bufStartMs > 0 ? nowMs - bufStartMs : 0;
                 if (!shifted && shiftPosMs < 0) active = false;
@@ -1114,7 +1266,7 @@ Item {
                 if (relay && stdout.indexOf("__TS_NOSPACE__") !== -1)
                     app.notify(i18n("Not enough free disk space"),
                                stationName, "dialog-error");
-                if (!shifted) reset(false);
+                if (!shifted && !_directOnFailure()) reset(false);
             }
             return true;
         }

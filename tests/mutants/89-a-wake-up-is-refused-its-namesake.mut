@@ -17,10 +17,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-                                                 run.cc, root._alarmStandingOrder === true);
+                                                 run.cc, root._alarmStandingOrder === true, run.profile);
 
 replace:
-                                                 run.cc, false);
+                                                 run.cc, false, run.profile);
 
 expect:
   Killed by tests/test_invariants.py::test_a_namesake_is_refused_except_for_a_wake_up_and_named_when_it_plays.

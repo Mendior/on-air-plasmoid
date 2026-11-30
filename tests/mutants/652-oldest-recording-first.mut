@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  My Music places fresh recordings at the bottom of the list.
+
+history:
+  With Qt's time sort reversed the home panel listed a July track above today's recording.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                  sortField: FolderListModel.Time
+                  sortReversed: false
+
+replace:
+                  sortField: FolderListModel.Time
+                  sortReversed: true
+
+expect:
+  Killed by tests/test_music_library_order.py::test_new_music_arrives_at_the_top_of_the_open_library. Line-neutral.

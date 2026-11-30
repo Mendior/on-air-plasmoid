@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A failed YouTube search reports success to the widget.
+
+history:
+  The 45-second timeout used to end with a successful empty search and tell the listener no track matched.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  "'ytsearch5:" + safeProbeQuery + "'");
+
+replace:
+  "'ytsearch5:" + safeProbeQuery + "'; true");
+
+expect:
+  Killed by tests/test_invariants.py::test_a_failed_download_search_preserves_the_downloader_status. Line-neutral.

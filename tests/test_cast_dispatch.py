@@ -4,13 +4,17 @@
 right arguments, and anything malformed must answer with the fail sentinel
 instead of crashing. A dispatch bug here once shipped in a release — this file
 is its regression net."""
+import signal
 import sys
+from unittest.mock import Mock
 
 import pytest
 
 
 def run_main(cast, monkeypatch, argv):
     """Run cast.main() with argv, recording which cmd_* was called and how."""
+    # Each cast command owns its process timer when launched by the widget.
+    monkeypatch.setattr(cast, "signal", Mock(spec=signal, SIGALRM=signal.SIGALRM))
     calls = []
     for name in ("cmd_probe", "cmd_discover", "cmd_play", "cmd_stop",
                  "cmd_volume", "cmd_get_volume", "cmd_dlna_play",
@@ -29,7 +33,12 @@ def sentinel_lines(capsys):
 
 
 def test_probe(cast, monkeypatch):
+    runner_alarm = Mock(side_effect=AssertionError("cast changed the test runner's alarm"))
+    monkeypatch.setattr(signal, "signal", runner_alarm)
+    monkeypatch.setattr(signal, "alarm", runner_alarm)
     assert run_main(cast, monkeypatch, ["probe"]) == [("cmd_probe", ())]
+    cast.signal.signal.assert_called_once_with(signal.SIGALRM, cast._alarm_bail)
+    cast.signal.alarm.assert_called_once_with(90)
 
 
 def test_discover_default_seconds(cast, monkeypatch):

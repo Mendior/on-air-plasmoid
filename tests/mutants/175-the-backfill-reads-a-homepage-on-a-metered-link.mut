@@ -15,10 +15,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-              if (fav !== "" || home === "" || NetworkInformation.isMetered) done(fav);
+              logoHunt.replacement("", fav, home, NetworkInformation.isMetered, done, st.name);
 
 replace:
-              if (fav !== "" || home === "") done(fav);
+              logoHunt.replacement("", fav, home, false, done, st.name);
 
 expect:
   Killed by tests/test_invariants.py::test_the_popup_reads_a_homepage_only_through_the_guarded_hunt.

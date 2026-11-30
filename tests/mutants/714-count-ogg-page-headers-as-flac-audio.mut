@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Include the Ogg page header and lacing table in the reported FLAC frame size.
+
+history:
+  The local relay adds its own container overhead. Its page headers consume
+  space on disk without contributing any bytes to the encoded audio packets.
+
+target:
+  package/contents/ui/flacrate.py
+
+find:
+          payload += size
+
+replace:
+          payload += end - pos
+
+expect:
+  Killed by tests/test_reader_flac_rate.py::test_compressed_rate_and_title_match_the_demuxer.

@@ -18,10 +18,10 @@ target:
   package/contents/ui/CoverTouch.qml
 
 find:
-              source: touch.larger ? touch.art : ""
+              source: largerView.visible ? touch.art : ""
 
 replace:
-              source: touch.larger ? touch.art + "#larger" : ""
+              source: largerView.visible ? touch.art + "#larger" : ""
 
 expect:
   Killed by tests/test_cover_larger_fetch.py::test_the_larger_cover_is_the_picture_the_page_already_holds.

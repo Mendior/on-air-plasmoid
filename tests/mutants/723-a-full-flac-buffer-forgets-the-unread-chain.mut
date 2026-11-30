@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Resume a full FLAC buffer as one file when the parked socket is still in its first stream.
+
+history:
+  A second stream already on disk never reached the player after a long pause.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          return windowFull && relayOggFamily && (_capturedChains || _relayChain > 0 || nextChain() !== null);
+
+replace:
+          return windowFull && relayOggFamily && (_relayChain > 0 || nextChain() !== null);
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_parked_reader_may_still_be_before_a_captured_flac_boundary.

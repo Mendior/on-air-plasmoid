@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The first HLS audio stays inside an unfinished Matroska cluster.
+
+history:
+  FFmpeg's packet flush cannot publish a cluster that the muxer has yet to finish.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+          writer += (hls ? " -cluster_time_limit 100 -cluster_size_limit 4100" : "")
+
+replace:
+          writer += ""
+
+expect:
+  Killed by tests/test_hls_capture.py::test_the_hls_relay_serves_audio_while_the_first_segment_is_still_playing. Line-neutral.

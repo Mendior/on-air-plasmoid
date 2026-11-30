@@ -8,6 +8,7 @@ import QtQuick
 import QtMultimedia
 
 import "AlarmLogic.js" as AlarmLogic
+import "RecLogic.js" as RecLogic
 import "PodcastLogic.js" as PodcastLogic
 
 // ── The alarm engine ─────────────────────────────────────────────────────────
@@ -149,8 +150,22 @@ Item {
         onTriggered: engine._alarmTick()
     }
 
-    function _alarmTick() {
-        var now = Date.now();
+    // The periodic scan also catches sleep and clock changes. Between scans
+    // arm one timer for the nearest deadline, just as for a recording.
+    onAlarmsChanged: _armDeadline()
+    function _armDeadline() {
+        var delay = RecLogic.startsWithin(alarms, Date.now(), alarmTimer.interval);
+        if (delay < 0) { alarmDeadline.stop(); return; }
+        alarmDeadline.interval = delay;
+        alarmDeadline.restart();
+    }
+    Timer {
+        id: alarmDeadline
+        onTriggered: engine._alarmTick()
+    }
+
+    function _alarmTick(now) {
+        if (now === undefined) now = Date.now();
         // Zone check first, on the shared path — the fire scan below then
         // reads the corrected instants.
         app._schedApplyTzChange(now);
@@ -188,6 +203,7 @@ Item {
             // continuous all the way to the fire moment.
             _alarmArmInhibit();
         }
+        _armDeadline();
         if (due.length > 0) {
             // One player, one stream: the first due entry (list order — the
             // scan ran newest-index first) plays; the rest must not vanish
@@ -210,12 +226,12 @@ Item {
     // engine's twin. shouldRetime: an entry missed under every possible
     // zone keeps its stale instant so the fire scan's "missed" road
     // reports and retires it — retiming would resurrect it on the wrong day.
-    function applyTzRetime(now) {
+    function applyTzRetime(now, previousOffset) {
         if (alarms.length === 0) return;
         var al = alarms.slice();
         for (var a = 0; a < al.length; a++)
             if (AlarmLogic.shouldRetime(al[a], now))
-                al[a].nextRun = AlarmLogic.retimeForZone(al[a], now);
+                al[a].nextRun = AlarmLogic.retimeForZone(al[a], now, previousOffset);
         alarms = al;
         _saveAlarms();
         _alarmArmInhibit();

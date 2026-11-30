@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Put the listener's level back up whenever the engine opens its buffer file again further on.
+history:
+  Behind live on a FLAC or Ogg station the player reaches the end it knew of and the engine opens the same file again. The door set the level each time: a widget muted from the panel had its sound back there.
+target:
+  package/contents/ui/main.qml
+find:
+  if (reopened !== true) playMusicOutput.volume = targetVolume();   // a mute and a sleep fade stand through it
+replace:
+  playMusicOutput.volume = targetVolume();   // a mute and a sleep fade stand through it
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads (RelayRoads::test_a_mute_holds_where_the_buffer_is_opened_again).
+  Line-neutral.

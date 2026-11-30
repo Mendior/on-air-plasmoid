@@ -1,0 +1,481 @@
+// SPDX-FileCopyrightText: 2026 Egon Greenberg
+// SPDX-License-Identifier: LGPL-2.0-or-later
+import QtQuick
+import QtQuick.Templates as T
+import QtTest
+import org.kde.kirigami as Kirigami
+
+TestCase {
+    id: tc
+    name: "ConfigAudioSearch"
+    when: windowShown
+    width: 760
+    height: 580
+
+    property QtObject plasmoid: QtObject {
+        property QtObject configuration: QtObject {
+            property string servers: "[]"
+            property bool showExtraDirectories: true
+            property real speedfactor: 1
+            function writeConfig() {}
+        }
+    }
+    function i18n(s, arg) { return arg === undefined ? s : s.replace("%1", arg) }
+    function i18np(one, many, n) { return i18n(n === 1 ? one : many, n) }
+
+    property var requests: []
+    function openPage(streamStatuses) {
+        requests = []
+        plasmoid.configuration.showExtraDirectories = true
+        plasmoid.configuration.servers = "[]"
+        const c = Qt.createComponent(Qt.resolvedUrl("../../package/contents/ui/config/configSearch.qml"))
+        compare(c.status, Component.Ready, c.errorString())
+        const page = createTemporaryObject(c, tc.Window.window.contentItem, {
+            width: tc.width, height: tc.height, makeRequest: function() {
+                return { DONE: 4, open: function(method, url) { this.url = url },
+                    setRequestHeader: function() {}, getResponseHeader: function() { return "audio/mpeg" }, send: function() {
+                        if (!this.url.startsWith("https://example.org/")) {
+                            tc.requests.push(this)
+                            return
+                        }
+                        const request = this
+                        Qt.callLater(function() {
+                            if (request.onreadystatechange && streamStatuses && request.url in streamStatuses)
+                                request.answer([], streamStatuses[request.url])
+                        })
+                    },
+                    abort: function() {}, answer: function(rows, status) {
+                        this.status = status === undefined ? 200 : status
+                        this.readyState = this.DONE
+                        this.responseText = JSON.stringify(rows)
+                        this.onreadystatechange()
+                    } }
+            }
+        })
+        verify(page)
+        return page
+    }
+    function station(id, name, codec, bitrate) {
+        return {stationuuid: id, name: name, codec: codec, bitrate: bitrate,
+                url_resolved: "https://example.org/" + id}
+    }
+    function test_search_keeps_uncertain_streams_and_skips_missing_mounts() {
+        const codes = {ok: 200, removed: 410, missing: 404, blocked: 403, busy: 503, limited: 429}
+        const statuses = {}, rows = []
+        for (const key in codes) {
+            const item = station(key, key, "AAC", 128)
+            statuses[item.url_resolved] = codes[key]
+            rows.push(item)
+        }
+        const fallback = station("changed", "moved", "AAC", 128)
+        fallback.url = "https://example.org/current"
+        statuses[fallback.url_resolved] = 404
+        statuses[fallback.url] = 200
+        rows.push(fallback)
+        const page = openPage(statuses)
+        page.getStations("byname", "Mount")
+        requests[requests.length - 1].answer(rows)
+        tryCompare(page.view, "count", 5)
+        const shown = []
+        for (let i = 0; i < page.view.count; ++i) shown.push(page.view.model.get(i).name)
+        compare(shown, ["ok", "blocked", "busy", "limited", "moved"])
+        compare(page.view.model.get(4).url_resolved, fallback.url)
+    }
+    function test_extra_directory_pages_keep_the_query_and_save_the_stream() {
+        const page = openPage(), calls = []
+        page.requestDirectory = function(spec, offset, limit, receive) {
+            calls.push({spec: spec, offset: offset, limit: limit, receive: receive})
+        }
+        page.limit = 2
+        page.getStations("bycountry", "Soome 128 kb/s", true)
+        compare(calls.length, 1, "The selected catalogue must receive the search")
+        compare(calls[0].spec.country, "FI")
+        compare(calls[0].spec.audio.min, 128)
+        const one = {name: "HitMix", url: "https://example.org/hitmix", bitrate: 128}
+        const two = {name: "Kadi", url: "https://example.org/kadi", bitrate: 128}
+        calls[0].receive({rows: [one, one], more: true, error: false, partial: true})
+        compare(page.view.count, 1, "Two network addresses for the same stream must appear once")
+        page.loadMore()
+        compare(calls.length, 2)
+        compare(calls[1].offset, 2, "Count raw directory rows when paging")
+        calls[1].receive({rows: [two], more: false, error: false, partial: false})
+        compare(page.view.count, 2)
+        page.view.currentIndex = 1
+        compare(findChild(page, "stationCheckStatus").text, "", "The catalogue supplied no health check")
+        tryVerify(() => page.view.itemAtIndex(1) !== null)
+        findChild(page.view.itemAtIndex(1), "addStationButton").clicked()
+        page.saveConfig()
+        const saved = JSON.parse(plasmoid.configuration.servers)[0]
+        compare(saved.hostname, two.url)
+        verify(!saved.uuid)
+        page.getStations("byname", "Elmari")
+        requests[requests.length - 1].answer([station("elmar", "Elmar", "AAC", 128)])
+        calls[1].receive({rows: [one], more: true, error: false, partial: false})
+        compare(page.view.count, 1)
+        compare(page.view.model.get(0).name, "Elmar")
+    }
+    function test_name_and_country_find_the_station_after_an_empty_literal_search() {
+        const page = openPage()
+        page.getStations("byname", "HitMix Suomi")
+        const literal = requests[requests.length - 1]
+        verify(literal.url.includes("/byname/HitMix%20Suomi"), literal.url)
+        literal.answer([])
+        tryVerify(() => requests[requests.length - 1] !== literal, 1000)
+        const scoped = requests[requests.length - 1]
+        verify(scoped.url.includes("/stations/search?") && scoped.url.includes("&countrycode=FI")
+               && scoped.url.includes("&name=HitMix"), scoped.url)
+        scoped.answer([station("fi", "HitMix", "AAC", 256)])
+        compare(page.view.count, 1)
+        compare(page.view.model.get(0).name, "HitMix")
+    }
+
+    function test_a_missing_name_is_tried_only_once_inside_its_country() {
+        const page = openPage()
+        page.getStations("byname", "Missing in Finland")
+        const literal = requests[requests.length - 1]
+        literal.answer([])
+        tryVerify(() => requests[requests.length - 1] !== literal, 1000)
+        const scoped = requests[requests.length - 1]
+        scoped.answer([])
+        wait(20)
+        compare(requests[requests.length - 1], scoped)
+        compare(page.view.count, 0)
+    }
+
+    function test_country_in_a_station_name_keeps_the_literal_hit() {
+        const page = openPage()
+        page.getStations("byname", "Radio Finland")
+        const literal = requests[requests.length - 1]
+        literal.answer([station("named", "Radio Finland", "MP3", 128)])
+        wait(20)
+        compare(requests[requests.length - 1], literal)
+        compare(page.view.model.get(0).name, "Radio Finland")
+    }
+
+    function test_a_named_finnish_rendition_supplies_the_rate_and_codec() {
+        const page = openPage()
+        page.getStations("byname", "HitMix Suomi AAC 256 kb/s")
+        const literal = requests[requests.length - 1]
+        literal.answer([])
+        tryVerify(() => requests[requests.length - 1] !== literal)
+        const scoped = requests[requests.length - 1]
+        verify(scoped.url.includes("&name=HitMix") && scoped.url.includes("&countrycode=FI"), scoped.url)
+        verify(!scoped.url.includes("bitrateMin=") && !scoped.url.includes("codec="), scoped.url)
+        const fi = station("fi", "HitMix", "UNKNOWN", 0)
+        fi.url_resolved = "https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8"
+        scoped.answer([station("foreign", "HitMix", "UNKNOWN", 0), fi])
+        compare(page.view.count, 1)
+        compare(page.view.model.get(0).url_resolved, fi.url_resolved)
+        compare(page.view.model.get(0).codec, "AAC")
+        compare(page.view.model.get(0).bitrate, 256)
+    }
+
+    function test_a_global_name_can_find_an_unlabelled_fixed_encoder() {
+        const page = openPage()
+        page.getStations("byname", "HitMix AAC 256 kb/s")
+        const query = requests[requests.length - 1]
+        verify(query.url.includes("&name=HitMix") && !query.url.includes("countrycode="), query.url)
+        verify(!query.url.includes("bitrateMin=") && !query.url.includes("codec="), query.url)
+        const fi = station("fi", "HitMix", "UNKNOWN", 0)
+        fi.url_resolved = "https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8"
+        query.answer([station("ee", "Hitmix Estonia", "MP3", 320), station("unknown", "HitMix", "", 0), fi])
+        compare(page.view.count, 1)
+        compare(page.view.model.get(0).url_resolved, fi.url_resolved)
+    }
+
+    function test_a_new_search_cancels_the_country_retry() {
+        const page = openPage()
+        page.getStations("byname", "HitMix Suomi")
+        requests[requests.length - 1].answer([])
+        page.getStations("byname", "Kadi")
+        const kadi = requests[requests.length - 1]
+        kadi.answer([station("kadi", "Raadio Kadi", "MP3", 128)])
+        wait(20)
+        compare(requests[requests.length - 1], kadi)
+        compare(page.view.model.get(0).name, "Raadio Kadi")
+    }
+
+    function test_country_retry_keeps_the_directory_rate_and_page() {
+        const page = openPage(), calls = []
+        page.requestDirectory = function(spec, offset, limit, receive) {
+            calls.push({spec: spec, offset: offset, receive: receive})
+        }
+        page.getStations("byname", "HitMix Suomi >=128 kb/s", true)
+        calls[0].receive({rows: [], more: false, error: false, partial: false})
+        tryVerify(() => calls.length === 2, 1000)
+        compare(calls[1].spec.query, "HitMix")
+        compare(calls[1].spec.country, "FI")
+        compare(calls[1].spec.audio.min, 128)
+        calls[1].receive({rows: [station("fi", "HitMix", "AAC", 256)], more: true, error: false, partial: false})
+        compare(page.view.count, 1)
+        page.loadMore()
+        compare(calls[2].offset, 1)
+        compare(calls[2].spec.country, "FI")
+        compare(calls[2].spec.query, "HitMix")
+    }
+
+    function test_an_unavailable_directory_cannot_rule_out_the_full_name() {
+        const page = openPage(), calls = []
+        page.requestDirectory = function(spec, offset, limit, receive) { calls.push(receive) }
+        page.getStations("byname", "HitMix Suomi", true)
+        calls[0]({rows: [], more: false, error: false, partial: true})
+        wait(20)
+        compare(calls.length, 1)
+        verify(page.directoryPartial)
+    }
+
+    function test_directory_picker_offers_only_searchable_fields() {
+        const page = openPage()
+        const source = findChild(page, "searchDirectory"), by = findChild(page, "stationSearchBy")
+        compare(source.currentText, "Radio Browser")
+        compare(by.indexOfValue("bylanguage"), 2)
+        by.currentIndex = by.indexOfValue("bylanguage")
+        source.currentIndex = 1
+        source.activated(1)
+        compare(by.currentValue, "byname")
+        compare(by.indexOfValue("bylanguage"), -1)
+        verify(by.indexOfValue("bycountry") >= 0 && by.indexOfValue("bytag") >= 0)
+        source.currentIndex = 0
+        source.activated(0)
+        verify(by.indexOfValue("bylanguage") >= 0)
+    }
+    function test_retry_a_failed_extra_directory() {
+        const page = openPage(), calls = []
+        page.requestDirectory = function(spec, offset, limit, receive, retry) {
+            calls.push({receive: receive, retry: retry})
+        }
+        page.getStations("byname", "Kadi", true)
+        calls[0].receive({rows: [], more: false, error: true, partial: true})
+        const again = findChild(page, "moreAudioResults")
+        compare(again.text, "Try again")
+        again.clicked()
+        compare(calls.length, 2)
+        verify(calls[1].retry)
+        calls[1].receive({rows: [station("", "Kadi", "MP3", 128)], more: true, error: false, partial: false})
+        compare(page.view.count, 1)
+        compare(again.text, "Show more results")
+        again.clicked()
+        verify(!calls[2].retry, "An ordinary page must use the cache")
+    }
+    function test_hiding_an_active_directory_repeats_the_query_in_radio_browser() {
+        const page = openPage(), calls = []
+        const picker = findChild(page, "searchDirectory")
+        page.requestDirectory = function(spec, offset, limit, receive) { calls.push(receive) }
+        picker.currentIndex = 1
+        page.getStations("bycountry", "Soome 128 kb/s", true)
+        compare(calls.length, 1)
+        plasmoid.configuration.showExtraDirectories = false
+        compare(picker.currentIndex, 0, "Hiding the source must return to Radio Browser")
+        const rb = requests[requests.length - 1]
+        verify(rb.url.includes("countrycode=FI") && rb.url.includes("bitrateMin=128"))
+        rb.answer([station("elmar", "Elmar", "AAC", 128)])
+        calls[0]({rows: [station("", "Late", "MP3", 128)], more: false, error: false, partial: false})
+        compare(page.view.model.get(0).name, "Elmar")
+        page.getStations("byname", "Klassika", true)
+        compare(calls.length, 1, "A hidden source cannot start a new search")
+        plasmoid.configuration.showExtraDirectories = true
+        compare(calls.length, 1, "Enabling the choice does not fetch a catalogue")
+        page.getStations("byname", "Klassika", true)
+        compare(calls.length, 2)
+    }
+    // A Chip as Frameworks drew it before 6.16: a button with a close
+    // mark, and no "interactive" to switch off.
+    Component {
+        id: olderChip
+        T.AbstractButton { property bool closable: true }
+    }
+    function chipsOf(row) {
+        const chips = [], stack = [row]
+        while (stack.length) {
+            const child = stack.pop()
+            if (child instanceof Kirigami.Chip) {
+                if (child.visible) chips.push(child)
+            } else {
+                stack.push(...Array.from(child.children))
+            }
+        }
+        return chips
+    }
+    function test_a_row_chip_is_a_label_on_every_frameworks() {
+        const page = openPage()
+        page._appendRow(station("one", "Club 80", "OGG", 6144))
+        tryVerify(() => page.view.itemAtIndex(0) !== null)
+        const chips = chipsOf(page.view.itemAtIndex(0))
+        compare(chips.map(chip => chip.text).sort(), ["6144 kBit/s", "OGG"])
+        for (const chip of chips) {
+            verify(chip.enabled, chip.text + " is greyed out where it need not be")
+            verify(!chip.checkable, chip.text + " can be switched on")
+            mouseClick(chip)
+            verify(!chip.checked, chip.text + " took the click")
+        }
+        const older = createTemporaryObject(olderChip, tc)
+        verify(!("interactive" in older))
+        page._stillChip(older)
+        verify(!older.enabled, "a chip without the property stays a button")
+    }
+    // IPRD, Icecast and laut.fm send no health check with a row. Radio
+    // Browser does, and only its "failed" takes the preview away.
+    function test_a_row_nobody_has_failed_can_be_previewed_data() {
+        return [
+            {tag: "the extra directory's row first", extraFirst: true},
+            {tag: "Radio Browser's rows first", extraFirst: false}
+        ]
+    }
+    function test_a_row_nobody_has_failed_can_be_previewed(data) {
+        const page = openPage()
+        const extra = {name: "Kadi", url: "https://example.org/kadi", bitrate: 128}
+        const answers = station("answers", "Elmar", "AAC", 128), failed = station("failed", "Silent", "MP3", 128)
+        const told = station("told", "Told as text", "MP3", 128)
+        answers.lastcheckok = 1
+        failed.lastcheckok = 0
+        told.lastcheckok = "0"
+        const rows = data.extraFirst ? [extra, answers, failed, told] : [answers, failed, told, extra]
+        // Row by row, each on screen before the next arrives: the list's
+        // rows learn their fields from the first row they draw.
+        for (let n = 0; n < 4; ++n) {
+            page._appendRow(rows[n])
+            tryVerify(() => page.view.itemAtIndex(n) !== null)
+        }
+        const shown = []
+        for (let i = 0; i < 4; ++i) {
+            const row = page.view.model.get(i)
+            shown.push(row.name + (findChild(page.view.itemAtIndex(i), "previewStationButton").enabled
+                                   ? " plays, " : " is greyed, ") + typeof row.lastcheckok)
+        }
+        compare(shown.sort(), ["Elmar plays, number", "Kadi plays, number",
+                               "Silent is greyed, number", "Told as text is greyed, number"])
+        page.view.currentIndex = data.extraFirst ? 0 : 3
+        compare(findChild(page, "stationCheckStatus").text, "", "a row without a check has no check to report")
+    }
+    function test_the_badge_and_added_station_share_kilobits_data() {
+        return [
+            {tag: "catalogue bits per second", raw: 320000, expected: 320},
+            {tag: "high resolution", raw: 6144, expected: 6144},
+            {tag: "unknown", raw: 0, expected: 0}
+        ]
+    }
+    function test_the_badge_and_added_station_share_kilobits(data) {
+        const page = openPage()
+        page._appendRow(station("one", "Club 80", "OGG", data.raw))
+        tryVerify(() => page.view.itemAtIndex(0) !== null)
+        const row = page.view.itemAtIndex(0), chips = [], stack = [row]
+        while (stack.length) {
+            const child = stack.pop()
+            if (child instanceof Kirigami.Chip) {
+                if (child.visible && child.text.includes("kBit/s")) chips.push(child.text)
+            } else {
+                stack.push(...Array.from(child.children))
+            }
+        }
+        compare(chips.join(""), data.expected ? data.expected + " kBit/s" : "")
+        findChild(row, "addStationButton").clicked()
+        page.saveConfig()
+        compare(JSON.parse(plasmoid.configuration.servers)[0].bitrate, data.expected)
+    }
+    function test_audio_search_applies_to_every_page_then_clears() {
+        const page = openPage()
+        page.limit = 2
+        page.getStations("byname", "Club 80 6000+ kb/s")
+        const first = requests[requests.length - 1]
+        verify(first.url.includes("/stations/search?"), first.url)
+        verify(first.url.includes("name=Club%2080"), first.url)
+        verify(first.url.includes("bitrateMin=6000"), first.url)
+        first.answer([station("s", "Club 80 low", "MP4", 320000),
+                      station("tv", "Club 80 TV", "AAC,H.264", 6324)])
+        compare(page.view.count, 0)
+        const more = findChild(page, "moreAudioResults")
+        verify(more && more.visible && more.enabled, "A rejected first page must leave a way to page two")
+        more.clicked()
+        const second = requests[requests.length - 1]
+        verify(second.url.includes("offset=2") && second.url.includes("bitrateMin=6000"), second.url)
+        second.answer([station("hi", "Radio Club 80 FLAC", "OGG", 6144)])
+        compare(page.view.count, 1)
+        compare(page.view.model.get(0).bitrate, 6144)
+        verify(!more.visible)
+        page.getStations("bycountry", "Finland")
+        const country = requests[requests.length - 1]
+        verify(country.url.includes("/bycountrycodeexact/FI"), country.url)
+        verify(!country.url.includes("bitrateMin"), country.url)
+        country.answer([station("hitmix", "HitMix", "UNKNOWN", 0)])
+        compare(page.view.count, 1)
+        compare(page.view.model.get(0).name, "HitMix")
+    }
+
+    function test_audio_search_respects_the_selected_field_data() {
+        return [
+            {tag: "country", by: "bycountry", query: "Soome 128 kb/s", facet: "countrycode=FI"},
+            {tag: "country as the whole name", by: "byname", query: "Soome 128 kb/s", facet: "countrycode=FI"},
+            {tag: "language", by: "bylanguage", query: "finnish 128 kb/s", facet: "language=finnish"},
+            {tag: "genre", by: "bytag", query: "jazz <=128 kb/s", facet: "tag=jazz"},
+            {tag: "name containing country", by: "byname", query: "Radio Finland 128 kb/s", facet: "name=Radio%20Finland"}
+        ]
+    }
+    function test_audio_search_respects_the_selected_field(data) {
+        const page = openPage()
+        page.getStations(data.by, data.query)
+        const req = requests[requests.length - 1]
+        verify(req.url.includes("/stations/search?") && req.url.includes("&" + data.facet), req.url)
+        verify(req.url.includes("bitrateMin=") && req.url.includes("bitrateMax="), req.url)
+        req.answer([station("lo", "128 kb/s", "MP3", 128), station("hi", "320 kb/s", "MP3", 320000)])
+        compare(page.view.count, 1)
+        compare(page.view.model.get(0).bitrate, 128)
+    }
+
+    function test_flac_pages_continue_at_the_start_of_the_ogg_list() {
+        const page = openPage()
+        page.limit = 2
+        page.getStations("byname", "FLAC")
+        let req = requests[requests.length - 1]
+        const studio = station("studio", "Studio", "FLAC", 0)
+        verify(req.url.includes("&codec=FLAC"))
+        req.answer([studio, station("live", "Live", "FLAC", 1200)])
+        page.loadMore()
+        req = requests[requests.length - 1]
+        verify(req.url.includes("&codec=FLAC") && req.url.includes("offset=2"), req.url)
+        req.answer([])
+        tryVerify(() => requests[requests.length - 1].url.includes("codec=OGG"))
+        req = requests[requests.length - 1]
+        verify(req.url.includes("name=FLAC") && req.url.includes("offset=0"), req.url)
+        req.answer([studio, station("trance", "Club 80 FLAC", "OGG", 6144)])
+        compare(page.view.count, 3)
+        compare(page.view.model.get(2).bitrate, 6144)
+        page.loadMore()
+        req = requests[requests.length - 1]
+        verify(req.url.includes("codec=OGG") && req.url.includes("offset=2"), req.url)
+        req.answer([station("wrong", "FLAC radio", "MP3", 128)])
+        compare(page.view.count, 3)
+        verify(!findChild(page, "moreAudioResults").visible)
+    }
+
+    function test_empty_flac_list_and_failed_ogg_page_leave_a_retry() {
+        const page = openPage()
+        page.getStations("byname", "FLAC")
+        requests[requests.length - 1].answer([])
+        tryVerify(() => requests[requests.length - 1].url.includes("codec=OGG"))
+        // The last automatic retry fails. The same page must remain reachable.
+        page._pageFailures = 3
+        requests[requests.length - 1].answer(null, 503)
+        const notice = findChild(page, "audioPageError")
+        verify(notice.visible && notice.text.includes("Error"))
+        const more = findChild(page, "moreAudioResults")
+        verify(more.visible && more.enabled)
+        more.clicked()
+        const req = requests[requests.length - 1]
+        verify(req.url.includes("offset=0") && req.url.includes("codec=OGG"), req.url)
+        req.answer([station("one", "One FLAC", "OGG", 1200)])
+        compare(page.view.count, 1)
+        verify(!notice.visible)
+    }
+
+    function test_replaced_flac_query_cannot_start_its_ogg_page() {
+        const page = openPage()
+        page.getStations("byname", "FLAC")
+        requests[requests.length - 1].answer([])
+        page.getStations("byname", "HitMix")
+        const n = requests.length
+        requests[n - 1].answer([station("hit", "HitMix", "AAC", 0)])
+        wait(60)
+        compare(requests.length, n)
+        compare(page.view.model.get(0).name, "HitMix")
+    }
+}

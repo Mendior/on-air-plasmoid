@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let the full drawing start loading before its measured dimensions reach the image.
+
+history:
+  A wide station logo first requested a square image and sometimes fetched the same drawing three times.
+
+target:
+  package/contents/ui/CoverImage.qml
+
+find:
+          _shape = _measured;
+          img.source = _next;
+
+replace:
+          img.source = _next;
+          _shape = _measured;
+
+expect:
+  Killed by tests/test_cover_larger_fetch.py::test_a_drawing_from_the_network_is_asked_for_its_shape_once.

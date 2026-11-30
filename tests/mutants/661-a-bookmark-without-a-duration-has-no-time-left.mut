@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A bookmark with no known total shows zero time left.
+
+history:
+  An episode with a position but no length was shown as finished.
+
+target:
+  package/contents/ui/EpisodeListItem.qml
+
+find:
+                  parts.push(i18n("resume at %1", PodcastLogic.fmtTime(resumeSec)))
+
+replace:
+                  parts.push(i18n("%1 left", PodcastLogic.fmtTime(0)))
+
+expect:
+  Killed by tests/qml/tst_episodebookmark.qml::test_episode_time.

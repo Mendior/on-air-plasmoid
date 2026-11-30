@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An HLS recording gives its playlist to the ordinary input probe.
+
+history:
+  The remote segments need FFmpeg's concat reader in network-input mode.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+                 + " -re -f concat -safe 0 -protocol_whitelist pipe,http,https,tcp,tls,crypto"
+
+replace:
+                 + " -re -protocol_whitelist pipe,http,https,tcp,tls,crypto"
+
+expect:
+  Killed by tests/test_hls_capture.py::test_a_segmented_station_produces_a_playable_file[original-aac]. Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Treat a late cancellation as if it could undo a published recording.
+
+history:
+  Plasma delivers the recording's exit status after the original appears in
+  My Music. A cancel arriving in that interval must receive the saved result.
+
+target:
+  package/contents/ui/songcapture.py
+
+find:
+                      signal.signal(signal.SIGIO, signal.SIG_IGN)
+
+replace:
+                      pass
+
+expect:
+  Killed by tests/test_songcapture_jobs.py::test_close_or_cancel_before_and_after_publication.

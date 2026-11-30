@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A local recording without a reported bitrate inherits the previous radio station's rate.
+
+history:
+  An AAC recording showed the previous FLAC station's 1411 kb/s in My Music.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+      readonly property int _catalogBitrate: _streamActive && !_localPlayback && !_reportedBitrate
+
+replace:
+      readonly property int _catalogBitrate: _streamActive && !_reportedBitrate
+
+expect:
+  Killed by tests/test_stream_footer.py::test_loaded_live_stream_in_the_open_footer. Line-neutral.

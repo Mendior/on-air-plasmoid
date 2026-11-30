@@ -15,7 +15,8 @@ target:
   package/contents/ui/main.qml
 
 find:
-              if (cleaned !== root._qtMetaFirstTitle && root._qtMetaFirstTitle !== "") {
+              if (cleaned !== root._qtMetaFirstTitle && root._qtMetaFirstTitle !== ""
+                      && !TimeshiftLogic.radioParadiseTitleUrl(root.upstreamSourceString())) {
                   root._qtMetaWorks = true;
                   infoTimer.stop();
                   fastRetryTimer.stop();
@@ -23,7 +24,8 @@ find:
               if (root._qtMetaFirstTitle === "") root._qtMetaFirstTitle = cleaned;
 
 replace:
-              if (true) {
+              if (true
+                      && !TimeshiftLogic.radioParadiseTitleUrl(root.upstreamSourceString())) {
                   root._qtMetaWorks = true;
                   infoTimer.stop();
                   fastRetryTimer.stop();

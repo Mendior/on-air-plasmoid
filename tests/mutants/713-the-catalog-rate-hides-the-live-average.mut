@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Ignore the bitrate measured from the playing station's FLAC frames.
+
+history:
+  The player's two bitrate displays showed a fixed directory number as the audio changed.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                                            ? root.bufferRate.kbps : 0
+
+replace:
+                                            ? 0 : 0
+
+expect:
+  Killed by tests/test_stream_footer.py::test_loaded_live_stream_in_the_open_footer.

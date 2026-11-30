@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A full Vorbis buffer leaves its network reader waiting.
+
+history:
+  A station sent enough audio to fill the time-shift window and then kept
+  its connection open. The writer kept waiting for another network packet.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+  [ "/proc/$reader/fd/3" -ef /proc/self/fd/3 ] && kill -TERM "$reader" 2>/dev/null
+
+replace:
+  :
+
+expect:
+  Killed by tests/test_intense_clock.py::test_a_full_vorbis_window_releases_the_reader_while_the_station_is_silent.

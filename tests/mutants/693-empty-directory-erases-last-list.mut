@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Replace a usable station list with an empty response.
+
+history:
+  A directory may return a valid but empty list while publishing an update.
+  Stations already found there must remain searchable until a replacement arrives.
+
+target:
+  package/contents/ui/directorysearch.py
+
+find:
+  if not rows:
+
+replace:
+  if rows is None:
+
+expect:
+  Killed by test_empty_valid_feed_keeps_existing_stations.

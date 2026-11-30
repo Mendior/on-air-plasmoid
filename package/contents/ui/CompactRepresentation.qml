@@ -20,6 +20,7 @@ MouseArea {
     id: panelIconWidget
 
     property int wheelDelta: 0
+    function openPopup(): void { root.expanded = true; }
 
     // --- Now playing text in the panel (GitHub #14) ------------------------
     // The rules are PanelLogic's and are tested there; this is the wiring.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An exact bitrate search loses streams stored in bits per second.
+
+history:
+  Radio Browser lists a 320 kb/s SomaFM stream with a bitrate of
+  320000. A raw comparison misses it when a listener asks for 320 kb/s.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+      var rate = flac ? kbps(row.bitrate) : soundRate(row);
+      return rate > 0 && rate >= spec.min && (!spec.max || rate <= spec.max);
+
+replace:
+      var rate = Number(row.bitrate);
+      return rate > 0 && rate >= spec.min && (!spec.max || rate <= spec.max);
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_audio_limits_accept_the_same_row_in_either_directory_unit.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only the current Radioplayer entry supplies the song.
+
+history:
+  HitMix published a break while its preceding song was still audible.
+
+target:
+  package/contents/ui/stationplaylist.py
+
+find:
+      all_events = [results["now"], *previous]
+
+replace:
+      all_events = [results["now"]]
+
+expect:
+  Killed by tests/test_hitmix_air_clock.py::test_artist_matches_the_audible_song_or_break.

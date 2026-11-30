@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A port that stayed silent is forgotten and noted again from the next redirect.
+
+history:
+  A server that is only slow to send its first byte would be tried directly,
+  time out, be learned again from the redirect and time out again at every
+  other start.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+              _remember(saved, None if rc in (7, 22) else "")
+
+replace:
+              _remember(saved, None)
+
+expect:
+  Killed by tests/test_flac_shortcut.py::test_a_remembered_port_that_never_answers_costs_a_bounded_wait.

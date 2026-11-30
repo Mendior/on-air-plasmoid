@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The footer says the station is connecting after a pause list grows.
+
+history:
+  A 12-second list kept feeding audio to the decoder after its position
+  stopped at 12 seconds. The station played while its footer said Connecting.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                                      || (root.tsListHasAudioAhead && playMusic.mediaStatus === MediaPlayer.BufferedMedia
+
+replace:
+                                      || (false && root.tsListHasAudioAhead && playMusic.mediaStatus === MediaPlayer.BufferedMedia
+
+expect:
+  Killed by tests/test_stream_footer.py::test_loaded_live_stream_in_the_open_footer.

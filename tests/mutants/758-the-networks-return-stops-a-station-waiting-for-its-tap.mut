@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An automatic replay of the standing order is read as a click on the
+  playing row.
+
+history:
+  A click on the row of what is on is a stop, and a station that waits for
+  its tap counts as on. The replay the network's return makes names the
+  same row: one that came while a FLAC station was still waiting for its
+  tap stopped the station the listener had just clicked, and took the
+  order down with it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          const stopping = userInitiated !== false && (_casting   // a replay nobody pressed is never the second click
+
+replace:
+          const stopping = true && (_casting   // a replay nobody pressed is never the second click
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes, in the case
+  test_a_replay_nobody_pressed_is_never_a_stop_click. Line-neutral.

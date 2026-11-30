@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station's noted direct address is not used at its next start.
+
+history:
+  Radio Club 80's FLAC address redirects every listener from HTTPS on 8052 to
+  HTTP on 8050. Asked directly the first audio byte came after 0.44 s instead
+  of 1.09 s, and half a megabyte of it after 1.56 s instead of 2.24 s.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+      direct = _shortcut(saved) if saved else ""
+
+replace:
+      direct = ""
+
+expect:
+  Killed by tests/test_flac_shortcut.py::test_the_second_start_goes_straight_to_the_port_the_first_was_sent_to.

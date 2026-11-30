@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A file's cover stays over the next station until a song title arrives.
+
+history:
+  A downloaded track with a sidecar had no radio metadata to clear at
+  Stop. Intense then displayed the old picture while its first title was pending.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (root._localArtForSource !== "" && root._localArtForSource !== playMusic.source.toString()) {
+
+replace:
+              if (root._localArtForSource !== "" && root._localArtForSource === playMusic.source.toString()) {
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes, the open file's sidecar cases.
+  Line-neutral.

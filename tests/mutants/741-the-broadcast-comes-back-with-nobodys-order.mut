@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A listener behind live who has played the tap's buffer out is put back on
+  the broadcast without the order the park took from them.
+
+history:
+  Pause on a FLAC station, Play some minutes later, and listen on until the
+  writer's window is full: the tap drains and the engine arms the broadcast
+  again by itself. That listener was on live radio with no order standing,
+  so the next song boundary found nobody listening and ended the station.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (shifted && app._previewUrl === "") app._orderGiven();
+
+replace:
+          if (false && shifted && app._previewUrl === "") app._orderGiven();
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_listen_that_runs_out_of_buffer_is_an_order_again.
+  Line-neutral.

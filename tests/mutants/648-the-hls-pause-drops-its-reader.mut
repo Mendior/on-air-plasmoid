@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A short HLS pause closes the local reader and loses the next packets.
+
+history:
+  On Finnish HitMix a two-second pause reopened a growing Matroska file.
+  Qt reached its original end and the player skipped ahead to the broadcast.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (tsOnPausableTap) {
+
+replace:
+          if (tsOnPausableTap && timeshift.windowFull) {
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes.

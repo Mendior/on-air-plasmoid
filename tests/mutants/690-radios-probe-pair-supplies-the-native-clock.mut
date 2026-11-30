@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Origin a native HitMix player at the two segments used for probing.
+
+history:
+  The audible Qt decoder opens an earlier segment after probing the stream.
+  Concurrently captured PCM matched the third opening in three cold starts.
+
+target:
+  package/contents/ui/hlsanchor.py
+
+find:
+          return segments[places[2]][1]
+
+replace:
+          return segments[places[0]][1]
+
+expect:
+  Killed by tests/test_hls_native.py::test_native_clock_begins_at_the_reopened_segment. Line-neutral.

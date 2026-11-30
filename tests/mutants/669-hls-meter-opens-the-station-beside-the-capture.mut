@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The loudness measurement fetches segments the radio is already capturing.
+
+history:
+  While a buffered HLS station plays, its own Matroska writer contains the original audio.
+
+target:
+  package/contents/ui/LoudLogic.js
+
+find:
+      var buffer = playlist && a.bufferPath;
+
+replace:
+      var buffer = false;
+
+expect:
+  Killed by tests/qml/tst_loudness.qml::test_an_hls_tap_reuses_the_writers_file_for_the_same_station.

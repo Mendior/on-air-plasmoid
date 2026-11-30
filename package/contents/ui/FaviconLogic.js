@@ -34,6 +34,154 @@ function webUrlOrEmpty(v) {
     return (host !== "" && !HostGuard.isPrivateHost(host)) ? s : "";
 }
 
+// The broadcaster's square station artwork in Radioplayer Estonia. Pleier's
+// site icons and transparent wordmarks also turn up in the radio directory.
+var ELMAR_LOGOS = {
+    "elmar.aac": "233125/600/600/mbklofvr.png",
+    "elmaritantsuohtu.aac": "233130/600/600/mbklu3yz.png",
+    "elmarikuld.aac": "233134/600/600/mbklfmyd.png",
+    "EB_elmariballaadid.aac": "233208/600/600/mdhdt9u3.png"
+};
+
+// The broadcaster lists one MP3 and one square logo for each channel in
+// https://radioclub80.cl/api.php?resource=stations. Its Icecast servers
+// advertise further mounts in /status-json.xsl. Only the mounts identified
+// with the channel by its player or stream metadata belong here.
+var RADIO_CLUB_CHANNELS = {
+    8002: {logo: "845bc719e443830d977395dcc3e1d5e6", mounts: ["clasicos80.mp3", "clasicos80.flac", "clasicos80.flac24.bits",
+        "clasicos80.acc", "clasicos80.acc+", "clasicos80.ogg", "clasicos80.opus"]},
+    8012: {logo: "70b1965f474e8639c14454cf43137754", mounts: ["live.mp3", "espanol80.flac", "espanol80.acc",
+        "espanol80.ogg", "espanol80.opus"]},
+    8022: {logo: "1e1f06f04347a27c3f7b7b5e347fb6b1", former: "143a67d9a64de62032bdb8f06b0e665f82a62d4a-1080x1080.jpg?w=384&q=75",
+        mounts: ["retro80.mp3", "retro80.flac", "retro80.flac24", "retro80.acc", "retro80.ogg"]},
+    8032: {logo: "960d0e85c6f674e11ffd8d3b1bcd5f28", former: "f405bba66bb12f0cae678fcbce8ea97212db8bb2-540x540.jpg?w=128&q=75",
+        mounts: ["stream.euro80mp3", "stream.euro80flac", "stream.euro24bit"]},
+    8042: {logo: "e6ae7c2480f253f0c6187e6669aa70d1", mounts: ["baladas80.mp3", "baladas80.flac", "baladas80.acc",
+        "baladas80.ogg", "baladas80.opus"]},
+    8052: {logo: "f9df0300d4b72ceb4343d4732e8265a6", mounts: ["trancelive80.mp3", "trance80.flac", "trance80.flac24bits",
+        "trance80.acc", "trance80.ogg", "trance80.opus"]},
+    8072: {logo: "72f8ba67b3474e25217b4fb2c8e5dc01", mounts: ["live.mp3", "peliculas80.flac24"]},
+    9042: {logo: "36912904ef63bc6851b2e659a9a48581", mounts: ["live.mp3", "live.flac", "live.flac24bits"]}
+};
+
+function _radioClubLogo(address, icon) {
+    const stream = /^(https?):\/\/stream\.radioclub80\.cl:(\d{4})\/([^/?#]+)$/i.exec(address);
+    if (!stream) return "";
+    // The directory publishes HTTPS. Icecast lists plain HTTP two ports below.
+    const port = Number(stream[2]) + (stream[1].toLowerCase() === "http" ? 2 : 0);
+    const channel = RADIO_CLUB_CHANNELS[port];
+    if (!channel?.mounts.includes(stream[3])) return "";
+    if (icon && !/^https?:\/\/(?:www\.)?radioclub80\.cl\/brand\/radioclub80-(?:icon|logo)\.png$/.test(icon)
+            && icon !== "https://streaminghires.cl/foto.jpg") {
+        // Older channel artwork still carried by Radio Browser.
+        if (!channel.former) return "";
+        const old = `https://cdn.sanity.io/images/orhkaa59/production/${channel.former}`;
+        if (icon !== old && icon !== old.split("?")[0]) return "";
+    }
+    return `https://radioclub80.cl/logo.php?file=${channel.logo}.jpg`;
+}
+
+// Supla component 3000 publishes the station artwork under each radio EPG
+// entry. Jouluradio's own receiver list identifies its eight numbered feeds.
+var SUPLA_LOGOS = {
+    suomipop: "2024/Suomipop_2560x2560.jpg",
+    radiorock: "2024/RadioRock_2560x2560.jpg",
+    hitmix: "2026/HitMix_2560x2560_2026.jpg",
+    loop: "2024/Loop_2560x2560.jpg",
+    groove: "2024/Groove_2560x2560.jpg",
+    easyhits: "2024/EasyHits_2560x2560.jpg",
+    classichits: "2024/ClassicHits_2560x2560.jpg",
+    kantriradio: "2024/Kantriradio_2560x2560.jpg",
+    aitoiskelma: "2024/AitoIskelma_2560x2560.jpg",
+    jouluradio01: "2024/Jouluradio_neliotaustalla_tooni.jpg",
+    jouluradio02: "2024/Julradion_neliotaustalla_tooni.jpg",
+    jouluradio03: "2026/KauneimmatJoululaulut_v26.png",
+    jouluradio04: "2024/LastenJouluradio_neliotaustalla_tooni.jpg",
+    jouluradio05: "2024/Popjoulu_neliotaustalla_tooni.jpg",
+    jouluradio06: "2024/RouheaJoulu_neliotaustalla_tooni.jpg",
+    jouluradio07: "2024/Klassinen_neliotaustalla_tooni.jpg",
+    jouluradio08: "2024/HappyHolidays_neliotaustalla_tooni.jpg"
+};
+
+function _suplaLogo(address, icon) {
+    const stream = /^https?:\/\/aud-stream-([a-z0-9]+)\.nm-elemental\.nelonenmedia\.fi\/([a-z0-9.-]+)$/.exec(address);
+    if (!stream) return "";
+    const channel = stream[1], file = SUPLA_LOGOS[channel];
+    if (typeof file !== "string") return "";
+    const mounts = channel.startsWith("jouluradio") ? ["master.m3u8", "master-128000.m3u8"]
+                                                   : ["playlist.m3u8", "playlist-256000.m3u8"];
+    if (!mounts.includes(stream[2])) return "";
+    if (icon && !/^https?:\/\/(?:www\.)?supla\.fi\/(?:favicon\.ico|supla\/icons\/\d+\/(?:\d+|apple-touch)\.png|_next\/static\/media\/favicon\.[\w-]+\.ico)$/.test(icon)) {
+        const old = "https://static.novelist.nelonenmedia.fi/files/styles/1_360x360/s3/promo-items/square/2024/HitMix_2560x2560.jpg";
+        if (channel !== "hitmix" || icon.replace(/\?itok=[\w-]{8}$/, "") !== old) return "";
+    }
+    const source = encodeURIComponent(`/files/promo-items/square/${file}`);
+    return `https://img.nm-ovp.nelonenmedia.fi/v1/novelist?src=${source}&width=640&height=640`;
+}
+
+// Direct Commons thumbnail requests accept only Wikimedia's common widths.
+// Keep the file, hash directories and encoding exactly as the directory supplied them.
+// https://www.mediawiki.org/wiki/Common_thumbnail_sizes
+function _commonsThumbnail(icon) {
+    const match = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/thumb\/([0-9a-f])\/([0-9a-f]{2})\/([^/?#\\]+)\/([1-9]\d*)px-([^/?#\\]+)$/.exec(icon);
+    if (!match || match[2][0] !== match[1]) return "";
+    const file = match[3], thumbnail = match[5];
+    if (!/\.(svg|png|jpe?g|webp)$/i.test(file)
+            || thumbnail !== (/\.svg$/i.test(file) ? `${file}.png` : file)) return "";
+    const standard = [20, 40, 60, 120, 250, 330, 500, 960, 1280, 1920, 3840];
+    if (standard.includes(Number(match[4]))) return "";
+    return `${icon.slice(0, icon.lastIndexOf("/") + 1)}250px-${thumbnail}`;
+}
+
+function _replacementLogo(name, address, icon) {
+    const thumb = _commonsThumbnail(icon);
+    if (thumb) return thumb;
+    const channel = _radioClubLogo(address, icon) || _suplaLogo(address, icon);
+    if (channel) return channel;
+    if (icon && icon !== "https://elmar.pleier.ee/favicons/elmar/apple-touch-icon.png"
+            && icon !== "https://f303.pmo.ee/media/2025/08/elmari-tantsu-htu-outline-dark.svg"
+            && icon !== "https://f303.pmo.ee/media/2025/08/elmari-kuld-outline-dark.svg") return "";
+    const label = HealLogic.normName(name);
+    const mount = label === "elmari ballaadid" ? "EB_elmariballaadid.aac" : HealLogic.PLEIER_MOUNTS[label];
+    const logo = ELMAR_LOGOS[mount];
+    if (!logo || typeof address !== "string") return "";
+    const router = address.replace(/^http:/, "https:") === HealLogic.PLEIER_ROUTER + mount;
+    if (!router && HealLogic.pleierTicketMount(address) !== mount) return "";
+    return `https://assets.radioplayer.org/233/${logo}`;
+}
+
+function stationLogo(name, address, current) {
+    const icon = webUrlOrEmpty(current);
+    return _replacementLogo(name, address, icon) || icon;
+}
+
+// Addresses to cache for the saved rows, including any old logo still in use.
+function cacheLogoUrls(rows) {
+    const urls = new Set();
+    for (const row of rows) {
+        if (!row) continue;
+        const old = webUrlOrEmpty(row.favicon);
+        const station = _replacementLogo(row.name, row.hostname, old);
+        if (old) urls.add(old);
+        if (station) urls.add(station);
+    }
+    return Array.from(urls);
+}
+
+// Replace a known old icon only after its new image reaches the cache.
+function useCachedStationLogos(rows, available, broken) {
+    let changed = false;
+    for (const row of rows) {
+        if (!row) continue;
+        const candidate = _replacementLogo(row.name, row.hostname, webUrlOrEmpty(row.favicon));
+        if (candidate && available[candidate] && !broken[candidate]) {
+            row.favicon = candidate;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 // Two spellings of one address: the scheme, a trailing slash and letter
 // case are noise. The edit dialog's identity question and the bitrate
 // upgrade fold a saved address the same way.
@@ -286,19 +434,37 @@ function landlordPage(u) {
     return false;
 }
 
-// What a homepage offers to look at for a station's logo: what the page
-// names (extractIconLinks) and the well-known paths on its origin. A
-// landlord's page names the landlord's own icons and keeps them at those
-// paths, and only its og:image is the station's: laut.fm/mangoradio named
-// laut.fm's 180 px apple-touch-icon and had the station's picture as
-// og:image (measured 2026-11-03).
-// Contract: images, then the guesses; on a landlord's page only the images
-// of kind "share". images that is not a list counts as none.
-function homepageCandidates(images, homepage) {
+// The Sky Media homepages use the same tab icon for different stations.
+// Each channel page names its own artwork in the network's station directory.
+function skyChannelPage(home, stationName) {
+    const channel = /^https:\/\/(skyplus|retrofm|relaxfm)\.sky\.ee\/?$/i.exec(String(home || ""));
+    const name = String(stationName || "").trim().toLowerCase().replace(/\s+(?:estonia|eesti)$/, "").replace(/\s+/g, "");
+    return channel !== null && name === channel[1].toLowerCase();
+}
+
+function skyNetworkIcon(url) {
+    return /^https?:\/\/(?:(?:skyplus|retrofm|relaxfm)\.)?sky\.ee\/favicon-96x96\.png$/i.test(String(url || ""));
+}
+
+function skyStationImage(url) {
+    return /^https:\/\/sky\.ee\/storage\/radio-stations\/[^?#]+\.(?:png|webp|jpe?g)$/i.test(url);
+}
+
+// A hosted station's social image belongs to its page. The host's own
+// icons belong to every station on it. Independent homepages can also
+// offer their icon links and standard icon paths.
+function homepageCandidates(images, homepage, stationName) {
     var home = webUrlOrEmpty(homepage);
     var list = Array.isArray(images) ? images : [];
     if (landlordPage(home))
         return list.filter(function(c) { return c !== null && typeof c === "object" && c.kind === "share"; });
+    if (skyChannelPage(home, stationName)) {
+        list = list.map(c => {
+            if (c?.kind === "share" && skyStationImage(c.url))
+                return { url: c.url, kind: "station" };
+            return c;
+        });
+    }
     return list.concat(wellKnownIcons(originOf(home)));
 }
 
@@ -443,9 +609,9 @@ function _bmpHeader(b) {
 // the picture must also say its size, or be an SVG or a bitmap, the two
 // formats imageSize does not read. Bytes that are no list give
 // { image: false, size: null }.
-function logoVerdict(buf, strict) {
+function logoVerdict(buf, strict, requirePngEnd) {
     var size = null;
-    if (!looksLikeImageBytes(buf)) return { image: false, size: null };
+    if (!looksLikeImageBytes(buf) || (requirePngEnd && !hasPngEnd(buf))) return { image: false, size: null };
     size = imageSize(buf);
     // looksLikeImageBytes has vouched for the bytes, so "<" is an SVG and
     // "BM" a bitmap, each held to a check as tight as a size.
@@ -516,6 +682,13 @@ function _be16(b, i) {
 // turns a width with its top bit set into a negative number.
 function _be32(b, i) {
     return ((b[i] * 256 + b[i + 1]) * 256 + b[i + 2]) * 256 + b[i + 3];
+}
+
+// PNG signature followed by a file ending with the zero-length IEND and its CRC.
+function hasPngEnd(b) {
+    const end = b.length - 12;
+    return end >= 33 && _be32(b, 0) === 0x89504e47 && _be32(b, 4) === 0x0d0a1a0a
+        && _be32(b, end) === 0 && _tag(b, end + 4) === "IEND" && _be32(b, end + 8) === 0xae426082;
 }
 
 function _le32(b, i) {
@@ -630,13 +803,16 @@ function bestLogo(found) {
 //   7. Google's icon service
 function probeOrder(candidates) {
     var lanes = [[], [], [], [], [], [], [], []], seen = {}, out = [], c = null, u = "", lane = 0;
+    const hasChannelLogo = (candidates || []).some(candidate => candidate?.kind === "station");
     for (var i = 0; candidates && i < candidates.length; i++) {
         c = candidates[i];
         if (!c || typeof c.url !== "string" || c.url === "") continue;
         u = c.url;
         // The logo the row already has goes first, whatever its address, so
         // it is weighed against every find and kept on a tie.
+        if (c.kind === "current" && hasChannelLogo && skyNetworkIcon(u)) { lanes[1].push(u); continue; }
         if (c.kind === "current") { lanes[0].push(u); continue; }
+        if (c.kind === "station") { lanes[0].push(u); continue; }
         if (/google\.com\/s2\/favicons/i.test(u)) lane = 7;
         else if (tinyLogoUrl(u)) lane = 6;
         else if (c.kind === "page") lane = 1;

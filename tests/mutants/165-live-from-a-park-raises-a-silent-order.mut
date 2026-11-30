@@ -6,17 +6,19 @@ summary:
 
 history:
   The relay's UP refuses to play over a park, so the order stood with no
-  sound and the network's return put the station on by itself.
+  sound and the network's return put the station on by itself. The press
+  ends the park since 2026.45; this is the order raised with the park kept.
 
 target:
   package/contents/ui/main.qml
 
 find:
-          if (timeshift.shifted && !root._tsPaused && root._previewUrl === "") _orderGiven();
+          if (timeshift.shifted || timeshift.shiftPosMs >= 0) { root._tsPaused = false; if (root._previewUrl === "") _orderGiven(); }
 
 replace:
-          if (timeshift.shifted || !root._tsPaused || root._previewUrl === "") _orderGiven();
+          if (timeshift.shifted || timeshift.shiftPosMs >= 0) { if (root._previewUrl === "") _orderGiven(); }
 
 expect:
-  Killed by tests/test_invariants.py::test_a_person_giving_the_order_dates_it_afresh.
+  Killed by tests/test_invariants.py::test_a_person_giving_the_order_dates_it_afresh,
+  and by tests/test_relay_roads.py::test_relay_roads, which walks the press.
   Line-neutral.

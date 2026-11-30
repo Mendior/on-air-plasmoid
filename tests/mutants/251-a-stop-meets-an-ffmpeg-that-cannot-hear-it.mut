@@ -16,10 +16,10 @@ target:
   package/contents/ui/RecordingEngine.qml
 
 find:
-              + " then kill -TERM \"$p\"; else kill -INT \"$p\"; fi; } 2>/dev/null; true");
+                + " then kill -TERM \"$p\"; else kill -INT \"$p\"; fi;";
 
 replace:
-              + " then kill -INT \"$p\"; else kill -INT \"$p\"; fi; } 2>/dev/null; true");
+                + " then kill -INT \"$p\"; else kill -INT \"$p\"; fi;";
 
 expect:
   Killed by tests/qml/tst_recordingengine.qml::test_a_stop_sends_the_signal_the_process_can_hear

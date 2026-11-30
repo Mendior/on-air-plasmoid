@@ -52,6 +52,8 @@ KCM.SimpleKCM {
     property alias cfg_showTimersTab: timersTabCheck.checked
     property alias cfg_showSearchRow: searchRowCheck.checked
     property alias cfg_showDiscoveryRow: discoveryRowCheck.checked
+    property alias cfg_showExtraDirectories: extraDirectoryCheck.checked
+    property alias cfg_showLiveSongSearch: liveSongCheck.checked
     property alias cfg_showReorderHandles: reorderCheck.checked
     property alias cfg_compactRows: compactRowsCheck.checked
     property alias cfg_showStationsTab: stationsTabCheck.checked
@@ -155,6 +157,15 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: discoveryRowCheck
             text: i18n("Discovery row (Trending, country, genres)")
+        }
+        QQC2.CheckBox {
+            id: extraDirectoryCheck
+            text: i18n("Show additional station directories")
+            checked: true
+        }
+        QQC2.CheckBox {
+            id: liveSongCheck
+            text: i18n("Search for a song on the radio")
         }
         QQC2.CheckBox {
             id: reorderCheck

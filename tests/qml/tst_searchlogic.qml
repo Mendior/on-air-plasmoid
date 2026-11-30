@@ -65,6 +65,14 @@ TestCase {
         compare(SL.urlKey("HTTP://host.fm/play/?id=7#now"), "host.fm/play?id=7#now");
     }
 
+    function test_laut_station_mount_matches_its_own_stream_host() {
+        compare(SL.urlKey("https://1slowradio.stream.laut.fm/1_slowradio"), "stream.laut.fm/1_slowradio")
+        compare(SL.urlKey("https://001rock.stream.laut.fm/-001rock"), "stream.laut.fm/-001rock")
+        compare(SL.urlKey("https://80s.stream.laut.fm/80s/"), SL.urlKey("http://stream.laut.fm/80s"))
+        verify(SL.urlKey("https://80s.stream.laut.fm/other") !== SL.urlKey("https://stream.laut.fm/other"))
+        verify(SL.urlKey("https://stream.laut.fm/80s?feed=2") !== SL.urlKey("https://80s.stream.laut.fm/80s"))
+    }
+
     function test_what_names_another_stream_is_another_key() {
         verify(SL.urlKey("http://host.fm/Live") !== SL.urlKey("http://host.fm/live"));   // a mount's case counts
         verify(SL.urlKey("http://host.fm/play?id=1") !== SL.urlKey("http://host.fm/play?id=2"));
@@ -110,6 +118,139 @@ TestCase {
         compare(SL.kbps(8000), 8);
         compare(SL.kbps(null), 0);
         compare(SL.kbps("x"), 0);
+        const high = SL.audioQuery("6000+ kb/s");
+        for (const invalid of ["6144bad", "6.144e3", "9".repeat(320), -6144, 6144.25, [6144], true]) {
+            compare(SL.kbps(invalid), 0, String(invalid));
+            verify(!SL.audioMatches({bitrate: invalid, codec: "FLAC"}, high), String(invalid));
+        }
+        compare(SL.kbps(" 320000 "), 320);
+    }
+
+    function test_only_the_playable_address_can_identify_a_fixed_bitrate() {
+        const fi = "https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8"
+        const schema = SL.audioQuery("AAC 256 kb/s")
+        verify(SL.audioMatches({hostname: fi}, schema), "A saved station can predate the catalogue rate")
+        verify(!SL.audioMatches({url_resolved: "https://elsewhere.example/other.m3u8", url: fi}, schema))
+        verify(!SL.audioMatches({url: fi.replace("nelonenmedia.fi/", "nelonenmedia.fi.example/")}, schema))
+        verify(!SL.audioMatches({url: fi.replace("-256000", "")}, schema))
+    }
+
+    function test_global_encoder_lookup_requires_a_distinct_name_and_exact_rate() {
+        function params(query, name) { return SL.audioParams(SL.audioQuery(query), "", name); }
+        compare(params("Groove FM AAC 128 kb/s", "Groove FM"), "");
+        verify(params("256 kb/s", "").includes("bitrateMin="));
+        verify(params("rock 256 kb/s", "rock").includes("bitrateMin="));
+        verify(params("radio online 256 kb/s", "radio online").includes("bitrateMin="));
+        verify(params("...!! 256 kb/s", "...!!").includes("bitrateMin="));
+        verify(params("Smooth Jazz 256 kb/s", "Smooth Jazz").includes("bitrateMin="));
+        verify(params("HitMix >=128 kb/s", "HitMix").includes("bitrateMin="));
+        verify(params("HitMix MP3 256 kb/s", "HitMix").includes("codec=MP3"));
+        verify(params("HitMix 320 kb/s", "HitMix").includes("bitrateMin="));
+    }
+
+    function test_audio_terms_keep_the_station_and_country_searchable() {
+        var raw = "Radio City in Finland 128 kb/s";
+        var spec = SL.audioQuery(raw);
+        var scope = SL.scopedQuery(spec ? spec.text : raw, word => word.toLowerCase() === "finland" ? "FI" : "");
+        verify(scope && scope.cc === "FI" && scope.text === "Radio City",
+               "A bitrate after the country must preserve the station and country");
+        compare(spec, {text: "Radio City in Finland", min: 128, max: 128, codec: ""});
+        compare(SL.audioQuery("FLAC in Finland").text, "Finland");
+        compare(SL.audioQuery("128 kb/s in Soome").text, "Soome");
+        compare(SL.audioQuery("jazz FLAC in Finland").text, "jazz in Finland");
+        compare(SL.audioQuery("FLAC in Flames").text, "in Flames");
+        compare(SL.audioQuery("FLAC in Portugal", word => word === "Portugal" ? "PT" : "").text, "Portugal");
+    }
+
+    function test_audio_query_operators_units_and_codes() {
+        function check(input, text, min, max, codec) {
+            compare(SL.audioQuery(input), {text: text, min: min, max: max, codec: codec}, input);
+        }
+        check("320kbps", "", 320, 320, "");
+        check("SOOME 128 KBPS", "SOOME", 128, 128, "");
+        check("6 MBPS FLAC", "", 6000, 6000, "FLAC");
+        check(">=320 KBIT/S", "", 320, 0, "");
+        check("128 KB/S", "", 128, 128, "");
+        check("6 MB/S", "", 6000, 6000, "");
+        check("≥320 kbit/s jazz", "jazz", 320, 0, "");
+        check("Radio 2 >= 320 kb/s", "Radio 2", 320, 0, "");
+        check("FLAC 6000+ kb/s", "", 6000, 0, "FLAC");
+        check("<=128 kb/s", "", 0, 128, "");
+        check("rock ≤ 0.128 Mbps", "rock", 0, 128, "");
+        check("128–320 kb/s MP3", "", 128, 320, "MP3");
+        check("128-320kbps", "", 128, 320, "");
+        check("6 Mb/s", "", 6000, 6000, "");
+        check("1.001-4,095 Mb/s", "", 1001, 4095, "");
+        check("opus", "", 0, 0, "OPUS");
+        check("Radio AAC+ Finland", "Radio Finland", 0, 0, "AAC+");
+        for (var raw of ["Radio 320", "Radio 2", "Superflac", "OpusRadio", "0 kb/s",
+                         "320-128 kb/s", "2 MB/s", "128 kB/s", "4 mB/S", "-32 kb/s", "32 kbpsx",
+                         "< 320 kb/s", ">=128-320 kb/s", "320 kb/s 128 kb/s", "OPUS FLAC", null])
+            compare(SL.audioQuery(raw), null, String(raw));
+    }
+
+    // The Search settings page prints a row's rate as "128 kBit/s". Typed
+    // back into the search it was looked for as a station name.
+    function test_the_unit_the_settings_page_prints_is_a_bitrate() {
+        function check(input, text, min, max, codec) {
+            compare(SL.audioQuery(input), {text: text, min: min, max: max, codec: codec}, input);
+        }
+        check("128 kBit/s", "", 128, 128, "");
+        check("jazz 320 kBit/s", "jazz", 320, 320, "");
+        check(">=320 KBit/s FLAC", "", 320, 0, "FLAC");
+        check("6 MBit/s", "", 6000, 6000, "");
+        check("1.5 mBit/s", "", 1500, 1500, "");
+        // A capital B without the "it" is bytes, and half a unit is none.
+        for (var raw of ["128 kB/s", "128 KB/s", "2 MB/s", "128 kBIT/S", "128 kBit", "128 kBits/s"])
+            compare(SL.audioQuery(raw), null, raw);
+    }
+
+    function test_audio_limits_accept_the_same_row_in_either_directory_unit() {
+        var exact = SL.audioQuery("320 kb/s");
+        var ceiling = SL.audioQuery("<=128 kb/s");
+        var high = SL.audioQuery("FLAC 6000+ kb/s");
+        for (var n of [320, "320", " 320 ", 319500, 320000, 320499])
+            verify(SL.audioMatches({bitrate: n, codec: "MP3"}, exact), String(n));
+        for (var fail of [null, 0, 128, 319499, 320500, "320wrong", [320]])
+            verify(!SL.audioMatches({bitrate: fail, codec: "MP3"}, exact), String(fail));
+        verify(!SL.audioMatches({bitrate: 0, codec: "MP3"}, ceiling));
+        verify(SL.audioMatches({bitrate: 128499, codec: "MP3"}, ceiling));
+        verify(SL.audioMatches({name: "Radio Club 80 Trance FLAC", bitrate: 6144, codec: "OGG"}, high));
+        verify(!SL.audioMatches({name: "Unknown", bitrate: 6144, codec: "OGG"}, high));
+        verify(!SL.audioMatches({name: "FLAC", bitrate: 6741, codec: "AAC,H.264"}, SL.audioQuery("6000+ kb/s")));
+        verify(SL.audioMatches({bitrate: 0, codec: "AAC+"}, SL.audioQuery("aac+")));
+        verify(!SL.audioMatches({bitrate: 128, codec: "AAC"}, SL.audioQuery("aac+")));
+        compare(SL.audioParams(exact), "&bitrateMin=320&bitrateMax=320499");
+        compare(SL.audioParams(ceiling), "&bitrateMin=1&bitrateMax=128499");
+        compare(SL.audioParams(high), "&bitrateMin=6000");
+        compare(SL.audioParams(SL.audioQuery("FLAC")), "&codec=FLAC");
+        compare(SL.audioParams(SL.audioQuery("Club 80 FLAC")), "");
+        compare(SL.audioParams(SL.audioQuery("aac+")), "&codec=AAC%2B");
+        compare(SL.audioParams(null), "");
+    }
+
+    function test_flac_can_be_identified_from_the_stream_path_or_station_name() {
+        const flac = SL.audioQuery("FLAC");
+        const high = SL.audioQuery("6000+ kb/s FLAC");
+        const retro = {name: "Radio Club 80: Retro", codec: "ogg", bitrate: 6144,
+                       hostname: "https://stream.radioclub80.cl:8022/retro80.flac"};
+        verify(SL.audioMatches(retro, high), "The saved Retro feed plays FLAC");
+        verify(SL.audioMatches(retro, flac));
+        const intense = {name: "Intense Radio #HQ# FLAC", hostname: "https://secure.live-streams.nl/flac.ogg"};
+        verify(SL.audioMatches(intense, flac), "Older saved stations may have no codec field");
+        verify(!SL.audioMatches(intense, high));
+        for (const field of ["url_resolved", "url"]) {
+            const row = {name: "Radio", codec: "UNKNOWN", bitrate: 6144};
+            row[field] = "https://stream.example/radio.FLAC?radio=1#play";
+            verify(SL.audioMatches(row, high), field);
+            row.bitrate = 0;
+            verify(!SL.audioMatches(row, high), field);
+        }
+        for (const fake of ["https://station.flac", "https://station.flac/stream",
+                            "https://station.example/play?name=/show.flac", "https://station.example/play#song.flac"])
+            verify(!SL.audioMatches({name: "Radio", url_resolved: fake, codec: "OGG"}, flac), fake);
+        for (const codec of ["AAC", "MP3"])
+            verify(!SL.audioMatches({name: "Radio FLAC", hostname: retro.hostname, codec: codec}, flac), codec);
     }
 
     readonly property string byBitrate:
@@ -582,10 +723,14 @@ TestCase {
     }
 
     function test_probe_verdict_reads_the_status_line() {
-        compare(SL.probeVerdict(200), 1);    // a live mount
-        compare(SL.probeVerdict(206), 1);
+        compare(SL.probeVerdict(200, "text/html; charset=UTF-8"), -1); // login or error page
+        compare(SL.probeVerdict(200, ""), -1);
+        compare(SL.probeVerdict(302, "audio/mpeg"), -1);
+        compare(SL.probeVerdict(200, "audio/mpeg"), 1);
+        compare(SL.probeVerdict(206, "application/ogg"), 1);
+        compare(SL.probeVerdict(200, "application/vnd.apple.mpegurl"), 1);
         compare(SL.probeVerdict(404), 0);    // a dead mount, definitively
-        compare(SL.probeVerdict(403), 0);    // geo-blocks read as forbidden
+        compare(SL.probeVerdict(403), -1);   // a restriction on the request
         compare(SL.probeVerdict(410), 0);
         compare(SL.probeVerdict(429), -1);   // a throttle is not a death certificate
         compare(SL.probeVerdict(460), -1);   // CDN rate limiter, measured live
@@ -1147,6 +1292,10 @@ TestCase {
         compare(SL.countryCode("Portugal", SL.countryAliases(), first), "")
         compare(SL.countryCode("Portugal", SL.countryAliases(), later), "PT")
         verify(SL.readingKey("portugal", "all", _ccWith(first)) !== SL.readingKey("portugal", "all", _ccWith(later)))
+        verify(SL.readingKey("Portugal 320 kb/s", "all", _ccWith(first)) !==
+               SL.readingKey("Portugal 320 kb/s", "all", _ccWith(later)), "A bitrate must preserve a newly available country")
+        compare(SL.readingKey("FLAC in Portugal", "all", _ccWith(later)),
+                SL.readingKey("Portugal", "all", _ccWith(later)), "A new country matches the whole query")
         verify(SL.readingKey("Portugal", "country", _ccWith(first)) !== SL.readingKey("Portugal", "country", _ccWith(later)))
         // A fence the list makes readable is a new reading too, either way.
         verify(SL.readingKey("fado in portugal", "all", _ccWith(first)) !== SL.readingKey("fado in portugal", "all", _ccWith(later)))
@@ -1296,6 +1445,15 @@ TestCase {
         // A candidate sharing no words at all never qualifies.
         compare(SL.downloadPick("Great Spirit", ["Something Else Entirely"]), -1)
         compare(SL.downloadPick("anything", []), -1)
+    }
+
+    function test_download_pick_respects_an_explicit_recording_version() {
+        const query = "Moloko - Sing It Back (Boris Musical Mix)"
+        const other = ["Moloko - Sing It Back (Original Mix)", "Other Band - Sing It Back (Boris Musical Mix)",
+                       "Moloko - A Different Song (Boris Musical Mix)"]
+        compare(SL.downloadPick(query, other), -1)
+        compare(SL.downloadPick(query, other.concat(["Moloko – Sing It Back • Boris Musical Mix [Audio]"])), 3)
+        compare(SL.downloadPick("Sing It Back", ["Sing It Back"]), 0)
     }
 
     function test_country_display_name_only_trusts_an_exact_locale() {

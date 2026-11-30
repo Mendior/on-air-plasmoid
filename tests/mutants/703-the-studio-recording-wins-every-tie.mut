@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let the first sleeve win even when another row names the recording on air.
+
+history:
+  Queen's studio and Live Aid recordings shared the same stripped title.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+          score = score * 2 + (te === 3 && wanted === artFold(c.title) ? 1 : 0);
+
+replace:
+          score = score * 2;
+
+expect:
+  Killed by tests/qml/tst_artpick.qml::test_the_named_recording_wins_over_another_edition_of_the_song.

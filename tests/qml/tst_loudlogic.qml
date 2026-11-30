@@ -725,6 +725,11 @@ TestCase {
         compare(LL.buildEnd("/run/a b/it's.loud7", 7), ": LD_END; rm -f '/run/a b/it'\\''s.loud7'; true # 7")
     }
 
+    function test_a_playlist_address_stays_on_one_descriptor_line() {
+        var q = ask({url: "https://radio.example/live.m3u8?name=one\ntwo"});
+        compare(q, {write: "", run: ""});
+    }
+
     function test_no_command_is_made_of_half_a_question() {
         var none = { write: "", run: "" };
         compare(LL.buildAsk(null), none)

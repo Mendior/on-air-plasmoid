@@ -39,6 +39,71 @@ TestCase {
         compare(rows[1].active, true)
     }
 
+    function test_personal_stations_match_separate_words_without_the_directory() {
+        var stations = [_st("Rádio Nova 2"), _st("Radio Nova 24"), _st("Nova")]
+        var favs = ["Rádio Nova 2", "Radio Nova 24"]
+        for (var favOnly of [false, true]) {
+            compare(_names(RL.buildFilteredRows(stations, favs, "nova 2 radio", favOnly)), ["Rádio Nova 2"])
+            compare(_names(RL.buildFilteredRows(stations, favs, "nova 2", favOnly)), ["Rádio Nova 2", "Radio Nova 24"])
+            compare(_names(RL.buildFilteredRows(stations, favs, "nova missing", favOnly)), [])
+        }
+    }
+
+    function test_saved_stations_match_the_audio_format_and_rate() {
+        const radio = [
+            {name: "Folk", hostname:"https://folk.example", bitrate:320000, codec:"MP3"},
+            {name: "Folk low", hostname:"https://low.example", bitrate:64, codec:"MP3"},
+            {name: "Folk 320 kb/s", hostname:"https://unknown.example", bitrate:0, codec:"AAC"},
+            {name: "Club 80 Trance FLAC", hostname:"https://trance.example", bitrate:6144, codec:"OGG"}
+        ]
+        compare(_names(RL.buildFilteredRows(radio, [], "320 kb/s", false)), ["Folk"])
+        compare(_names(RL.buildFilteredRows(radio, [], "Folk 320 kb/s MP3", false)), ["Folk"])
+        compare(_names(RL.buildFilteredRows(radio, [], "6000+ kb/s", false)), ["Club 80 Trance FLAC"])
+        compare(_names(RL.buildFilteredRows(radio, ["Folk low", "Folk"], "MP3", true)), ["Folk low", "Folk"])
+    }
+
+    // "Opus", "MP3" and "FLAC" are words stations are named with. The saved
+    // list shows a row for what it is called before asking what it sends.
+    readonly property var _namedAfterSound: [
+        {name: "Opus 94 Klassik", hostname: "https://klassik.example", bitrate: 128, codec: "MP3"},
+        {name: "Opus 94", hostname: "https://opus94.example", bitrate: 128, codec: "MP3"},
+        {name: "Radio Opus", hostname: "https://radioopus.example", bitrate: 192, codec: "AAC"},
+        {name: "MP3 Hits", hostname: "https://hits.example", bitrate: 96, codec: "AAC+"},
+        {name: "Jazz FM", hostname: "https://jazz.example", bitrate: 128, codec: "MP3"},
+        {name: "Jazz Lossless", hostname: "https://lossless.example", bitrate: 900, codec: "FLAC"},
+        {name: "Talk 94", hostname: "https://talk.example", bitrate: 64, codec: "OPUS"},
+        {name: "Folk 320 kb/s", hostname: "https://folk.example", bitrate: 0, codec: "AAC"},
+        {name: "Folk", hostname: "https://folk320.example", bitrate: 320, codec: "MP3"}
+    ]
+    function test_a_codec_word_in_a_saved_name_does_not_hide_the_station_data() {
+        return [
+            {tag: "the name in full", typed: "opus 94", shown: ["Opus 94", "Opus 94 Klassik", "Talk 94"]},
+            {tag: "in capitals and spaces", typed: "  OPUS  94 ", shown: ["Opus 94", "Opus 94 Klassik", "Talk 94"]},
+            {tag: "the word last", typed: "radio opus", shown: ["Radio Opus"]},
+            {tag: "the word first", typed: "mp3 hits", shown: ["MP3 Hits"]},
+            {tag: "the word alone", typed: "opus", shown: ["Opus 94 Klassik", "Opus 94", "Radio Opus", "Talk 94"]}
+        ]
+    }
+    function test_a_codec_word_in_a_saved_name_does_not_hide_the_station(data) {
+        compare(_names(RL.buildFilteredRows(_namedAfterSound, [], data.typed, false)), data.shown)
+    }
+    function test_a_name_typed_in_full_is_found_among_the_favourites_too() {
+        const favs = ["Talk 94", "Opus 94", "Jazz FM"]
+        compare(_names(RL.buildFilteredRows(_namedAfterSound, favs, "opus 94", true)), ["Opus 94", "Talk 94"])
+    }
+    function test_sound_words_outside_the_name_still_filter_by_sound_data() {
+        return [
+            {tag: "a codec after a genre", typed: "jazz FLAC", shown: ["Jazz Lossless"]},
+            {tag: "a codec no name holds", typed: "aac", shown: ["Radio Opus", "Folk 320 kb/s"]},
+            {tag: "a rate alone", typed: "320 kb/s", shown: ["Folk"]},
+            {tag: "a rate after a name", typed: "folk 320 kb/s", shown: ["Folk"]},
+            {tag: "a rate and a codec", typed: "Folk 320 kb/s MP3", shown: ["Folk"]}
+        ]
+    }
+    function test_sound_words_outside_the_name_still_filter_by_sound(data) {
+        compare(_names(RL.buildFilteredRows(_namedAfterSound, [], data.typed, false)), data.shown)
+    }
+
     function test_filter_is_fold_blind_like_the_search() {
         var rows = RL.buildFilteredRows(
             [_st("Sõbra Raadio"), _st("Radio Nova")], [], "sobra", false)
@@ -82,6 +147,39 @@ TestCase {
             [_st("Jazz FM"), _st("Rock FM")], ["Rock FM", "Jazz FM"], "jazz", true)
         compare(rows.length, 1)
         compare(rows[0].name, "Jazz FM")
+    }
+
+    function test_exact_station_name_leads_filtered_stations_and_favorites() {
+        const list = [_st("Hitmix Estonia"), _st("HitMix"), _st("HitMix Brasil")]
+        const fav = ["HitMix Brasil", "Hitmix Estonia", "HitMix"]
+        for (const only of [false, true]) {
+            const rows = RL.buildFilteredRows(list, fav, "  hItMix ", only)
+            compare(_names(rows), only ? ["HitMix", "HitMix Brasil", "Hitmix Estonia"]
+                                       : ["HitMix", "Hitmix Estonia", "HitMix Brasil"])
+            compare(rows[0].originalIndex, 1)
+            compare(_names(RL.buildFilteredRows(list, fav, "", only)), only ? fav : _names(list))
+            compare(_names(RL.buildFilteredRows(list, fav, "hitm", only)), only ? fav : _names(list))
+        }
+        compare(_names(RL.buildFilteredRows([_st("Võmba FM Gold"), _st("Võmba FM")], [], "vomba fm", false)),
+                ["Võmba FM", "Võmba FM Gold"])
+    }
+
+    function test_one_swapped_letter_pair_recalls_a_whole_saved_name() {
+        const list = [_st("Hitmix Estonia"), _st("HitMix")]
+        const directory = list.map(s => ({url: s.hostname}))
+        compare(_names(RL.buildFilteredRows(list, [], "hitmxi", false)), ["HitMix"])
+        compare(_names(RL.buildFilteredRows(list, [], "hitmxi", false, directory)), ["HitMix", "Hitmix Estonia"])
+        compare(_names(RL.buildFilteredRows(list, ["Hitmix Estonia"], "hitmxi", true)), [])
+        compare(_names(RL.buildFilteredRows(list, ["Hitmix Estonia", "HitMix"], "hitmxi", true)), ["HitMix"])
+        const literal = [_st("HitMix"), _st("Hitmxi Gold"), _st("Hitmxi")]
+        compare(_names(RL.buildFilteredRows(literal, [], "hitmxi", false)), ["Hitmxi", "Hitmxi Gold"])
+        compare(_names(RL.buildFilteredRows(literal.slice(0, 2), [], "hitmxi", false)), ["Hitmxi Gold"])
+        const shortNames = [_st("IQ"), _st("QI"), _st("NRJ"), _st("NJR"), _st("Gold"), _st("Glod")]
+        for (const item of shortNames)
+            compare(_names(RL.buildFilteredRows(shortNames, [], item.name, false)), [item.name])
+        compare(_names(RL.buildFilteredRows([_st("Radio 12")], [], "Radio 21", false)), [])
+        compare(_names(RL.buildFilteredRows(list, [], "htimxi", false)), [])
+        compare(_names(RL.buildFilteredRows([_st("Abced"), _st("Acbde")], [], "abcde", false)), [])
     }
 
     // ── buildFilteredRows: stations the directory's answer named ─────────
@@ -464,6 +562,15 @@ TestCase {
         var m = RL.mergeExternal(base, cur, ext, _norm)
         compare(_hosts(m.rows), "A@a,N@n,P@p")
         verify(m.changed)
+    }
+
+    function test_the_popups_reorder_keeps_a_local_add_in_its_slot() {
+        const base = [_row("A", "a"), _row("B", "b"), _row("C", "c")]
+        const cur = [base[0], _row("New", "n"), base[1], base[2]]
+        const ext = [base[2], base[0], base[1]]
+        const merged = RL.mergeExternal(base, cur, ext, _norm)
+        compare(_hosts(merged.rows), "C@c,New@n,A@a,B@b")
+        verify(merged.changed)
     }
 
     function test_merge_follows_a_deletion_outside_and_reports_nothing_when_nothing_moved() {

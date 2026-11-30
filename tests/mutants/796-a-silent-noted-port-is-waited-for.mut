@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A direct try waits for a port that accepts the connection and sends nothing.
+
+history:
+  Without its own limit the try sits until curl gives up on a stalled
+  transfer, half a minute, before the saved address is asked.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+                  reader.settimeout(SHORTCUT_WAIT)
+
+replace:
+                  reader.settimeout(None)
+
+expect:
+  Killed by tests/test_flac_shortcut.py::test_a_remembered_port_that_never_answers_costs_a_bounded_wait.

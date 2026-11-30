@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Repairing the selected station during backoff replays its former neighbour.
+
+history:
+  Daytime and Night programme once shared a mount. The listener repaired
+  Night programme during backoff, but Daytime still matched the old address.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (nameMatches === 1 && namedAt === lastPlay) byUrl = namedAt;
+
+replace:
+          if (byUrl < 0 && nameMatches === 1 && namedAt === lastPlay) byUrl = namedAt;
+
+expect:
+  Killed by test_editing_the_selected_mount_during_recovery.

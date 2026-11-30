@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Bind the codec chip's "interactive" in the delegate again.
+history:
+  The Search settings page came up blank on Frameworks older than 6.16, where Kirigami.Chip has no such property.
+target:
+  package/contents/ui/config/configSearch.qml
+find:
+                          Component.onCompleted: root._stillChip(codecChip)
+replace:
+                          interactive: false
+expect:
+  Killed by tests/test_invariants.py::test_no_chip_is_bound_to_interactive.

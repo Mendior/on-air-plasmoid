@@ -314,6 +314,18 @@ TestCase {
         verify(!AL.shouldRetime({ nextRun: ms(2026, 7, 14, 7, 0) }, now))
     }
 
+    function test_once_alarm_keeps_the_departure_date_across_midnight() {
+        // 00:30 on 15 July at UTC+10, already 14 July in the arriving zone.
+        var entry = { hh: 0, mm: 30, repeat: "once", weekday: 3,
+                      nextRun: Date.UTC(2026, 6, 14, 14, 30) }
+        var now = ms(2026, 7, 14, 0, 10)
+        compare(AL.retimeForZone(entry, now, -600), ms(2026, 7, 15, 0, 30))
+        // 23:30 on 14 July at UTC-12 is already 15 July at UTC.
+        entry = { hh: 23, mm: 30, repeat: "once", weekday: 2,
+                  nextRun: Date.UTC(2026, 6, 15, 11, 30) }
+        compare(AL.retimeForZone(entry, now, 720), ms(2026, 7, 14, 23, 30))
+    }
+
     function test_retime_gate_keeps_an_entry_a_zone_shift_could_save() {
         // 90 min stale in the old zone: westward travel of two hours means
         // the wall-clock promise is still genuinely ahead where the machine
@@ -325,6 +337,15 @@ TestCase {
                                ms(2026, 7, 14, 7, 0)))
         // A malformed instant keeps the old road: sanitize revives it.
         verify(AL.shouldRetime({ nextRun: 0 }, ms(2026, 7, 14, 7, 0)))
+    }
+
+    function test_a_long_recordings_window_can_survive_a_westward_flight() {
+        // Thirty hours after the old start can be six hours after the
+        // new one. A twelve-hour broadcast still has six hours left.
+        var start = Date.UTC(2026, 6, 14, 0)
+        var entry = { repeat: "once", durationMin: 720, nextRun: start }
+        verify(AL.shouldRetime(entry, start + 30 * 3600000))
+        verify(!AL.shouldRetime(entry, start + 40 * 3600000))
     }
 
     // ── sanitizeAlarms ────────────────────────────────────────────────────

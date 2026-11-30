@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Show every saved station when only a bitrate was typed.
+
+history:
+  A saved station named after a stream quality appeared even when its bitrate
+  was unknown, while a station with a matching number was missing.
+
+target:
+  package/contents/ui/ReorderLogic.js
+
+find:
+          if (audio && !byName && !found[idx] && !SearchLogic.audioMatches(station, audio)) return
+
+replace:
+          if (audio && filter !== "" && !byName && !found[idx] && !SearchLogic.audioMatches(station, audio)) return
+
+expect:
+  Killed by tests/qml/tst_reorderlogic.qml::test_saved_stations_match_the_audio_format_and_rate.

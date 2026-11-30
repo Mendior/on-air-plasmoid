@@ -10,6 +10,8 @@
 // what the page holds and nothing stale.
 import QtQuick
 import QtTest
+import QtQuick.Controls as Controls
+import org.kde.kirigami as Kirigami
 
 TestCase {
     id: tc
@@ -102,6 +104,160 @@ TestCase {
 
     function names(page) {
         return page.getServersArray().map(function(s) { return s.name + (s.favicon ? "+logo" : "") }).join(",")
+    }
+
+    function test_save_after_popup_reorder_data() {
+        return [{ tag: "rename only", ownOrder: false }, { tag: "own reorder", ownOrder: true }]
+    }
+
+    function test_save_after_popup_reorder(data) {
+        var page = open(three)
+        page.view.model.setProperty(0, "name", "Renamed")
+        if (data.ownOrder) page.view.model.move(1, 0, 1)
+        page._edited()
+        var rows = JSON.parse(three)
+        plasmoid.configuration.servers = JSON.stringify([rows[0], rows[2], rows[1]])
+        savePageFirst(page)
+        var saved = JSON.parse(plasmoid.configuration.servers).map(row => row.name).join(",")
+        page.destroy()
+        compare(saved, data.ownOrder ? "Beta,Renamed,Gamma" : "Renamed,Gamma,Beta")
+    }
+
+    function test_station_address_data() {
+        return [
+            { tag: "mistyped Vorbis", url: "httpsÖ--ogg.theradio.cc-", ok: false },
+            { tag: "missing host", url: "https:///stream", ok: false },
+            { tag: "bad port", url: "https://radio.example:99999/live", ok: false },
+            { tag: "web", url: "https://ogg.theradio.cc/", ok: true },
+            { tag: "host pasted without its scheme", url: "radio.example:8000/live", ok: true,
+              kept: "http://radio.example:8000/live" },
+            { tag: "IP and port", url: "http://[::1]:8000/live", ok: true },
+            { tag: "other transport", url: "rtsp://radio.example/live", ok: true },
+            { tag: "local file", url: "file:///tmp/saved-radio.ogg", ok: true }
+        ]
+    }
+
+    function test_station_address(data) {
+        var page = open(three)
+        page.addServer()
+        var dialog = Array.from(page.contentData).find(o => o && o.updateOkEnabled !== undefined)
+        tryVerify(() => dialog.opened)
+        var queue = [dialog.contentItem], address
+        while (queue.length && !address) {
+            var item = queue.shift()
+            if (item.selectAll !== undefined && item.Kirigami.FormData.label === "URL:") address = item
+            else queue.push(...Array.from(item.children))
+        }
+        verify(address !== undefined)
+        address.text = data.url
+        var allowed = dialog.standardButton(Controls.Dialog.Ok).enabled
+        // A programmatic acceptance must obey the same rule as the button.
+        dialog.accept()
+        savePageFirst(page)
+        var kept = data.kept || data.url
+        var saved = JSON.parse(plasmoid.configuration.servers).some(row => row.hostname === kept)
+        page.destroy()
+        compare(allowed, data.ok)
+        compare(saved, data.ok)
+    }
+
+    function test_adding_a_hidden_search_result_restores_the_saved_station_data() {
+        return [{ tag: "hidden", active: false }, { tag: "already active", active: true }]
+    }
+
+    function openSearch(rows) {
+        plasmoid.configuration.servers = JSON.stringify(rows)
+        var c = Qt.createComponent(Qt.resolvedUrl("../../package/contents/ui/config/configSearch.qml"))
+        compare(c.status, Component.Ready, c.errorString())
+        var page = createTemporaryObject(c, tc, { width: tc.width, height: tc.height,
+            makeRequest: function() {
+                return { open: function() {}, setRequestHeader: function() {}, send: function() {}, abort: function() {} }
+            }
+        })
+        verify(page)
+        watch(page)
+        failOnWarning(/configSearch\.qml.*(?:TypeError|Unable to assign)/)
+        return page
+    }
+
+    function test_search_result_audio_labels_data() {
+        return [
+            { tag: "MP3", codec: "MP3", rate: 128, width: 580 },
+            { tag: "high bitrate FLAC", codec: "FLAC", rate: 6776, width: 960 },
+            { tag: "only codec", codec: "AAC+", rate: 0, width: 580 },
+            { tag: "only bitrate", codec: "UNKNOWN", rate: 320, width: 580 },
+            { tag: "no audio details", codec: "", rate: undefined, width: 580 }
+        ]
+    }
+
+    function test_search_result_audio_labels(data) {
+        const page = openSearch([])
+        page.parent = tc.Window.window.contentItem
+        page.width = data.width
+        page._appendRow({name: "Example FM", stationuuid: "example", codec: data.codec,
+                         bitrate: data.rate, url_resolved: "https://example.org/fm"})
+        tryVerify(() => page.view.itemAtIndex(0) !== null)
+        const row = page.view.itemAtIndex(0)
+        const items = [row], chips = []
+        while (items.length) {
+            const item = items.pop()
+            if (item instanceof Kirigami.Chip) chips.push(item)
+            else items.push(...Array.from(item.children))
+        }
+        compare(chips.length, 2)
+        const displayed = chips.filter(chip => chip.visible)
+        const expected = []
+        if (data.codec && data.codec !== "UNKNOWN") expected.push(data.codec)
+        if (data.rate) expected.push(data.rate + " kBit/s")
+        compare(displayed.length, expected.length)
+        compare(displayed.map(chip => chip.text).sort(), expected.sort())
+        for (const chip of displayed)
+            tryVerify(() => chip.labelItem.width > 0 && !chip.labelItem.truncated,
+                      1000, "The full " + chip.text + " should be readable in the station row")
+    }
+
+    function test_search_and_add_keep_the_channel_logo_data() {
+        return [
+            {tag: "Kuld", name: "Elmari Kuld", mount: "elmarikuld.aac",
+             old: "https://elmar.pleier.ee/favicons/elmar/apple-touch-icon.png",
+             logo: "https://assets.radioplayer.org/233/233134/600/600/mbklfmyd.png"},
+            {tag: "Ballaadid", name: "Elmari ballaadid", mount: "EB_elmariballaadid.aac", old: "",
+             logo: "https://assets.radioplayer.org/233/233208/600/600/mdhdt9u3.png"}
+        ]
+    }
+
+    function test_search_and_add_keep_the_channel_logo(data) {
+        const page = openSearch([])
+        const url = "https://le11.euddn.net/" + "a".repeat(352) + "/" + data.mount
+        page._appendRow({name: data.name, stationuuid: data.tag, url_resolved: url, favicon: data.old})
+        compare(page.view.model.get(0).favicon, data.logo)
+        tryVerify(() => page.view.itemAtIndex(0) !== null)
+        findChild(page.view.itemAtIndex(0), "addStationButton").clicked()
+        page.saveConfig()
+        compare(JSON.parse(plasmoid.configuration.servers)[0].favicon, data.logo)
+    }
+
+    function test_adding_a_hidden_search_result_restores_the_saved_station(data) {
+        var src = { name: "My station", hostname: "https://saved.example/stream",
+                    favicon: "", uuid: "radio-id", active: data.active }
+        var other = { name: "Another station", hostname: "https://other.example/live",
+                      favicon: "", uuid: "other-id", active: false }
+        var page = openSearch([other, src])
+        page._appendRow({ name: "Directory name", stationuuid: "radio-id", country: "FI",
+                          url_resolved: "https://other.example/live", codec: "MP3", bitrate: 128, lastcheckok: 1 })
+        tryVerify(function() { return page.view.itemAtIndex(0) !== null })
+        var button = findChild(page.view.itemAtIndex(0), "addStationButton")
+        verify(button && button.enabled)
+        button.clicked()
+        compare(page.getServersArray().length, 2)
+        compare(page.getServersArray()[0].active, false)
+        compare(page.getServersArray()[1].active, true)
+        compare(dirty, data.active ? 0 : 1)
+        page.saveConfig()
+        var saved = JSON.parse(plasmoid.configuration.servers)[1]
+        compare(saved.active, true)
+        compare(saved.hostname, src.hostname)
+        compare(saved.name, src.name)
     }
 
     function test_a_list_taken_over_from_the_popup_leaves_the_page_unchanged() {
@@ -329,7 +485,8 @@ TestCase {
     function test_the_import_line_counts_one_row_as_one_and_none_as_none() {
         var page = open(two)
         importFile(page, JSON.stringify([
-            { name: "Delta", hostname: "http://d.example/s", favicon: "", active: true }, null]))
+            { name: "Delta", hostname: "http://d.example/s", favicon: "", active: true },
+            { name: "Too long", hostname: "https://x/" + "a".repeat(2039) }]))
         compare(notice(page).text,
                 "Configuration has been loaded, but one row of the file was left out. Click 'Apply' to save changes.")
         importFile(page, JSON.stringify([
@@ -348,7 +505,7 @@ TestCase {
             { name: "Mast FLAC", hostname: "https://f.example/flac", favicon: "", active: false,
               codec: "flac", bitrate: 900, uuid: "1ee96040-bfb6-4209-9ab8-14a26ff73ad0",
               prev: "https://old.example/flac" },
-            { name: "Gamma", hostname: "http://g.example/s", favicon: "", active: true }])
+            { name: "Gamma", hostname: "https://x/" + "a".repeat(2031) + "?id=end", favicon: "", active: true }])
         var saves = [saveCfgFirst, savePageFirst]
         for (var k = 0; k < saves.length; k++) {
             var page = open(list)

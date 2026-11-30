@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A mount without a file extension hides a known codec change.
+
+history:
+  An MP3 mount was replaced by a 6144 kbit/s FLAC mount. Both directory
+  rows specified the codec, but the picker trusted the addresses alone.
+
+target:
+  package/contents/ui/StreamLogic.js
+
+find:
+          if (!_compatibleCodecs(origCodec, _audioCodec(r.codec, urlFmt))) continue;
+
+replace:
+          // Allow every pair of directory codecs.
+
+expect:
+  Killed by tests/qml/tst_streamlogic.qml::test_directory_codecs_on_mounts_with_no_extension.

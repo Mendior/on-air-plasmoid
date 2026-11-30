@@ -140,6 +140,15 @@ msgstr "चल रहा है"
 msgid "My Music"
 msgstr "My Music"
 
+#: package/contents/ui/main.qml
+msgid "Show in My Music"
+msgstr "My Music में दिखाएँ"
+
+#: package/contents/ui/FullRepresentation.qml
+#, kde-format
+msgid "File no longer in My Music: %1"
+msgstr "यह फ़ाइल अब My Music में नहीं है: %1"
+
 #: package/contents/ui/config/configAppearance.qml:132
 #: package/contents/ui/config/configAutomation.qml:57
 #: package/contents/ui/FullRepresentation.qml:5502
@@ -740,6 +749,140 @@ msgstr ""
 "कुछ नहीं मिला\n"
 "अपनी खोज बदलकर देखें"
 
+#: package/contents/ui/config/configAppearance.qml:163
+msgid "Show additional station directories"
+msgstr "स्टेशनों की अतिरिक्त निर्देशिकाएँ दिखाएँ"
+
+#: package/contents/ui/StationSearchControls.qml:58
+#: package/contents/ui/StationSearchControls.qml:59
+#: package/contents/ui/config/configAppearance.qml:168
+msgid "Search for a song on the radio"
+msgstr "रेडियो पर कोई गाना खोजें"
+
+#: package/contents/ui/LiveSongSearch.qml:11
+msgid "Find a song on air"
+msgstr "अभी रेडियो पर बज रहा गाना खोजें"
+
+#: package/contents/ui/LiveSongSearch.qml:42
+#: package/contents/ui/LiveSongSearch.qml:54
+msgid "The song directory is busy. Try again later."
+msgstr "गानों की निर्देशिका व्यस्त है। बाद में फिर कोशिश करें।"
+
+#: package/contents/ui/LiveSongSearch.qml:58
+msgid "Could not confirm what is playing."
+msgstr "इसकी पुष्टि नहीं हो सकी कि अभी क्या बज रहा है।"
+
+#: package/contents/ui/LiveSongSearch.qml:65
+#: package/contents/ui/LiveSongSearch.qml:99
+msgid "Could not read the song directory's answer."
+msgstr "गानों की निर्देशिका का जवाब पढ़ा नहीं जा सका।"
+
+#: package/contents/ui/LiveSongSearch.qml:78
+msgid "These results have expired. Search again."
+msgstr "इन नतीजों की समय-सीमा समाप्त हो गई है। फिर से खोजें।"
+
+#: package/contents/ui/LiveSongSearch.qml:93
+msgid "Enter at least two characters."
+msgstr "कम से कम दो अक्षर लिखें।"
+
+#: package/contents/ui/LiveSongSearch.qml:103
+msgid "No station currently reports a matching song."
+msgstr "फ़िलहाल किसी भी स्टेशन ने खोज से मेल खाता गाना बजने की जानकारी नहीं दी है।"
+
+#: package/contents/ui/LiveSongSearch.qml:120
+msgid "This station is no longer available for this song."
+msgstr "इस स्टेशन पर अब यह गाना उपलब्ध नहीं है।"
+
+#: package/contents/ui/LiveSongSearch.qml:127
+msgid "This station cannot record the next match."
+msgstr "इस स्टेशन से खोज से मेल खाने वाला अगला गाना रिकॉर्ड नहीं किया जा सकता।"
+
+#: package/contents/ui/LiveSongSearch.qml:151
+msgid "The song directory took too long to answer."
+msgstr "गानों की निर्देशिका ने समय पर जवाब नहीं दिया।"
+
+#: package/contents/ui/LiveSongSearch.qml:163
+msgid "Artist or song title"
+msgstr "कलाकार या गाने का नाम"
+
+#: package/contents/ui/LiveSongSearch.qml:182
+msgid "Checking the live broadcast…"
+msgstr "लाइव प्रसारण की जाँच हो रही है…"
+
+#: package/contents/ui/LiveSongSearch.qml:197
+msgid "Play %1 on %2"
+msgstr "%2 पर %1 सुनें"
+
+#: package/contents/ui/main.qml:3158
+msgid "The station is full. Waiting to retry."
+msgstr "इस स्टेशन पर अभी श्रोताओं की संख्या पूरी हो गई है। थोड़ी देर में अपने आप फिर कोशिश होगी।"
+
+#: package/contents/ui/main.qml:3167
+msgid "The station is full. Try again shortly."
+msgstr "इस स्टेशन पर अभी श्रोताओं की संख्या पूरी हो गई है। थोड़ी देर बाद फिर कोशिश करें।"
+
+#: package/contents/ui/LiveSongSearch.qml:218
+msgid "Playback unavailable"
+msgstr "चलाना उपलब्ध नहीं है"
+
+#: package/contents/ui/LiveSongSearch.qml:227
+msgid "Record next match"
+msgstr "खोज से मेल खाने वाला अगला गाना रिकॉर्ड करें"
+
+#: package/contents/ui/LiveSongSearch.qml:243
+msgid "Wait for the next matching song on this station. Keep this window open."
+msgstr "इस स्टेशन पर खोज से मेल खाने वाले अगले गाने का इंतज़ार करें। यह विंडो खुली रखें।"
+
+#: package/contents/ui/LiveSongSearch.qml:248
+msgid "Cancel recording"
+msgstr "रिकॉर्डिंग रद्द करें"
+
+#: package/contents/ui/SongCapture.qml:24
+msgid "Waiting up to one hour for the next match."
+msgstr "खोज से मेल खाने वाले अगले गाने के लिए एक घंटे तक इंतज़ार किया जाएगा।"
+
+#: package/contents/ui/SongCapture.qml:33
+msgid "Recording cancelled."
+msgstr "रिकॉर्डिंग रद्द कर दी गई।"
+
+#: package/contents/ui/SongCapture.qml:43
+msgid "Saved %1 in My Music."
+msgstr "%1 को “My Music” में सहेजा गया।"
+
+#: package/contents/ui/SongCapture.qml:45
+msgid "No complete match was received within one hour."
+msgstr "एक घंटे के भीतर खोज से मेल खाता कोई पूरा गाना नहीं मिला।"
+
+#: package/contents/ui/SongCapture.qml:47
+msgid "This station does not supply MP3 audio with song boundaries."
+msgstr "यह स्टेशन गानों के शुरू और खत्म होने के संकेतों के साथ MP3 ऑडियो नहीं देता।"
+
+#: package/contents/ui/SongCapture.qml:49
+msgid "Recording interrupted before a complete song could be saved."
+msgstr "पूरा गाना सहेजे जाने से पहले रिकॉर्डिंग बाधित हो गई।"
+
+#: package/contents/ui/LiveSongSearch.qml:253
+msgid "Data by Tuneping"
+msgstr "डेटा स्रोत: Tuneping"
+
+#: package/contents/ui/StationSearchControls.qml:25
+#: package/contents/ui/StationSearchControls.qml:27
+#: package/contents/ui/config/configSearch.qml:591
+msgid "Station directory"
+msgstr "रेडियो स्टेशन निर्देशिका"
+
+#: package/contents/ui/StationSearchControls.qml:44
+#: package/contents/ui/FullRepresentation.qml:1643
+#: package/contents/ui/FullRepresentation.qml:1965
+#: package/contents/ui/config/configSearch.qml:592
+msgid "More directories"
+msgstr "अन्य निर्देशिकाएँ"
+
+#: package/contents/ui/FullRepresentation.qml:1308
+#: package/contents/ui/config/configSearch.qml:923
+msgid "Some station directories could not be refreshed."
+msgstr "कुछ रेडियो स्टेशन निर्देशिकाएँ अपडेट नहीं हो सकीं।"
+
 #: package/contents/ui/config/configSearch.qml:474
 msgid "Search stations"
 msgstr "स्टेशन खोजें"
@@ -947,8 +1090,8 @@ msgid "Download episode for offline listening"
 msgstr "ऑफ़लाइन सुनने के लिए एपिसोड डाउनलोड करें"
 
 #: package/contents/ui/FullRepresentation.qml:1296
-msgid "Search station or country… (e.g. Finland, jazz)"
-msgstr "स्टेशन या देश खोजें… (जैसे Finland, jazz)"
+msgid "Search stations… (e.g. Finland, jazz, 320 kb/s)"
+msgstr "स्टेशन खोजें… (जैसे Finland, jazz, 320 kb/s)"
 
 #: package/contents/ui/FullRepresentation.qml:1345
 msgid "Show all stations"
@@ -1041,6 +1184,14 @@ msgstr "जवाब नहीं दे रहा"
 #: package/contents/ui/FullRepresentation.qml:2362
 msgid "%1 kb/s"
 msgstr "%1 kb/s"
+
+#: package/contents/ui/FullRepresentation.qml
+msgid "%1 kb/s (catalog)"
+msgstr "%1 kb/s (स्टेशन निर्देशिका)"
+
+#: package/contents/ui/FullRepresentation.qml
+msgid "%1 kb/s (average)"
+msgstr "%1 kb/s (औसत)"
 
 #: package/contents/ui/FullRepresentation.qml:1920
 #: package/contents/ui/FullRepresentation.qml:2724
@@ -2118,6 +2269,22 @@ msgstr "yt-dlp इंस्टॉल नहीं है"
 msgid "Install yt-dlp (and ffmpeg) to download tracks."
 msgstr "ट्रैक डाउनलोड करने के लिए yt-dlp (और ffmpeg) इंस्टॉल करें।"
 
+#: package/contents/ui/main.qml:6431
+msgid "Download search timed out"
+msgstr "डाउनलोड की खोज का समय समाप्त हो गया"
+
+#: package/contents/ui/main.qml:6432
+msgid "YouTube did not answer in time. Try again."
+msgstr "YouTube ने समय पर जवाब नहीं दिया। फिर से कोशिश करें।"
+
+#: package/contents/ui/main.qml:6434
+msgid "Download search failed"
+msgstr "डाउनलोड की खोज विफल रही"
+
+#: package/contents/ui/main.qml:6436
+msgid "yt-dlp exited with status %1."
+msgstr "yt-dlp स्थिति कोड %1 के साथ बंद हुआ।"
+
 #: package/contents/ui/main.qml:6453 package/contents/ui/main.qml:6523
 msgid "Nothing found to download"
 msgstr "डाउनलोड के लिए कुछ नहीं मिला"
@@ -2130,25 +2297,22 @@ msgstr "yt-dlp खोज नहीं सका: %1"
 msgid "No track matched \"%1\" — a show or album title often has no single track to find."
 msgstr "\"%1\" से कोई ट्रैक मेल नहीं खाया — शो या एल्बम के नाम के पीछे अक्सर कोई एक ट्रैक नहीं होता।"
 
-#: package/contents/ui/main.qml:6467
-msgid "Found only a different show — skipped"
-msgstr "केवल एक अलग शो मिला — छोड़ दिया गया"
+#: package/contents/ui/main.qml:6453
+msgid "No matching recording found"
+msgstr "मेल खाती कोई रिकॉर्डिंग नहीं मिली"
 
 #: package/contents/ui/main.qml:6468
 msgid "Best match for \"%1\" was \"%2\". Not downloading the wrong one."
 msgstr "\"%1\" के लिए सबसे अच्छा मेल \"%2\" था। गलत वाला डाउनलोड नहीं होगा।"
 
-#: package/contents/ui/main.qml:6490
-msgid "Downloading again without the cover"
-msgstr "कवर के बिना फिर से डाउनलोड किया जा रहा है"
-
-#: package/contents/ui/main.qml:6491
-msgid "Embedding tags needs the python-mutagen package — install it to get covers in your files."
-msgstr "टैग एम्बेड करने के लिए python-mutagen पैकेज चाहिए — अपनी फ़ाइलों में कवर पाने के लिए इसे इंस्टॉल करें।"
-
 #: package/contents/ui/main.qml:6519
 msgid "Track downloaded ✓"
 msgstr "ट्रैक डाउनलोड हुआ ✓"
+
+#: package/contents/ui/main.qml:6474
+#, kde-format
+msgid "Saved as \"%1\" without an embedded cover"
+msgstr "कवर चित्र जोड़े बिना “%1” नाम से सहेजा गया"
 
 #: package/contents/ui/main.qml:6520
 msgid "Saved as \"%1\" — newest first in My Music"
@@ -2685,6 +2849,34 @@ msgstr "डिस्क पर पर्याप्त खाली जगह �
 #: package/contents/ui/TimeshiftEngine.qml:1193
 msgid "The paused place is no longer kept — playing from the oldest moment"
 msgstr "रोकी गई जगह अब रखी नहीं गई है — सबसे पुराने क्षण से चल रहा है"
+
+#: package/contents/ui/LiveSongSearch.qml:238
+msgid "Trim spoken intros and outros (keep original)"
+msgstr "शुरू और अंत की बातचीत काटें (मूल रिकॉर्डिंग रखें)"
+
+#: package/contents/ui/LiveSongSearch.qml:244
+msgid "Installing speech tools…"
+msgstr "बोली पहचानने के टूल इंस्टॉल हो रहे हैं…"
+
+#: package/contents/ui/LiveSongSearch.qml:244
+msgid "Download speech tools"
+msgstr "बोली पहचानने के टूल डाउनलोड करें"
+
+#: package/contents/ui/LiveSongSearch.qml:251
+msgid "Setup failed. Check your connection, FFmpeg and Python venv support."
+msgstr "इंस्टॉल नहीं हो सका। कनेक्शन, FFmpeg और Python के venv मॉड्यूल की जाँच करें।"
+
+#: package/contents/ui/SongCapture.qml:64
+msgid "Saved %1 and %2 in My Music."
+msgstr "%1 और %2 को “My Music” में सहेजा गया।"
+
+#: package/contents/ui/SongCapture.qml:66
+msgid "Saved %1. No clear spoken intro or outro was found."
+msgstr "%1 सहेजा गया। शुरू या अंत में स्पष्ट बातचीत नहीं मिली।"
+
+#: package/contents/ui/SongCapture.qml:68
+msgid "Saved %1. Speech trimming was unavailable for this recording."
+msgstr "%1 सहेजा गया। इस रिकॉर्डिंग की बातचीत काटना उपलब्ध नहीं था।"
 
 #~ msgid "Paused — the station keeps recording"
 #~ msgstr "रोका गया — स्टेशन रिकॉर्ड होता रहता है"

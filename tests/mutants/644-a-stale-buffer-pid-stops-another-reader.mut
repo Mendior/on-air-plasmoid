@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The Stop button signals a new owner of a stale pid.
+
+history:
+  A pid read from a file can belong to a different ffmpeg after the old writer exits.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+          + " && [ \"/proc/$p/fd/3\" -ef /proc/self/fd/3 ] && " + killReader + " 2>/dev/null; } 3<"
+
+replace:
+          + " && " + killReader + " 2>/dev/null; } 3<"
+
+expect:
+  Killed by tests/test_hls_capture.py::test_a_stale_pid_cannot_stop_someone_elses_reader[buffer]. Line-neutral.

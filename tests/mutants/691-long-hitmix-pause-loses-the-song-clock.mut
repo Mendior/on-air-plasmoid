@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Stop dating the time-shift buffer after a three-minute pause.
+
+history:
+  A listener could still hear the station's earlier song and both playlists
+  still listed it, but the reader no longer received its broadcast time.
+
+target:
+  package/contents/ui/HitMixClock.qml
+
+find:
+  longest <= 180 + (tap ? 4 * 3600 : 0)
+
+replace:
+  longest <= 180
+
+expect:
+  Killed by tst_hitmixclock::test_a_four_minute_pause_still_dates_the_same_buffer.

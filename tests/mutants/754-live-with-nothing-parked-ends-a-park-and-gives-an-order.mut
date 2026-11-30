@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A Live press the engine does nothing with still ends the park and raises
+  the order.
+
+history:
+  The park flag can stand over an engine that holds no place for it (a
+  speaker group rebuilt under the pause disarms the engine). A press there
+  starts nothing, and an order raised over that silence is what the
+  network's return replays hours later.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (timeshift.shifted || timeshift.shiftPosMs >= 0) { root._tsPaused = false; if (root._previewUrl === "") _orderGiven(); }
+
+replace:
+          if (timeshift.shifted || root._tsPaused) { root._tsPaused = false; if (root._previewUrl === "") _orderGiven(); }
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in the case
+  test_live_pressed_with_nothing_parked_changes_nothing. Line-neutral.

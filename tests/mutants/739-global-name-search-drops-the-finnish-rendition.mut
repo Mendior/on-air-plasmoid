@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Require a country even when a distinct global station name and exact encoder rate are known.
+history:
+  A worldwide search for HitMix at 256 kb/s filtered out the Finnish stream on its missing directory bitrate.
+target:
+  package/contents/ui/SearchLogic.js
+find:
+  if (!namedCountry && stationName && spec.min === spec.max
+replace:
+  if (namedCountry && stationName && spec.min === spec.max
+expect:
+  ConfigAudioSearch::test_a_global_name_can_find_an_unlabelled_fixed_encoder

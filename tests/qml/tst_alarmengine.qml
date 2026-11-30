@@ -19,6 +19,7 @@ TestCase {
     property var execLog: []
     property var notified: []
     property var faded: []          // startWithFade orders, in sequence
+    property double fadeAt: 0
     property var podPlays: []
     property var timerLog: []
     property int tzCalls: 0
@@ -58,7 +59,7 @@ TestCase {
             // ── the fire half's facade, every lever a mock ──
             cancelSleepTimer: function() {},
             _podHandoff: function() {},
-            startWithFade: function(o) { tc.faded.push(o); },
+            startWithFade: function(o) { tc.fadeAt = Date.now(); tc.faded.push(o); },
             _castSetVolume: function(v) {},
             targetVolume: function() { return 0.4; },
             isPlaying: function() { return tc.playingNow; },
@@ -235,6 +236,41 @@ TestCase {
         tc.execLog = [];
         e.applyTzRetime(Date.now());
         compare(tc.execLog.length, 0);                 // no arm, no save, no throw
+        e.destroy();
+    }
+
+    function test_yesterdays_once_alarm_stays_missed_after_an_offset_change() {
+        var due = new Date(2026, 2, 28, 7);
+        var wake = new Date(2026, 2, 29, 6);
+        var saved = [{ station: "Morning", url: "https://s.example/live", repeat: "once",
+                       hh: 7, mm: 0, nextRun: due.getTime() }];
+        var e = makeEngine({ alarms: JSON.stringify(saved) });
+        e.start();
+        e.applyTzRetime(wake.getTime(), due.getTimezoneOffset());
+        compare(e.alarms[0].nextRun, due.getTime(), "keep the original Saturday");
+        e._alarmTick(wake.getTime());
+        compare(tc.notified[0].title, "Wake-up alarm missed");
+        compare(JSON.parse(e.cfg.alarms).length, 0);
+        e._alarmTick(new Date(2026, 2, 29, 7).getTime());
+        compare(tc.faded.length, 0);
+        e.destroy();
+    }
+
+    function test_nearest_alarm_rings_at_its_deadline_and_removing_it_rearms_the_next() {
+        var start = Date.now();
+        var alarm = function(name, delay) {
+            return { station: name, url: "https://s.example/live", repeat: "once",
+                     hh: 7, mm: 0, nextRun: start + delay };
+        };
+        var e = makeEngine({ alarms: JSON.stringify([alarm("Cancelled", 400), alarm("Radio", 650)]) });
+        e.start();
+        e.removeAlarm(0);
+        tryVerify(function() { return tc.faded.length > 0; }, 1800, "alarm waited for the 30 second poll");
+        verify(tc.fadeAt >= start + 650 && tc.fadeAt < start + 1800);
+        compare(tc.faded[0].name, "Radio");
+        e._alarmTick();
+        compare(tc.faded.length, 1);
+        compare(e.alarms.length, 0);
         e.destroy();
     }
 

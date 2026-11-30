@@ -12,10 +12,10 @@ target:
   package/contents/ui/LoudLogic.js
 
 find:
-          write: ": LD_URL; umask 077; printf '%s' " + q(a.url)
+          write: ": LD_URL; umask 077; printf '%s' " + q(note)
 
 replace:
-          write: ": LD_URL; printf '%s' " + q(a.url)
+          write: ": LD_URL; printf '%s' " + q(note)
 
 expect:
   Killed by tests/qml/tst_loudlogic.qml::test_the_address_goes_into_a_file_and_never_to_the_helper.

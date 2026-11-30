@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A wide station logo loses the words at its edges.
+
+history:
+  TheRadio.CC supplied a 432 by 182 mark. Its 34-pixel list badge painted it 80.75 pixels wide and clipped it.
+
+target:
+  package/contents/ui/MediaListItem.qml
+
+find:
+                      fillMode: Image.PreserveAspectFit
+
+replace:
+                      fillMode: Image.PreserveAspectCrop
+
+expect:
+  Killed by tests/test_invariants.py::test_the_station_row_fits_the_whole_station_logo.

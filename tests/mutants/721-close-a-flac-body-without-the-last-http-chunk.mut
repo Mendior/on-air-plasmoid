@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Close a chunked live HTTP response without its final zero-length chunk.
+
+history:
+  At a FLAC format boundary FFmpeg reported a premature end of stream.
+  A complete chunked response gives the old decoder an ordinary end.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+                  if chunked:
+                      _send_parkable(sock, b"0\r\n\r\n")
+                  sock.close()
+
+replace:
+                  sock.close()
+
+expect:
+  Killed by tests/test_relayserve_chains.py::test_http_11_ends_each_flac_body_with_a_complete_chunk.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A FLAC station with less than a second buffered starts too early.
+
+history:
+  A short delivery pause interrupted a 4.5 Mbit/s broadcast in the player.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+              return max(0.0, min(midrate_budget, LEAD_SEC - length / rate))
+
+replace:
+              return 0.0
+
+expect:
+  Killed by tests/test_relayserve.py::test_a_subsecond_flac_buffer_gets_time_to_cover_a_delivery_gap.

@@ -11,6 +11,15 @@ import "../../package/contents/ui/TrackLogic.js" as TrackLogic
 TestCase {
     name: "TrackLogic"
 
+    function test_swedish_show_introduction_leaves_the_artist_and_song() {
+        var heard = "Morgonpasset i P3 med Linnea Wikblad och Margret Atladottir, nu spelas Fat Joe & Ashanti & Ja Rule - What's Luv?"
+        var parsed = TrackLogic.parseTrackString(TrackLogic.preCleanTrack(heard, "Sveriges Radio P3"))
+        compare(parsed.artist, "Fat Joe & Ashanti & Ja Rule")
+        compare(parsed.title, "What's Luv?")
+        compare(TrackLogic.preCleanTrack("Artist - I dag, nu spelas en sång"), "Artist - I dag, nu spelas en sång")
+        compare(TrackLogic.preCleanTrack("Morgonpasset i P3"), "Morgonpasset i P3")
+    }
+
     function test_a_dressed_query_is_undressed() {
         compare(TrackLogic.normalizeQuery("NOW PLAYING: ABBA - Dancing Queen"),
                 "ABBA - Dancing Queen")
@@ -45,6 +54,18 @@ TestCase {
                 "Artist - Title")
         // Everything past the second segment goes, however many there are.
         compare(TrackLogic.preCleanTrack("A - B - C - D"), "A - B")
+    }
+
+    function test_broadcast_metadata_keeps_a_named_third_part_before_history() {
+        const song = "Moloko - Sing It Back"
+        for (const edition of ["Boris Musical Mix", "Extended Remix", "Radio Edit", "Live at Brixton",
+                                "Acoustic", "2025 Dub", "Instrumental Version", "uus versioon"])
+            compare(TrackLogic.preCleanTrack(song + " – " + edition + " – Station"), song + " (" + edition + ")")
+        compare(TrackLogic.preCleanTrack(song + " - Live Stream 128 kbps"), song)
+        compare(TrackLogic.preCleanTrack(song + " - Mix FM"), song)
+        compare(TrackLogic.preCleanTrack(song + " - Global Mix", "Global Mix"), song)
+        compare(TrackLogic.preCleanTrack("Live - The Mix - My Radio"), "Live - The Mix")
+        compare(TrackLogic.normalizeQuery(song + " (Boris Musical Mix)"), song)
     }
 
     function test_preclean_sees_the_whole_dash_family() {

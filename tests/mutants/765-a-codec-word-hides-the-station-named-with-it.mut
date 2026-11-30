@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Hold a saved station to the audio reading of the text even when its name is what was typed.
+history:
+  A saved MP3 station called "Opus 94" was missing from its own list under "opus 94", which was read as 94 in the Opus codec; the release before found it by name.
+target:
+  package/contents/ui/ReorderLogic.js
+find:
+          if (audio && !byName && !found[idx] && !SearchLogic.audioMatches(station, audio)) return
+replace:
+          if (audio && !found[idx] && !SearchLogic.audioMatches(station, audio)) return
+expect:
+  Killed by tests/qml/tst_reorderlogic.qml::test_a_codec_word_in_a_saved_name_does_not_hide_the_station.

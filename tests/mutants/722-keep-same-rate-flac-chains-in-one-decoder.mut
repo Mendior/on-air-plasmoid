@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Start a fresh FLAC decoder only when the sample rate changes.
+
+history:
+  Two 96 kHz streams sent through the same Qt decoder left a long silence
+  after the second song began. Separate, complete HTTP bodies played both.
+
+target:
+  package/contents/ui/flactap.py
+
+find:
+                      if previous:
+                          self._finish_clock(stream.fileno(), previous)
+
+replace:
+                      if previous and previous.rate != rate:
+                          self._finish_clock(stream.fileno(), previous)
+
+expect:
+  Killed by tests/test_relayserve_chains.py::test_same_format_flac_chains_get_separate_decoders.

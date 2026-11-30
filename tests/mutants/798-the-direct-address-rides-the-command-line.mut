@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The direct try keeps the saved config and puts nothing on curl's input.
+
+history:
+  The writer keeps a station's address in a private file because any user can
+  read a command line. A direct try that left the config in place would also
+  fetch the saved address and never the noted one.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+      return [*curl[:at + 1], "-", *curl[at + 2:], "--connect-timeout", "3", "--retry", "0"]
+
+replace:
+      return [*curl, "--connect-timeout", "3", "--retry", "0"]
+
+expect:
+  Killed by tests/test_flac_shortcut.py::test_the_direct_address_is_handed_to_curl_on_its_input_not_its_command_line.

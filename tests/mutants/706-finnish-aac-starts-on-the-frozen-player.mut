@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Groove FM waits for the direct player's six-second rescue.
+
+history:
+  Groove FM reported Playing while its audio output remained silent.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                 && (cfg.timeshiftEnabled === true || StreamLogic.needsHlsRelay(url));
+
+replace:
+                 && cfg.timeshiftEnabled === true;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_groove_fm_starts_on_the_relay_with_timeshift_off. Line-neutral.

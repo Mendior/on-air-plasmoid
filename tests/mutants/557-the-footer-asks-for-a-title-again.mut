@@ -5,7 +5,7 @@ summary:
   The footer decides between "Playing" and "Connecting…" by the title again.
 
 history:
-  The rule is in ViewLogic.streamSounds and tested there, and the face
+  The rule is in StreamProgress and tested there, and the face
   cannot be loaded in a test. The line that asks the rule is all that
   stands between the two.
 

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Show a saved station for a typed bitrate because its name carries the number.
+history:
+  "320 kb/s" asks for stations that send 320 kb/s; a saved "Folk 320 kb/s" whose rate nobody knows is not one of them.
+target:
+  package/contents/ui/ReorderLogic.js
+find:
+      const typed = audio && audio.codec !== "" ? SearchLogic.fold(filterRaw) : ""
+replace:
+      const typed = audio ? SearchLogic.fold(filterRaw) : ""
+expect:
+  Killed by tests/qml/tst_reorderlogic.qml::test_sound_words_outside_the_name_still_filter_by_sound.

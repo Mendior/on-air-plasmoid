@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A failed station request announces a gap in the music.
+
+history:
+  A transient failure can arrive before the song's own expiry timer.
+
+target:
+  package/contents/ui/stationplaylist.py
+
+find:
+          return None
+      return None
+
+replace:
+          return ""
+      return None
+
+expect:
+  Killed by tests/test_reader_supla.py::test_unavailable_feeds_keep_the_playlist_poll_interval.

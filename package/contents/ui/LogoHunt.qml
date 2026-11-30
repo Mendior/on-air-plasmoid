@@ -28,6 +28,7 @@ QtObject {
     readonly property int pageCap: 524288
     readonly property int pageKept: 98304
     readonly property int imageCap: 524288
+    readonly property int channelPngCap: 1048576
     readonly property int pageTimeoutMs: 12000
     readonly property int probeTimeoutMs: 6000
 
@@ -67,7 +68,7 @@ QtObject {
         try {
             xhr = _request();
             xhr.open("GET", page);
-            xhr.setRequestHeader("User-Agent", "Mozilla/5.0 (compatible; OnAir/2026.44)");
+            xhr.setRequestHeader("User-Agent", "Mozilla/5.0 (compatible; OnAir/2026.45)");
             xhr.setRequestHeader("Accept", "text/html,application/xhtml+xml,*/*");
         } catch (e) {
             finish("", "");
@@ -121,10 +122,12 @@ QtObject {
                 return;
             }
             asked++;
+            var channelPng = FaviconLogic.skyStationImage(target) && /\.png$/i.test(target)
+                && candidates.some(c => c?.kind === "station" && c.url === target);
             _fetchImage(target, function(size, isImage) {
                 if (isImage) found.push({ url: target, size: size });
                 step();
-            }, strict === true);
+            }, strict === true, channelPng);
         };
         // The settings page calls this from inside a directory request's
         // handler; the first picture is asked after it has returned.
@@ -137,20 +140,33 @@ QtObject {
     // tab-sized icon is no logo: blown up in the list it reads as broken,
     // and saved it would stand for good, the next hunt asking only for an
     // empty one. The station keeps its initials instead.
-    function huntHomepage(homepage, onDone) {
+    function huntHomepage(homepage, onDone, stationName, channelOnly) {
         // A station's own address that forwards to a landlord's page is read
         // as that page.
         readPage(homepage, function(images, from) {
-            probe(FaviconLogic.homepageCandidates(images, from || homepage), function(best) {
+            var candidates = FaviconLogic.homepageCandidates(images, from || homepage, stationName);
+            if (channelOnly) candidates = candidates.filter(c => c.kind === "station");
+            probe(candidates, function(best) {
                 var tiny = best && FaviconLogic.logoRank(best.url, best.size) >= 4;
                 onDone(best && !tiny ? best.url : "");
             }, true);
         }, true);
     }
 
+    // A saved logo failed in the row. If the directory has no replacement,
+    // use the same verified homepage pictures as an empty row.
+    function replacement(failed, directory, homepage, metered, onDone, stationName) {
+        var fresh = FaviconLogic.webUrlOrEmpty(directory);
+        var fallback = fresh !== failed ? fresh : "";
+        var page = FaviconLogic.webUrlOrEmpty(homepage);
+        var sharedIcon = FaviconLogic.skyNetworkIcon(fresh) && FaviconLogic.skyChannelPage(page, stationName);
+        if (metered || page === "" || (fallback !== "" && !sharedIcon)) { onDone(fallback); return; }
+        huntHomepage(page, function(url) { onDone(url && url !== failed ? url : fallback); }, stationName, sharedIcon);
+    }
+
     // One candidate: onDone(size, isImage), always from outside the
     // request's own handler, so the next request starts clean.
-    function _fetchImage(url, onDone, strict) {
+    function _fetchImage(url, onDone, strict, channelPng) {
         var xhr = null, guard = null, settled = false;
         var finish = function(size, isImage) {
             Qt.callLater(function() { onDone(size, isImage); });
@@ -159,7 +175,7 @@ QtObject {
             xhr = _request();
             xhr.open("GET", url);
             xhr.responseType = "arraybuffer";
-            xhr.setRequestHeader("User-Agent", "OnAir/2026.44");
+            xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
         } catch (e) {
             finish(null, false);
             return;
@@ -167,10 +183,12 @@ QtObject {
         xhr.onreadystatechange = function() {
             var bytes = null, got = 0;
             if (settled) return;
+            // The official 1024px Sky channel PNGs are about 750 kB.
+            // A redirect or an ordinary page image keeps the usual limit.
+            var limit = channelPng && String(xhr.responseURL || "") === url ? hunt.channelPngCap : hunt.imageCap;
             if (xhr.readyState === xhr.LOADING) {
                 try { got = xhr.response ? xhr.response.byteLength : 0; } catch (e) { got = 0; }
-                if (!(got > hunt.imageCap)) return;
-                // A logo that streams past half a megabyte is not a logo.
+                if (!(got > limit)) return;
                 settled = true;
                 app._clearXhrTimeout(guard);
                 Qt.callLater(function() { try { xhr.abort(); } catch (e) {} });
@@ -191,7 +209,8 @@ QtObject {
             }
             // Whether the bytes are a picture, and one a hunt nobody clicked
             // may keep, is FaviconLogic.logoVerdict's to say.
-            var verdict = FaviconLogic.logoVerdict(bytes && bytes.length <= hunt.imageCap ? bytes : null, strict);
+            if (bytes && bytes.length > limit) bytes = null;
+            var verdict = FaviconLogic.logoVerdict(bytes, strict, bytes && bytes.length > hunt.imageCap);
             finish(verdict.size, verdict.image);
         };
         guard = app._armXhrTimeout(xhr, hunt.probeTimeoutMs);

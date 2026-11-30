@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Mark every row whose address answers the header check as alive, also one a preview gave up on.
+history:
+  A search result the listener had tried and heard fail lost its "not answering" mark at the next check, because the address still answered its headers.
+target:
+  package/contents/ui/StationAvailability.qml
+find:
+  if (known[url] === 1 && row.alive !== 0 && row.alive !== 1) {
+replace:
+  if (known[url] === 1 && row.alive !== 1) {
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search (StationAudioSearch::test_a_station_the_preview_gave_up_on_keeps_its_mark).

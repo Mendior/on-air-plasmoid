@@ -22,6 +22,7 @@ import shutil
 import struct
 import subprocess
 import threading
+import time
 import zlib
 from pathlib import Path
 
@@ -32,14 +33,17 @@ UI = ROOT / "package" / "contents" / "ui"
 RUNNER = os.environ.get("QMLTESTRUNNER", "/usr/lib/qt6/bin/qmltestrunner")
 
 
-def _png(side=400, rgb=(59, 238, 150)):
+def _png(side=400, rgb=(59, 238, 150), height=None, bands=False):
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
 
-    row = b"\x00" + bytes(rgb) * side
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(row * side)) + chunk(b"IEND", b""))
+    if bands:
+        row = b"\x00" + b"\xff\x00\x00" * 8 + bytes(rgb) * (side - 16) + b"\x00\x00\xff" * 8
+    else:
+        row = b"\x00" + bytes(rgb) * side
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", side, height or side, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(row * (height or side))) + chunk(b"IEND", b""))
 
 
 HARNESS = """import QtQuick
@@ -69,16 +73,31 @@ FocusScope {
             id: touch
             anchors.fill: parent
             face: root
-            art: cover.status === Image.Ready ? cover.source : ""
+            art: cover.status === Image.Ready ? cover.displaySource : ""
+            largeDrawing: cover.largeDrawing
             natural: cover.natural
             open: function(address) {}
         }
     }
     Image { id: other; sourceSize.width: 300; sourceSize.height: 300; asynchronous: true }
+    Canvas { id: sample; visible: false; width: 1; height: 1; contextType: "2d" }
 
     TestCase {
         name: "CoverLargerFetch"
         when: windowShown
+        function pixelsOf(item) {
+            var frame = null;
+            verify(item.grabToImage(function(result) { frame = result; }));
+            tryVerify(function() { return frame !== null; });
+            var url = frame.url.toString();
+            sample.loadImage(url);
+            tryVerify(function() { return sample.isImageLoaded(url); });
+            return sample.getContext("2d").createImageData(url);
+        }
+        function pixel(image, x, y) {
+            var at = (y * image.width + x) * 4;
+            return [image.data[at], image.data[at + 1], image.data[at + 2], image.data[at + 3]];
+        }
         function test_the_cover_is_shown_larger() {
             tryCompare(cover, "status", Image.Ready, 10000);
             // Its own 400 pixels, drawn to cover the frame of 200.
@@ -89,6 +108,9 @@ FocusScope {
             tryCompare(touch._largerImage, "status", Image.Ready, 10000);
             compare(touch._largerImage.natural.width, 400);
             verify(touch._largerImage._image.paintedWidth > 200);
+            wait(50);
+            var image = pixelsOf(touch._largerImage);
+            compare(pixel(image, Math.floor(image.width / 2), Math.floor(image.height / 2)), [59, 238, 150, 255]);
             if (%(other)s) {
                 other.source = cover.source;
                 tryCompare(other, "status", Image.Ready, 10000);
@@ -116,13 +138,39 @@ class _Counting(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         assert isinstance(self.server, _Server)
         self.server.asked.append(self.path)
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", f"http://localhost:{self.server.server_port}/small")
+            self.end_headers()
+            return
         drawing = self.path.startswith("/logo")
         body = DRAWING if drawing else _png()
+        if self.path == "/portrait" or self.path.startswith("/logo-portrait"):
+            body = DRAWING.replace(b'200', b'40')
+            drawing = True
+        if self.path == "/small":
+            body = _png(32, height=15)
+        if self.path == "/bands":
+            body = _png(32, height=15, bands=True)
+        if self.path == "/tall":
+            body = _png(100, height=2000)
+        if self.path == "/slow":
+            time.sleep(0.5)
+        if self.path == "/bad":
+            body = b"<html><svg>PrivateBrokenCover</svg></html>"
+        if self.path == "/large":
+            body += bytes(2097152)
+        if self.path == "/large-svg":
+            drawing = True
+            body = DRAWING.replace(b"</svg>", b"<!--" + b"x" * 2097152 + b"--></svg>")
         self.send_response(200)
         self.send_header("Content-Type", "image/svg+xml" if drawing else "image/png")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # The client left a superseded or oversized response.
 
     def log_message(self, format, *args):
         pass
@@ -136,6 +184,14 @@ Item {
     width: 300
     height: 300
     CoverImage { id: page; width: 200; height: 200; source: "%(url)s" }
+    property var requestedSizes: []
+    Connections {
+        target: page._image
+        function onSourceChanged() {
+            if (page._image.source.toString())
+                requestedSizes.push(Qt.size(page._image.sourceSize.width, page._image.sourceSize.height))
+        }
+    }
     TestCase {
         name: "CoverDrawingFetch"
         when: windowShown
@@ -143,9 +199,14 @@ Item {
             tryCompare(page, "status", Image.Ready, 10000);
             fuzzyCompare(page._image.width / page._image.height, 2.5, 0.1);
             fuzzyCompare(Math.min(page._image.width, page._image.height), 200, 0.5);
+            wait(50);
+            compare(grabImage(page).pixel(100, 100), "#223344");
             verify(page.natural.width <= 620 && page.natural.height <= 620,
                    "read at " + page.natural.width + " by " + page.natural.height);
-            if (%(other)s) compare(Math.max(page.natural.width, page.natural.height), 600);
+            if (%(other)s) {
+                compare(Math.max(page.natural.width, page.natural.height), 600);
+                compare(requestedSizes, [Qt.size(600, 240)], "the first full request must already fit the drawing");
+            }
             wait(300);
         }
     }
@@ -167,6 +228,7 @@ def _fetches(tmp_path, other_size, path="/cover.png", harness=HARNESS):
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
         done = subprocess.run([RUNNER, "-input", str(test)], capture_output=True, text=True, timeout=120, env=env)
         assert done.returncode == 0, (done.stdout + done.stderr)[-3000:]
+        assert "data:application/octet-stream;base64," not in done.stdout + done.stderr
         return list(server.asked)
     finally:
         server.shutdown()
@@ -189,10 +251,126 @@ def test_a_drawing_from_the_network_is_asked_for_its_shape_once(tmp_path):
     is read off a copy of 16 pixels first: one more request for that one
     file, and then it is rendered in its shape inside the source size.
 
-    Without the extension nothing says it is a drawing. It is read like any
-    picture, at the 200 by 80 it declares, in its shape, with one request.
+    The same drawing at a URL without an extension keeps its shape with one
+    request. Qt 6.12.1 previously rendered this one into a square too.
     """
     assert _fetches(tmp_path, True, "/logo.svg", DRAWN) == ["/logo.svg", "/logo.svg"], (
         "a drawing named so is no longer asked for its shape, or is asked more than once")
     assert _fetches(tmp_path, False, "/logo", DRAWN) == ["/logo"], (
         "a picture that is not named a drawing is fetched more than once")
+
+
+@pytest.mark.skipif(shutil.which(RUNNER) is None, reason="requires Qt Quick")
+def test_switching_station_drawings_never_resizes_the_previous_source(tmp_path):
+    harness = """import QtQuick
+import QtTest
+import "%(ui)s"
+Item {
+    width: 220; height: 220
+    CoverImage { id: page; anchors.fill: parent }
+    property var wrongSizes: []
+    Connections {
+        target: page._image
+        function checkSize() {
+            const source = page._image.source.toString()
+            if (!source) return
+            const size = page._image.sourceSize
+            const portrait = source.includes("portrait")
+            if (size.width !== (portrait ? 300 : 600) || size.height !== (portrait ? 600 : 240))
+                wrongSizes.push([source.slice(source.lastIndexOf("/") + 1), size.width, size.height])
+        }
+        function onSourceChanged() { checkSize() }
+        function onSourceSizeChanged() { checkSize() }
+    }
+    TestCase {
+        name: "ChangingStationDrawing"
+        when: windowShown
+        function test_switch() {
+            for (let i = 0; i < 8; i++) {
+                const portrait = i %% 2 === 1
+                const url = "%(url)s" + (portrait ? "-portrait" : "-wide") + i + ".svg"
+                page.source = url
+                tryVerify(() => page._image.source.toString() === url && page.status === Image.Ready)
+                compare(page.natural, portrait ? Qt.size(300, 600) : Qt.size(600, 240))
+            }
+            compare(wrongSizes, [], "each active URL should be painted at its own measured size")
+        }
+    }
+}
+"""
+    expected = [f"/logo-{'portrait' if i % 2 else 'wide'}{i}.svg" for i in range(8)]
+    reads = _fetches(tmp_path, False, "/logo", harness)
+    assert sorted(reads) == sorted(expected * 2), "each station needs its sketch and one full drawing"
+
+
+@pytest.mark.skipif(shutil.which(RUNNER) is None, reason="requires Qt Quick")
+@pytest.mark.parametrize(("path", "width", "height", "colour"), [
+    ("/portrait", 300, 600, "#223344"), ("/tall", 30, 600, "#3bee96"), ("/small", 32, 15, "#3bee96"),
+])
+def test_an_extensionless_picture_keeps_its_pixels_and_its_shape(tmp_path, path, width, height, colour):
+    start = DRAWN.index("            fuzzyCompare(")
+    end = DRAWN.index("            wait(300);", start)
+    harness = DRAWN[:start] + f"""
+            compare(page.natural, Qt.size({width}, {height}));
+            wait(50);
+            compare(grabImage(page).pixel(100, 100), "{colour}");
+""" + DRAWN[end:]
+    assert _fetches(tmp_path, False, path, harness) == [path]
+
+
+@pytest.mark.skipif(shutil.which(RUNNER) is None, reason="requires Qt Quick")
+@pytest.mark.parametrize(("path", "count"), [("/record", 1), ("/large", 2)])
+def test_a_raster_at_an_endpoint_opens_larger_without_another_request(tmp_path, path, count):
+    assert _fetches(tmp_path, False, path) == [path] * count
+
+
+@pytest.mark.skipif(shutil.which(RUNNER) is None, reason="requires Qt Quick")
+def test_a_large_svg_at_an_endpoint_keeps_its_shape_in_both_views(tmp_path):
+    harness = HARNESS.replace("compare(cover.natural.width, 400);", "compare(cover.natural, Qt.size(600, 240));")
+    harness = harness.replace("width: 420", "width: 900")
+    harness = harness.replace("width: 200; height: 200", "width: 160; height: 160")
+    harness = harness.replace("fuzzyCompare(cover._image.width, 198, 0.01);", "")
+    harness = harness.replace("compare(touch._largerImage.natural.width, 400);",
+                              "compare(touch._largerImage.natural, Qt.size(600, 240));")
+    harness = harness.replace("[59, 238, 150, 255]", "[34, 51, 68, 255]")
+    assert _fetches(tmp_path, False, "/large-svg", harness) == ["/large-svg"] * 3
+
+
+@pytest.mark.skipif(shutil.which(RUNNER) is None, reason="requires Qt Quick")
+def test_a_small_endpoint_logo_keeps_its_own_pixels_on_a_scaled_screen(tmp_path, monkeypatch):
+    monkeypatch.setenv("QT_SCALE_FACTOR", "1.75")
+    harness = HARNESS.replace("width: 200; height: 200", "width: 12; height: 12")
+    harness = harness.replace("compare(cover.natural.width, 400);", "compare(cover.natural, Qt.size(32, 15));")
+    harness = harness.replace("fuzzyCompare(cover._image.width, 198, 0.01);", "")
+    harness = harness.replace("mouseClick(touch, 100, 100)", "mouseClick(touch, 5, 5)")
+    harness = harness.replace("compare(touch._largerImage.natural.width, 400);",
+                              "compare(touch._largerImage.natural, Qt.size(32, 15));")
+    harness = harness.replace("verify(touch._largerImage._image.paintedWidth > 200);",
+                              "verify(touch._largerImage._image.paintedWidth > cover._image.paintedWidth);")
+    harness = harness.replace("if (%(other)s)", """
+            compare(pixel(image, 3, 3), [255, 0, 0, 255]);
+            compare(pixel(image, image.width - 4, image.height - 3), [0, 0, 255, 255]);
+            if (%(other)s)""")
+    assert _fetches(tmp_path, False, "/bands", harness) == ["/bands"]
+
+
+@pytest.mark.skipif(shutil.which(RUNNER) is None, reason="requires Qt Quick")
+def test_changing_an_endpoint_drops_the_old_response_and_reports_invalid_art(tmp_path):
+    start = DRAWN.index('            tryCompare(page,')
+    end = DRAWN.index("            wait(300);", start)
+    harness = DRAWN[:start] + """
+            wait(100);
+            page.source = "%(url)s".replace("/slow", "/small");
+            tryCompare(page, "status", Image.Ready);
+            compare(page.natural, Qt.size(32, 15));
+            wait(650);
+            compare(page.natural, Qt.size(32, 15));
+            page.source = "%(url)s".replace("/slow", "/bad");
+            tryCompare(page, "status", Image.Error);
+            page.source = "%(url)s".replace("/slow", "/redirect");
+            tryCompare(page, "status", Image.Error);
+            page.source = "%(url)s".replace("/slow", "/small");
+            tryCompare(page, "status", Image.Ready);
+            compare(page.natural, Qt.size(32, 15));
+""" + DRAWN[end:]
+    assert _fetches(tmp_path, False, "/slow", harness) == ["/slow", "/small", "/bad", "/redirect", "/small", "/small"]

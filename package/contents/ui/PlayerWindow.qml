@@ -7,6 +7,7 @@
 import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.kwindowsystem
 
 import "WindowLogic.js" as WindowLogic
 
@@ -31,7 +32,9 @@ Window {
     property bool detached: false
     property Item faceItem: null
     readonly property string seat: WindowLogic.seatOf(detached, planar)
-    readonly property bool faceShown: WindowLogic.faceShown(popupOpen, visible)
+    // A minimised window is still visible to Qt. Even an open popup only
+    // holds the placeholder while the player is down in the task manager.
+    readonly property bool faceShown: visibility !== Window.Minimized && WindowLogic.faceShown(popupOpen, visible)
     // Somebody is at the face, which is more than the face being on screen
     // where the seat never closes (WindowLogic.watched has the rule).
     readonly property bool faceWatched: WindowLogic.watched(seat, planar, popupOpen, hovered, active)
@@ -47,6 +50,12 @@ Window {
     function wake() {
         if (!faceItem && face) faceItem = face.createObject(seatItem);
         return faceItem;
+    }
+
+    function present(token: string): void {
+        if (visibility === Window.Minimized) showNormal();
+        if (token) KWindowSystem.setCurrentXdgActivationToken(token);
+        KWindowSystem.activateWindow(playerWindow);
     }
 
     function _settle() {

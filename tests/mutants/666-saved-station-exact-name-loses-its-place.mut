@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Put name fragments ahead of the saved station named exactly as typed.
+
+history:
+  With Hitmix Estonia saved first, selecting the first result for HitMix played the Estonian station.
+
+target:
+  package/contents/ui/ReorderLogic.js
+
+find:
+      return exact.length ? exact.concat(other) : other
+
+replace:
+      return exact.length ? other.concat(exact) : other
+
+expect:
+  Killed by tests/qml/tst_reorderlogic.qml::test_exact_station_name_leads_filtered_stations_and_favorites.

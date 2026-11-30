@@ -22,8 +22,7 @@
 // it is called (KSvg reads its size without painting anything). One on the
 // network is known by its name only, and its shape is read off a copy of
 // 16 pixels, which is a second request for that one file. A drawing on the
-// network without the extension is not known for one: it is read like a
-// raster, at the size it declares, in its own shape.
+// network without a format in its name is decoded from one bounded response.
 //
 // Nothing here is read larger than the source size. The copy of 16 pixels
 // is the one place a shape decides the size, and there Qt refuses a side
@@ -43,7 +42,14 @@ Item {
     // The picture covers this item in its own shape and is cut by it. An
     // item given the picture's shape, as the larger view's is, shows it whole.
     property url source
-    readonly property alias status: img.status
+    property bool prepared: false
+    property bool preparedDrawing: false
+    readonly property CoverBytes _reader: unknown.item as CoverBytes
+    readonly property bool largeDrawing: preparedDrawing || (_reader !== null && _reader.largeDrawing)
+    readonly property bool _networkDrawing: largeDrawing || CoverLogic.namedSvg(_address)
+    readonly property url displaySource: !unknown.active ? source : (_reader ? _reader.output : "")
+    readonly property int status: _reader && _reader.failed ? Image.Error
+        : unknown.active && !displaySource.toString() ? Image.Loading : img.status
     // The picture's size in pixels as it was read: a raster's own, at most
     // the source size; a drawing's box.
     readonly property size natural: Qt.size(img.implicitWidth, img.implicitHeight)
@@ -52,12 +58,33 @@ Item {
 
     readonly property string _address: source.toString()
     // The shape of a drawing, 0 by 0 for a raster or while it is not known.
-    readonly property size _shape: {
+    readonly property size _measured: {
         if (file.imagePath !== "" && file.isValid()) return file.size;
         return sketch.status === Image.Ready ? Qt.size(sketch.implicitWidth, sketch.implicitHeight) : Qt.size(0, 0);
     }
+    property size _shape: Qt.size(0, 0)
     readonly property var _box: CoverLogic.box(_shape.width, _shape.height, 600)
+    readonly property url _next: _networkDrawing && (sketch.status === Image.Null || sketch.status === Image.Loading)
+        ? "" : displaySource
+    onSourceChanged: img.source = ""
+    on_NextChanged: Qt.callLater(loadPicture)
+    on_MeasuredChanged: Qt.callLater(loadPicture)
+
+    function loadPicture() {
+        if (img.source.toString() === _next.toString() && _shape === _measured) return;
+        // Changing sourceSize can fetch the current URL again. Release it
+        // before changing the box, then load the next picture at that size.
+        img.source = "";
+        _shape = _measured;
+        img.source = _next;
+    }
     clip: true
+
+    Loader {
+        id: unknown
+        active: !cover.prepared && CoverLogic.unknownRemote(cover._address)
+        sourceComponent: CoverBytes { address: cover._address }
+    }
 
     KSvg.Svg {
         id: file
@@ -66,7 +93,7 @@ Item {
     Image {
         id: sketch
         visible: false
-        source: CoverLogic.namedSvg(cover._address) ? cover.source : ""
+        source: cover._networkDrawing ? cover.displaySource : ""
         fillMode: Image.PreserveAspectCrop
         sourceSize: Qt.size(16, 16)
         asynchronous: true
@@ -77,8 +104,6 @@ Item {
         anchors.centerIn: parent
         width: implicitWidth * k
         height: implicitHeight * k
-        // A drawing on the network waits until its shape is read.
-        source: sketch.status === Image.Loading ? "" : cover.source
         // With a box of the drawing's own shape, cropping to it scales the
         // drawing to the box and cuts nothing.
         fillMode: cover._box.width > 0 ? Image.PreserveAspectCrop : Image.Stretch

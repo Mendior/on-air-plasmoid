@@ -24,8 +24,8 @@
 // beside it would shift the balance between the two with every station.
 // Readings are taken and kept all the same.
 //
-// A station is listened to once it has sounded for ten seconds, by a helper
-// that makes one more connection to it for twenty seconds of its stream.
+// After ten seconds of playback the helper measures twenty seconds of audio.
+// It reads the HLS pause capture when available, otherwise the station itself.
 // One at a time, never while the question what the stream is still stands,
 // and once a day at most: on five days it is played, and from then on when
 // the newest of the five readings is a month old. The rules are
@@ -140,6 +140,11 @@ Item {
             return;
         }
         if (kind && kind.busy) { settle.restart(); return; }
+        if (!cfg.hlsLoudnessUpdated) {
+            var retried = LoudLogic.retryPlaylistMisses(cfg.stationLoudness);
+            if (retried !== cfg.stationLoudness) cfg.stationLoudness = retried;
+            cfg.hlsLoudnessUpdated = true;
+        }
         if (LoudLogic.due(cfg.stationLoudness, subject, Date.now() / 1000)) _ask(subject, String(app._icyStreamTarget(player.source)));
     }
 
@@ -147,7 +152,9 @@ Item {
         var base = String(app._icyUrlFile || "");
         if (base === "") return;
         var seq = app.nextSeq(), path = base + ".loud" + seq;
-        var cmds = LoudLogic.buildAsk({ url: url, urlPath: path, scriptPath: Qt.resolvedUrl("loudness.py").toString().substring(7), seq: seq });
+        var capture = engine && engine.hlsRelay && engine.serveUp && engine.streamUrl === url
+                      && engine.relayUrl === String(player.source) ? engine.bufPath : "";
+        var cmds = LoudLogic.buildAsk({ url: url, urlPath: path, scriptPath: Qt.resolvedUrl("loudness.py").toString().substring(7), seq: seq, bufferPath: capture });
         if (cmds.write === "") return;
         _seq = seq;
         _key = key;

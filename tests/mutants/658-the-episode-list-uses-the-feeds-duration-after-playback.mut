@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An episode's remaining time ignores the length of the audio that played.
+
+history:
+  A downloaded episode lasted 33:55. At 13:01 its feed row said 18:55 left.
+
+target:
+  package/contents/ui/EpisodeListItem.qml
+
+find:
+      readonly property int playbackDurationSec: bookmark && bookmark.dur > 0 ? bookmark.dur : durationSec
+
+replace:
+      readonly property int playbackDurationSec: durationSec
+
+expect:
+  Killed by tests/qml/tst_episodebookmark.qml::test_episode_time.

@@ -127,6 +127,10 @@
             <label>How loud each saved station was found to be, as a JSON object from address to [the second the newest reading was taken, the second of a later attempt that gave no number, then up to 5 readings in LUFS, oldest first]. At most 512 addresses; anything unreadable counts as empty.</label>
             <default>{}</default>
         </entry>
+        <entry name="hlsLoudnessUpdated" type="Bool">
+            <label>Older failed HLS loudness readings have been retired.</label>
+            <default>false</default>
+        </entry>
         <entry name="timeshiftWindowMin" type="Int">
             <label>How many minutes of live radio the pause buffer can hold before it stops growing.</label>
             <default>60</default>
@@ -350,6 +354,14 @@
         <entry name="showDiscoveryRow" type="bool">
             <label>Show the discovery row (Trending, the country list, the genre chips) above the stations</label>
             <default>true</default>
+        </entry>
+        <entry name="showExtraDirectories" type="bool">
+            <label>Show additional station directories</label>
+            <default>true</default>
+        </entry>
+        <entry name="showLiveSongSearch" type="bool">
+            <label>Search for a song on the radio</label>
+            <default>false</default>
         </entry>
         <entry name="showReorderHandles" type="bool">
             <label>Show the drag handle and the remove button on each station row in the widget (Settings can always reorder and remove)</label>

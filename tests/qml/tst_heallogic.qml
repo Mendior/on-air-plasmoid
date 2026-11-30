@@ -11,6 +11,74 @@ import "../../package/contents/ui/HealLogic.js" as HL
 TestCase {
     name: "HealLogic"
 
+    function test_a_radio_paradise_repair_keeps_the_listeners_mix() {
+        const host = "http://stream.radioparadise.com/"
+        const saved = host + "mellow-flac"
+        const right = "https://stream.radioparadise.com/mellow-flacm"
+        const other = host + "global-flacm"
+        const rows = [other, host + "flac", host + "rock-320", host + "global/master.m3u8",
+                      "https://another.example/mellow-flacm", right].map(function(url) {
+            return {name:"Radio Paradise", codec:"OGG", bitrate:1000, lastcheckok:1, url:url}
+        })
+        for (const alarm of [false, true]) {
+            compare(HL.ladder(rows, saved, "Radio Paradise", "", alarm).cands.map(r => r.url), [right])
+            const mixed = Object.assign({}, rows[0], {url_resolved:right})
+            compare(HL.ladder([mixed], saved, "Radio Paradise", "", alarm).cands.map(r => r.url), [right])
+            const reply = {status:200, responseText:JSON.stringify([mixed])}
+            compare(HL.uuidRung(reply, saved, alarm, () => "").map(r => r.url), [right])
+            reply.responseText = JSON.stringify([rows[0]])
+            compare(HL.uuidRung(reply, saved, alarm, () => ""), [])
+        }
+        verify(!HL.editKeepsIdentity("Radio Paradise", saved, "Radio Paradise", other))
+        verify(HL.editKeepsIdentity("Radio Paradise", saved, "Radio Paradise", right))
+    }
+
+    function test_each_published_mix_can_use_its_own_renditions() {
+        const host = "https://stream.radioparadise.com/"
+        const pairs = [["flac", "ogg-192m"], ["mellow-flac", "mellow-flacbg"], ["rock-32", "rock-128"],
+                       ["global-128", "global-flac"], ["beyond-flacbg", "beyond-192"], ["velvet-320", "velvet-flacm"],
+                       ["parasoul-32", "parasoul-64"], ["serenity", "serenity-flac"], ["kfat-flac", "kfat-320"],
+                       ["radio2050-flac", "radio2050-128"], ["sanctuary", "sanctuary"]]
+        const rows = pairs.map(pair => ({name:"Radio Paradise", url:"http://stream-uk1.radioparadise.com/" + pair[1],
+                                         countrycode:"US", lastcheckok:1}))
+        for (let i = 0; i < pairs.length; ++i)
+            compare(HL.ladder(rows, host + pairs[i][0], "Radio Paradise", "", true).cands.map(r => r.url), [rows[i].url])
+    }
+
+    function test_saved_country_and_flac_survive_an_address_repair() {
+        const old = "https://old.example/stream"
+        const rows = [
+            {name:"Night", countrycode:"DE", url:"https://german.example/live", codec:"FLAC", bitrate:2000, lastcheckok:1},
+            {name:"Night", countrycode:"FI", url:"https://finnish.example/lossy", codec:"MP3", bitrate:320, lastcheckok:1},
+            {name:"Night", countrycode:"FI", url:"https://finnish.example/live", codec:"FLAC", bitrate:0, lastcheckok:1}]
+        const saved = {country:"Finland", codec:"flac"}
+        compare(HL.ladder(rows, old, "Night", "", false, saved).cands.map(r => r.url), [rows[2].url])
+        compare(HL.ladder(rows.slice(1), old, "Night", "FI", false, saved).cands.map(r => r.url), [rows[2].url])
+        compare(HL.ladder(rows, old, "Night", "DE", false, {codec:"mp3"}).cands.map(r => r.url), [rows[0].url])
+        const uuidAnswer = {status:200, responseText:JSON.stringify([rows[1]])}
+        compare(HL.uuidRung(uuidAnswer, old, false, () => "", saved).length, 0)
+    }
+
+    function test_sky_network_station_will_not_audition_a_foreign_namesake() {
+        var rows = [{ name: "Retro FM Disco", url: "https://live.streamtheworld.com/RETRO_FM_LATVIJA_DISCO.mp3", countrycode: "LV", lastcheckok: 1 },
+                    { name: "Retro fm disco", url: "https://other.ee/different", countrycode: "EE", lastcheckok: 1 },
+                    { name: "Retro fm disco", url: "https://edge43.cdn.bitflip.ee:8888/retro1.mp3", countrycode: "EE", lastcheckok: 1 }];
+        var saved = "https://edge05.cdn.bitflip.ee:8888/retro1.mp3";
+        compare(HL.ladder(rows.slice(0, 1), saved, "Retro fm disco", "", false).cands.length, 0);
+        var result = HL.ladder(rows, saved, "Retro fm disco", "", false);
+        compare(result.cands.map(function(r) { return r.url; }), [rows[2].url]);
+    }
+
+    function test_elmari_kuld_heal_keeps_its_channel_even_when_another_duo_mount_plays() {
+        var edge = "https://le11.euddn.net/" + "a".repeat(352) + "/";
+        var alt = "https://le302.euddn.net/" + "b".repeat(352) + "/";
+        var rows = ["kuld.aac", "elmarikuld.aac"].map(function(mount) {
+            return { name: "Elmari Kuld", url: alt + mount, countrycode: "EE", lastcheckok: 1 };
+        });
+        var picks = HL.ladder(rows, edge + "elmarikuld.aac", "Elmari Kuld", "", false);
+        compare(picks.cands.map(function(r) { return r.url; }), [alt + "elmarikuld.aac"]);
+    }
+
     function test_norm_name_collapses_noise() {
         compare(HL.normName("  Radio   NOVA  "), "radio nova");
         compare(HL.normName(null), "");
@@ -96,6 +164,36 @@ TestCase {
         compare(HL.commitVerdict(false, "", "", true), "stopgap");
     }
 
+    function test_a_name_on_another_ip_port_is_only_a_playback_backup() {
+        var cases = [
+            ["http://203.0.113.7:8000/live", "http://203.0.113.7:8010/new", false],
+            ["http://[2001:db8::a]:8000/live", "http://[2001:db8::a]:8010/new", false],
+            ["http://203.0.113.7/live", "https://203.0.113.7/new", false],
+            ["http://203.0.113.7/live", "http://203.0.113.7:80/new", true],
+            ["https://[2001:db8::a]/live", "https://[2001:db8::a]:443/new", true],
+            ["http://ice.example.org:8000/live", "https://fm.example.org:8010/new", true]
+        ]
+        for (var i = 0; i < cases.length; i++) {
+            var old = cases[i][0], next = cases[i][1], home = cases[i][2]
+            var oldHome = HL.stationHome(old), newHome = HL.stationHome(next)
+            compare(HL.commitVerdict(false, oldHome, newHome, true), home ? "permanent" : "stopgap", next)
+            compare(HL.commitVerdict(true, oldHome, newHome, true), "permanent", next)
+            var picks = HL.ladder([row("Radio", "EE", next, 128, 1)], old, "Radio", "EE").cands
+            compare(picks[0].home, home, next)
+        }
+    }
+
+    function test_another_ip_port_cannot_locate_the_saved_station() {
+        var other = [row("Radio", "FI", "http://203.0.113.7:8010/live", 128)]
+        compare(HL.homeCountry(other, "http://203.0.113.7:8000/dead"), "")
+        compare(HL.homeCountry(other, "http://203.0.113.7:8010/dead"), "FI")
+        compare(HL.homeCountry([row("Radio", "FI", "https://203.0.113.7/live", 128)],
+                               "http://203.0.113.7/live"), "")
+        var twins = [row("Radio", "FI", "http://203.0.113.7:8010/live", 128),
+                     row("Radio", "EE", "http://203.0.113.7:8020/live", 128)]
+        compare(HL.ladder(twins, "http://other.example/old", "Radio", "", false).cands.length, 0)
+    }
+
     function test_an_edit_that_stays_with_the_station_keeps_its_uuid() {
         // Renamed only.
         verify(HL.editKeepsIdentity("Vikerraadio", "http://icecast.err.ee/vikerraadio.mp3",
@@ -108,13 +206,15 @@ TestCase {
         // Another host under the same registrable name.
         verify(HL.editKeepsIdentity("BBC Radio 1", "http://stream.live.bbc.co.uk/r1",
                                     "BBC Radio 1", "http://media.bbc.co.uk/r1.m3u8"));
-        verify(HL.editKeepsIdentity("Radio X", "http://1.2.3.4:8000/live", "Radio X", "http://1.2.3.4:8010/live"));
+        verify(HL.editKeepsIdentity("Radio X", "http://1.2.3.4:8000/live", "Radio X", "http://1.2.3.4:8000/new"));
         verify(HL.editKeepsIdentity(null, null, undefined, undefined));
         // A name that arrives as a number is still a name (a station called 80).
         verify(HL.editKeepsIdentity(80, "http://a.example/1", "80", "http://a.example/2"));
     }
 
     function test_an_edit_that_leaves_the_station_drops_its_uuid() {
+        verify(!HL.editKeepsIdentity("Radio X", "http://1.2.3.4:8000/live", "Radio X", "http://1.2.3.4:8010/live"));
+        verify(!HL.editKeepsIdentity("Radio X", "http://[2001:db8::1]/live", "Radio X", "https://[2001:db8::1]/live"));
         // The row was pointed at another station altogether.
         verify(!HL.editKeepsIdentity("Vikerraadio", "http://icecast.err.ee/vikerraadio.mp3",
                                      "Groove Salad", "https://ice1.somafm.com/groovesalad-128-mp3"));

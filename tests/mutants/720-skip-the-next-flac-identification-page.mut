@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Begin the next player's response after the FLAC identification page.
+
+history:
+  The player opens one decoder per HTTP body. That decoder needs its own
+  STREAMINFO, including the channel count and bit depth of the new source.
+
+target:
+  package/contents/ui/flactap.py
+
+find:
+                          stream.seek(boundary)
+                          return chunk[:offset], True
+
+replace:
+                          stream.seek(self.page)
+                          return chunk[:offset], True
+
+expect:
+  Killed by tests/test_relayserve_chains.py::test_changed_pcm_format_starts_a_new_complete_http_body[44100-1-s16].

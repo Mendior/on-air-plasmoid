@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A fixed AAC stream loses its bitrate when Qt and the directory have none.
+
+history:
+  HitMix carries 256 kb/s AAC but the decoder and the saved row both gave zero.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+          return StreamLogic.nelonenRenditionKbps(root.upstreamSourceString())
+
+replace:
+          return 0
+
+expect:
+  Killed by tests/test_stream_footer.py::test_loaded_live_stream_in_the_open_footer.

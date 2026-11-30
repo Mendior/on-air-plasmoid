@@ -25,6 +25,52 @@ QtObject {
     // Tests hand in a stand-in request here; null sends real ones.
     property var makeRequest: null
 
+    // One widget's last buffered, identity-verified moves. A visit to another
+    // row can interrupt the five-minute proof before it changes the saved row.
+    property var _recent: []
+    property string playingDoor: ""
+
+    // Qt may read BufferingMedia for the whole listen. A playing decoder
+    // one second into this very audition has got past its opening packet.
+    function advanced(pending, source, playing, position) {
+        return pending !== "" && pending === source && playing && position >= 1000;
+    }
+
+    function _entry(saved, now) {
+        return _recent.find(function(e) { return e.saved === saved && now < e.until; });
+    }
+
+    function firstDoor(saved, name, now) {
+        var entry = _entry(saved, now);
+        if (entry && !entry.move) return "";
+        return entry && entry.move.name === name ? entry.move.newUrl : HealLogic.operatorDoor(saved, name);
+    }
+
+    function pendingMove(saved, name, now) {
+        var entry = _entry(saved, now);
+        // The proof timer compares the object by identity. A late answer from
+        // the previous play must not settle this visit's proof.
+        return entry && entry.move && entry.move.name === name ? Object.assign({}, entry.move) : null;
+    }
+
+    function _put(saved, move, until, now) {
+        var entries = _recent.filter(function(e) { return e.saved !== saved && now < e.until; });
+        entries.push({ saved: saved, move: move, until: until });
+        _recent = entries.slice(-64);
+    }
+
+    function remember(move, now) {
+        if (!reusable(move.oldUrl) || !reusable(move.newUrl)) return;
+        _put(move.oldUrl, move, now + HealLogic.DEATH_PROOF_MS, now);
+    }
+
+    function reusable(url) {
+        return /^https?:\/\//.test(url) && !/[?#@]/.test(url)
+               && !HostGuard.isPrivateHost(HostGuard.hostOf(url)) && HealLogic.pleierTicketMount(url) === "";
+    }
+
+    function routeFailed(saved, now) { _put(saved, null, now + 60000, now); }
+
     // Measured 2026-11-10 against the CDN this was written for: 36 to 137 ms
     // an answer, a 404 no slower. Three seconds is a host that is not there.
     readonly property int probeTimeoutMs: 3000
@@ -59,7 +105,7 @@ QtObject {
         try {
             xhr = _request();
             xhr.open("GET", url);
-            xhr.setRequestHeader("User-Agent", "OnAir/2026.44");
+            xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
         } catch (e) {
             finish(0, "", "");
             return;

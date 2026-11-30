@@ -26,6 +26,7 @@ Item {
     property var log: []
     property bool isError: false
     property string _healPendingUrl: ""
+    property bool hasFirstDoor: false
     property string _previewUrl: ""
     property bool _tsPaused: false
     property bool _casting: false
@@ -65,6 +66,11 @@ Item {
     }
     function _healClearPending() { log.push("pending cleared"); _healPendingUrl = ""; }
     function _healAdvance() { log.push("ladder advanced"); }
+    function _retrySavedDoor() {
+        if (!hasFirstDoor) return false;
+        log.push("saved door replay");
+        return true;
+    }
     function _previewRetryByIdentity() { log.push("identity road"); }
 
     QtObject {
@@ -90,6 +96,7 @@ Item {
     QtObject { id: restTimer; function stop() {} }
 
     function _streamDied() {
+        if (_retrySavedDoor()) return;
         var audition = root._healPendingUrl !== "" && _icyStreamTarget(playMusic.source) === root._healPendingUrl;
         playMusic.stop();
         isError = true;
@@ -114,10 +121,12 @@ Item {
         var st = _orderSubject();
         if (st === null) return;
         var orig = (st.hostname || "").toString();
-        if (orig === "" || orig.indexOf("file://") === 0 || orig !== root._currentOrigUrl) return;
+        if (orig === "" || orig.indexOf("file://") === 0) return;
+        if (orig !== root._currentOrigUrl) { _replayOrder(); return; }
         alarmEngine.stationFell(Date.now());
         log.push("knock");
     }
+    function _replayOrder() { log.push("retry current row"); }
     Ui.AlarmEngine { id: alarmEngine; app: root; cfg: ({ "alarms": "[]" }) }
 
     TestCase {
@@ -134,6 +143,7 @@ Item {
             timeshift.relayUrl = "";
             timeshift.streamUrl = "";
             root._healPendingUrl = "";
+            root.hasFirstDoor = false;
             root._previewUrl = "";
             root.lapsed = false;
             root.isError = false;
@@ -280,6 +290,12 @@ Item {
             root._healPendingUrl = "http://new.radio.ee/live.mp3";
             compare(standsAfterHalfAMinute("http://new.radio.ee/live.mp3"), 50)
             compare(root.log, ["asked", "buffer ended", "stop", "error shown", "pending cleared", "ladder advanced"])
+        }
+
+        function test_a_remembered_door_that_stands_gives_the_saved_station_its_turn() {
+            root.hasFirstDoor = true;
+            compare(standsAfterHalfAMinute(saved), 50)
+            compare(root.log, ["asked", "buffer ended", "saved door replay"])
         }
 
         function test_an_audition_heard_through_the_tap_is_still_the_audition() {

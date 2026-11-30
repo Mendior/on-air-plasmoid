@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Treat a full station as undecodable and play its FLAC directly.
+
+history:
+  A Radio Paradise capacity refusal left a direct player silent and kept it off the relay for ten minutes.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                  if (relay && exitBytes === 0 && /^__TS_STATION_BUSY__$/m.test(stdout)) {
+
+replace:
+                  if (relay && exitBytes > 0 && /^__TS_STATION_BUSY__$/m.test(stdout)) {
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_full_station_keeps_its_live_relay_available.

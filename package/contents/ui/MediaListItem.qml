@@ -178,7 +178,7 @@ PlasmaComponents3.ItemDelegate {
                     sourceSize.height: 64
                     // Disk-cached copy when available (instant, offline-proof)
                     source: root.faviconSrc(model.favicon)
-                    fillMode: Image.PreserveAspectCrop
+                    fillMode: Image.PreserveAspectFit
                     asynchronous: true
                     smooth: true
                     // The logo STAYS under the pointer now — asked for in
@@ -186,7 +186,7 @@ PlasmaComponents3.ItemDelegate {
                     // out for a bare glyph, which read as the row losing
                     // its face right as you reached for it. The glyph
                     // arrives on a translucent scrim OVER the logo instead.
-                    visible: status === Image.Ready && !listItem.isCurrent
+                    visible: status === Image.Ready
                     // Self-healing, two rungs. A corrupted CACHE file goes
                     // through the central _favBroken map, which flips every
                     // faviconSrc binding to the remote URL — an imperative
@@ -240,14 +240,28 @@ PlasmaComponents3.ItemDelegate {
                                  && !faviconImage.visible)
                 }
 
+                Rectangle {
+                    id: playBadge
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    width: Math.round(avatar.width * 0.48)
+                    height: width
+                    radius: width / 2
+                    color: root.accent
+                    border.width: 1
+                    border.color: Kirigami.Theme.backgroundColor
+                    visible: faviconImage.visible && playingBars.visible
+                }
+
                 EqBars {
-                    anchors.centerIn: parent
+                    id: playingBars
+                    anchors.centerIn: playBadge.visible ? playBadge : avatar
                     visible: listItem.isCurrent && listItem.isBuffered && !listItem.hovered
                     animating: visible && root.faceShown && !root.thrifty
                     bars: 3
-                    barWidth: 3
-                    minHeight: 4
-                    maxHeight: avatar.height * 0.55
+                    barWidth: playBadge.visible ? 2 : 3
+                    minHeight: playBadge.visible ? 2 : 4
+                    maxHeight: playBadge.visible ? playBadge.height * 0.55 : avatar.height * 0.55
                     barColor: root.accentTextOn
                 }
 
@@ -278,9 +292,8 @@ PlasmaComponents3.ItemDelegate {
                     // ground, whatever the theme — white is the honest ink
                     // there. The current row keeps its accent-flood pairing,
                     // and a logo-less row keeps the theme's own text colour.
-                    color: listItem.isCurrent
-                           ? root.accentTextOn
-                           : (faviconImage.visible ? "#FFFFFF" : Kirigami.Theme.textColor)
+                    color: faviconImage.visible ? "#FFFFFF"
+                           : (listItem.isCurrent ? root.accentTextOn : Kirigami.Theme.textColor)
                     visible: {
                         // While the row is being DRAGGED the position number
                         // takes this slot — not the play/stop affordance, on

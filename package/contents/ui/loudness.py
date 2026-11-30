@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 """How loud a station is, heard beside the player.
 
-    loudness.py <file holding the address> [seconds]
+    loudness.py <input note> [seconds [hls|buffer]]
 
 Prints one number: the integrated loudness (EBU R 128, in LUFS, one decimal)
 of the first `seconds` of the stream, twenty when none are given. Prints
@@ -12,8 +12,9 @@ error, when ffmpeg is not installed, or when the time ran out.
 
 The address comes in a file because an argv is readable by every user on the
 machine for as long as the process lives, and an address can carry a
-listener's token. For the same reason ffmpeg is not handed the address: this
-helper opens the stream itself and feeds ffmpeg through a pipe.
+listener's token. A direct stream feeds FFmpeg through a pipe. For HLS,
+the widget passes the recorder's web-only concat descriptor, or opens its
+existing capture on standard input.
 
 The file is emptied as soon as it has been read, and from then on it is the
 leash: the helper stops within a quarter of a second of the file being
@@ -30,6 +31,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 
 import streamkind
 
@@ -84,7 +86,7 @@ def heard(log) -> float:
     return int(hours) * 3600 + int(minutes) * 60 + float(secs)
 
 
-def _ffmpeg_args(ffmpeg: str, seconds: int) -> list[str]:
+def _ffmpeg_args(ffmpeg: str, seconds: int, hls: bool = False) -> list[str]:
     return [
         ffmpeg,
         "-hide_banner",
@@ -92,12 +94,11 @@ def _ffmpeg_args(ffmpeg: str, seconds: int) -> list[str]:
         "-nostats",
         "-loglevel",
         "info",
-        # A stream can be a playlist, and a playlist names addresses and
-        # files. ffmpeg's own default for a pipe already keeps it from
-        # opening them (9.0.2 logs "Setting default whitelist 'crypto,data'");
-        # it is said outright here so that it does not hang on a default.
+        # Direct station bytes and captured audio may never open a URL.
+        # The recorder's HLS descriptor restricts its nested media to the web.
         "-protocol_whitelist",
-        "pipe",
+        "pipe,http,https,tcp,tls,crypto" if hls else "pipe",
+        *(["-f", "concat", "-safe", "0"] if hls else []),
         "-progress",
         "pipe:2",
         "-t",
@@ -124,50 +125,77 @@ def listen(url: str, seconds: int, ffmpeg: str) -> str:
     stream on its standard input and may open nothing else. Raises OSError or
     http.client.HTTPException when the station cannot be read.
     """
-    log: list[str] = []
     with streamkind.open_stream(url, READ_SECONDS) as resp:
         if streamkind.says_text(resp):
             return ""
-        proc = subprocess.Popen(
-            _ffmpeg_args(ffmpeg, seconds),
-            stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            env={**os.environ, "LC_ALL": "C"},
-            # No buffer of this side's own: ffmpeg leaves when it has its
-            # seconds, and what a buffer still held could not be written out.
-            bufsize=0,
-        )
-        if proc.stdin is None or proc.stderr is None:
-            raise OSError("ffmpeg came up without its pipes")
-        # Read as it comes: a pipe nobody empties stops ffmpeg, and with it
-        # the reading.
-        ear = threading.Thread(
-            target=lambda out: log.append(out.read().decode("utf-8", "replace")),
-            args=(proc.stderr,),
-            daemon=True,
-        )
-        ear.start()
+        return _measure(resp.read1, seconds, ffmpeg)
+
+
+def _measure(read: Callable[[int], bytes], seconds: int, ffmpeg: str, growing: bool = False) -> str:
+    log: list[str] = []
+    proc = subprocess.Popen(
+        _ffmpeg_args(ffmpeg, seconds),
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        env={**os.environ, "LC_ALL": "C"},
+        # No buffer of this side's own: ffmpeg leaves when it has its
+        # seconds, and what a buffer still held could not be written out.
+        bufsize=0,
+    )
+    if proc.stdin is None or proc.stderr is None:
+        raise OSError("ffmpeg came up without its pipes")
+    # Read as it comes: a pipe nobody empties stops ffmpeg, and with it
+    # the reading.
+    ear = threading.Thread(
+        target=lambda out: log.append(out.read().decode("utf-8", "replace")),
+        args=(proc.stderr,),
+        daemon=True,
+    )
+    ear.start()
+    try:
         try:
-            try:
-                while proc.poll() is None:
-                    chunk = resp.read1(65536)
-                    if not chunk:
-                        break
-                    left = memoryview(chunk)
-                    while left:
-                        left = left[proc.stdin.write(left) :]
-                proc.stdin.close()
-            except BrokenPipeError:
-                # ffmpeg has its seconds and went: the reading is complete.
-                pass
-            proc.wait(timeout=READ_SECONDS)
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
+            while proc.poll() is None:
+                chunk = read(65536)
+                if not chunk:
+                    if growing:
+                        time.sleep(TICK_SECONDS)
+                        continue
+                    break
+                left = memoryview(chunk)
+                while left:
+                    left = left[proc.stdin.write(left) :]
+            proc.stdin.close()
+        except BrokenPipeError:
+            # ffmpeg has its seconds and went: the reading is complete.
+            pass
+        proc.wait(timeout=READ_SECONDS)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
     ear.join(timeout=READ_SECONDS)
-    text = "".join(log)
+    return _result("".join(log), seconds)
+
+
+def _playlist(descriptor: str, seconds: int, ffmpeg: str) -> str:
+    # The widget writes the same HLS descriptor as its recorder. Its inner
+    # whitelist permits web media and keys. Only the outer descriptor is a pipe.
+    args = _ffmpeg_args(ffmpeg, seconds, hls=True)
+    proc = subprocess.Popen(
+        args, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE, env={**os.environ, "LC_ALL": "C"},
+    )
+    try:
+        _, log = proc.communicate((descriptor + "\n").encode())
+        return _result(log.decode("utf-8", errors="replace"), seconds)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+
+
+def _result(text: str, seconds: int) -> str:
     if heard(text) < seconds - SHORT_BY:
         return ""
     return loudness_of(text)
@@ -175,16 +203,17 @@ def listen(url: str, seconds: int, ffmpeg: str) -> str:
 
 def _seconds(argv) -> int:
     """The seconds to listen: argv[2] when it is a whole number from 1 to 60."""
-    word = argv[2] if len(argv) == 3 else ""
+    word = argv[2] if len(argv) >= 3 else ""
     if word.isascii() and word.isdigit() and 1 <= int(word) <= 60:
         return int(word)
     return LISTEN_SECONDS
 
 
 def main(argv) -> int:
-    if len(argv) not in (2, 3):
+    mode = argv[3] if len(argv) == 4 else ""
+    if len(argv) not in (2, 3, 4) or mode not in ("", "hls", "buffer"):
         print(
-            "loudness.py: usage: loudness.py <file holding the address> [seconds]",
+            "loudness.py: usage: loudness.py <input note> [seconds [hls|buffer]]",
             file=sys.stderr,
         )
         return 2
@@ -221,7 +250,11 @@ def main(argv) -> int:
         ffmpeg = shutil.which("ffmpeg")
         # urllib opens file: and ftp: addresses too, and neither is a
         # station. Without ffmpeg nobody is connected to for nothing.
-        if ffmpeg and url.lower().startswith(("http://", "https://")):
+        if ffmpeg and mode == "hls" and url.startswith("ffconcat version 1.0\n"):
+            word = _playlist(url, seconds, ffmpeg)
+        elif ffmpeg and mode == "buffer" and url.lower().startswith(("http://", "https://")):
+            word = _measure(sys.stdin.buffer.read, seconds, ffmpeg, growing=True)
+        elif ffmpeg and mode == "" and url.lower().startswith(("http://", "https://")):
             word = listen(url, seconds, ffmpeg)
     except (_Over, OSError, ValueError, http.client.HTTPException):
         # No file, no station, no time: all of them are no reading.

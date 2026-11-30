@@ -16,6 +16,7 @@ TestCase {
 
     property var execLog: []
     property var notified: []
+    property string noticeFile: ""
     property string stagedWrite: ""
     property int seq: 0
 
@@ -28,14 +29,14 @@ TestCase {
     Component { id: engineComp; RecordingEngine {} }
 
     function makeEngine(cfgOverrides, appOverrides) {
-        tc.execLog = []; tc.notified = []; tc.seq = 0;
+        tc.execLog = []; tc.notified = []; tc.seq = 0; tc.noticeFile = "";
         var cfg = { recSchedules: "[]", recordFormat: "original", recordMaxMinutes: 120,
                     schedTzOffset: 0 };
         for (var k in (cfgOverrides || {})) cfg[k] = cfgOverrides[k];
         var app = {
             exec: function(c) { tc.execLog.push(c); },
             nextSeq: function() { return ++tc.seq; },
-            notify: function(t, x, i) { tc.notified.push(t); },
+            notify: function(t, x, i, path) { tc.notified.push(t); tc.noticeFile = path || ""; },
             downloadDirPath: "/home/x/Music/OnAir",
             _mprisRunDir: "/run/user/1000",
             _mprisId: "42",
@@ -221,9 +222,12 @@ TestCase {
         compare(tc.notified.length, 0);
         e.recElapsedSec = 3600;
         e.recCapturedSec = 3600;
+        var capturedFile = e._recFilePath;
         verify(e.handleExec(": REC_START;", "__REC_DONE__ rc=0 bytes=99999999", "", 0));
         compare(tc.notified.length, 1);
         verify(tc.notified[0].indexOf("Recording saved") === 0);
+        verify(capturedFile.length > 0);
+        compare(tc.noticeFile, capturedFile, "The notification must open this occurrence's file");
         compare(e.recSchedules.length, data.left);
         if (data.left === 1) verify(e.recSchedules[0].nextRun > Date.now());
         // Nothing is left for a later tick to call missed.
@@ -618,7 +622,7 @@ TestCase {
         verify(_stops()[0].indexOf("if grep -q '^SigIgn:.*[2367abef]$' \"/proc/$p/status\" 2>/dev/null;"
                                    + " then kill -TERM \"$p\"; else kill -INT \"$p\"; fi") !== -1, _stops()[0]);
         // Still only for a process that is this recorder's own.
-        verify(_stops()[0].indexOf("grep -q 'ffmpeg.*pipe:0' && {") !== -1);
+        verify(_stops()[0].indexOf('"/proc/$p/fd/3" -ef ' + _q(e._recUrlFile) + " ] && {") !== -1);
         e.destroy();
     }
 
@@ -696,6 +700,7 @@ TestCase {
         tc.notified = [];
         verify(e.handleExec(": REC_START;", data.answer, "", 0));
         compare(tc.notified, ["Recording failed"]);
+        compare(tc.noticeFile, "");
         e.destroy();
     }
 
@@ -1306,6 +1311,87 @@ TestCase {
         var e = makeEngine();
         e.applyTzRetime(Date.now());
         compare(e.recSchedules.length, 0);
+        e.destroy();
+    }
+
+    function test_waking_in_the_last_minute_records_only_the_remaining_broadcast_data() {
+        return [{tag:"Finnish HLS", url:"https://s.example/finnish.m3u8", left:38},
+                {tag:"ordinary stream", url:"https://s.example/radio.mp3", left:17},
+                {tag:"closed window", url:"https://s.example/finnish.m3u8", left:0}];
+    }
+
+    function test_waking_in_the_last_minute_records_only_the_remaining_broadcast(data) {
+        var due = new Date(2026, 10, 26, 14).getTime();
+        var end = due + 5 * 60000;
+        var entry = {station:"Afternoon", url:data.url, repeat:"once",
+                     hh:14, mm:0, durationMin:5, nextRun:due};
+        var e = makeEngine({recSchedules:JSON.stringify([entry])}, {_schedApplyTzChange:function() {}});
+        e._loadRecSchedules();
+        e._recScheduleTick(end - data.left * 1000);
+        compare(e.recording, data.left > 0);
+        if (data.left > 0) {
+            verify(_urlAck(e, "__REC_URL_OK__"));
+            compare(e._recDurationSec, data.left);
+            verify(_captures()[0].indexOf(" -t " + data.left + " ") !== -1);
+            e._recScheduleTick(end);
+            compare(_captures().length, 1);
+        } else {
+            compare(tc.notified[0], "Scheduled recording missed");
+            compare(_captures().length, 0);
+        }
+        e.destroy();
+    }
+
+    function test_a_short_scheduled_recording_is_judged_by_its_audio_data() {
+        return [{tag:"initial burst", left:17, media:17, elapsed:4, bytes:68308, saved:true},
+                {tag:"one second left", left:1, media:1, elapsed:2, bytes:4360, saved:true},
+                {tag:"left early", left:17, media:7, elapsed:17, bytes:28200, saved:false}];
+    }
+
+    function test_a_short_scheduled_recording_is_judged_by_its_audio(data) {
+        var now = Date.now();
+        var entry = {station:"Afternoon", url:"https://s.example/radio.mp3", repeat:"once",
+                     hh:14, mm:0, durationMin:5, nextRun:now - 300000 + data.left * 1000};
+        var e = makeEngine({recSchedules:JSON.stringify([entry])}, {_schedApplyTzChange:function() {}});
+        e._loadRecSchedules();
+        e._recScheduleTick(now);
+        verify(_urlAck(e, "__REC_URL_OK__"));
+        e.recElapsedSec = data.elapsed;
+        tc.notified = [];
+        verify(e.handleExec(": REC_START;", "__REC_DONE__ rc=0 bytes=" + data.bytes + " secs=" + data.media, "", 0));
+        verify(tc.notified[0].indexOf(data.saved ? "Recording saved" : "Recording interrupted") === 0, tc.notified);
+        compare(JSON.parse(e.cfg.recSchedules).length, data.saved ? 0 : 1);
+        e.destroy();
+    }
+
+    function test_once_recording_across_a_clock_change_data() {
+        return [{ tag: "still on air", hour: 4, minute: 15 },
+                { tag: "show has ended", hour: 7, minute: 0 }];
+    }
+
+    function test_once_recording_across_a_clock_change(data) {
+        var due = new Date(2026, 2, 29, 1);
+        var wake = new Date(2026, 2, 29, data.hour, data.minute);
+        var saved = [{ station: "Show", url: "https://s.example/live", repeat: "once",
+                       hh: 1, mm: 0, durationMin: 240, nextRun: due.getTime() }];
+        var e = makeEngine({ recSchedules: JSON.stringify(saved) }, { _schedApplyTzChange: function() {} });
+        e._loadRecSchedules();
+        e.applyTzRetime(wake.getTime(), due.getTimezoneOffset());
+        compare(e.recSchedules[0].nextRun, due.getTime(), "keep Sunday's broadcast");
+        e._recScheduleTick(wake.getTime());
+        if (data.hour === 4) {
+            verify(e.recording);
+            verify(_urlAck(e, "__REC_URL_OK__"));
+            var remain = 4 * 3600 - (wake.getTime() - due.getTime()) / 1000;
+            verify(_captures()[0].indexOf(" -t " + remain + " ") !== -1);
+            e.recording = false;
+            e._recScheduleTick(new Date(2026, 2, 30, 1).getTime());
+            compare(_captures().length, 1);
+        } else {
+            compare(tc.notified[0], "Scheduled recording missed");
+            verify(!e.recording);
+        }
+        compare(JSON.parse(e.cfg.recSchedules).length, 0);
         e.destroy();
     }
 

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Refuse a station address that was pasted without its scheme.
+history:
+  "radio.example.org:8000/live" left the Add Station dialog's OK button greyed with no hint; the release before took it.
+target:
+  package/contents/ui/DoorLogic.js
+find:
+      if (BARE_HOST.test(text)) text = "http://" + text;
+replace:
+      if (BARE_HOST.test("")) text = "http://" + text;
+expect:
+  Killed by tests/qml/tst_doorlogic.qml::test_a_host_pasted_without_its_scheme_is_taken_as_http.

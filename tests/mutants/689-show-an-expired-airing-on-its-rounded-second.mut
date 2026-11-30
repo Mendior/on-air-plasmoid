@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Treat a second estimate of an airing's end as a new play of the song.
+
+history:
+  A resumed HitMix track gave way to the station logo and then briefly
+  returned, when a new poll rounded the wall-clock deadline a second later.
+
+target:
+  package/contents/ui/HitMixClock.qml
+
+find:
+                  && Math.abs(airing.end - end) < 1000) return false;
+
+replace:
+                  && airing.end === end) return false;
+
+expect:
+  Killed by tests/test_shifted_playlist.py::test_shifted_song_expires_when_its_audio_ends. Line-neutral.

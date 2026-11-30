@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every empty StreamTitle is read as a song's end, also from a station that
+  has shown no title.
+
+history:
+  2026.45's reader prints __ICY_CLEAR__ for an empty title so that a song
+  the station ends leaves the header. The handler started the count of
+  empty polls over at each one, and a station whose title is empty for the
+  whole listen never reached the six that stop the poll: a reader and a
+  second connection to the station every five seconds until Stop.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              var formattedText = RetryLogic.icyAnswer((stdout || "").replace(/[\r\n]+$/, ""), root._icyTitled === queryUrl);
+
+replace:
+              var formattedText = RetryLogic.icyAnswer((stdout || "").replace(/[\r\n]+$/, ""), true);
+
+expect:
+  Killed by tests/test_reader_reply.py::test_reader_completions, in the case
+  test_a_station_that_never_shows_a_title_gets_its_six_polls_and_no_more.
+  Line-neutral.

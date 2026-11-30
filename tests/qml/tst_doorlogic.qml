@@ -11,6 +11,61 @@ import "../../package/contents/ui/DoorLogic.js" as DL
 TestCase {
     name: "DoorLogic"
 
+    function test_entered_stream_addresses_keep_their_spelling() {
+        const signed = "https://radio.example/live?key=a%2Bbc%3D&format=OGG"
+        compare(DL.stationAddress("  " + signed + "  "), signed)
+        compare(DL.stationAddress("http://localhost:8000/live"), "http://localhost:8000/live")
+        compare(DL.stationAddress("https://bad host/live"), "")
+        compare(DL.stationAddress("https://?name=FM"), "")
+        compare(DL.stationAddress("file:///"), "")
+        compare(DL.stationAddress(null), "")
+    }
+
+    // An address pasted without its scheme. Up to 2026.44 the dialog took
+    // any text at all; a host still gets in, as the plain http most stream
+    // servers speak.
+    function test_a_host_pasted_without_its_scheme_is_taken_as_http_data() {
+        return [
+            {tag: "host, port and mount", typed: "radio.example.org:8000/live", kept: "http://radio.example.org:8000/live"},
+            {tag: "host and file", typed: "stream.example.org/radio.mp3?key=a%2Bb", kept: "http://stream.example.org/radio.mp3?key=a%2Bb"},
+            {tag: "host alone", typed: "radio.example.org", kept: "http://radio.example.org"},
+            {tag: "spaces around it", typed: "  radio.example.org/live  ", kept: "http://radio.example.org/live"},
+            {tag: "this machine", typed: "localhost:8000/live", kept: "http://localhost:8000/live"},
+            {tag: "a machine at home", typed: "192.168.1.20:8000/stream", kept: "http://192.168.1.20:8000/stream"},
+            {tag: "capitals as typed", typed: "Radio.Example.ORG/Live.AAC", kept: "http://Radio.Example.ORG/Live.AAC"},
+            {tag: "an address inside the path", typed: "radio.example.org/go?to=https://other.example/x",
+             kept: "http://radio.example.org/go?to=https://other.example/x"}
+        ]
+    }
+    function test_a_host_pasted_without_its_scheme_is_taken_as_http(data) {
+        compare(DL.stationAddress(data.typed), data.kept)
+    }
+    function test_text_that_is_no_address_is_still_refused_data() {
+        return [
+            {tag: "a word", typed: "radio"},
+            {tag: "words", typed: "my radio"},
+            {tag: "a space in the host", typed: "bad host.example/live"},
+            {tag: "a space in the path", typed: "radio.example.org/my live"},
+            {tag: "a port out of range", typed: "radio.example.org:99999/live"},
+            {tag: "the same port with a scheme", typed: "http://radio.example.org:99999/live"},
+            {tag: "a port that is no number", typed: "radio.example.org:port/live"},
+            {tag: "the shape of another scheme", typed: "mailto:someone@example.org"},
+            {tag: "a name and a password", typed: "user:secret@radio.example.org/live"},
+            {tag: "a scheme with one slash", typed: "http:/radio.example.org/live"},
+            {tag: "a scheme without its colon", typed: "https//radio.example.org/live"},
+            {tag: "a scheme typed on another layout", typed: "https\u00d6--ogg.theradio.cc-live.ogg"},
+            {tag: "a path on this machine", typed: "/home/listener/radio.m3u"},
+            {tag: "a path on another system", typed: "C:\\Music\\radio.m3u"},
+            {tag: "dots alone", typed: "..."},
+            {tag: "an empty label", typed: "radio..example.org/live"},
+            {tag: "blank", typed: "   "},
+            {tag: "nothing", typed: ""}
+        ]
+    }
+    function test_text_that_is_no_address_is_still_refused(data) {
+        compare(DL.stationAddress(data.typed), "")
+    }
+
     readonly property string edge: "https://le06.euddn.net/06c6e9fec40c/elmar.aac"
     readonly property string u1: "1ee96040-bfb6-4209-9ab8-14a26ff73ad0"
 
@@ -170,6 +225,16 @@ TestCase {
         compare(DL.editedRow(live, opened, shown, clean).name, edge);
     }
 
+    function test_editing_an_ip_port_ends_the_old_directory_identity() {
+        for (const host of ["1.2.3.4", "[2001:db8::1]"]) {
+            var old = _r("Radio", "http://" + host + ":8000/live", {uuid: u1});
+            var changed = _r("Radio", "http://" + host + ":9000/live");
+            compare(DL.editedRow(old, old, changed, changed).uuid, "");
+            changed.hostname = "http://" + host + ":8000/new";
+            compare(DL.editedRow(old, old, changed, changed).uuid, u1);
+        }
+    }
+
     function test_normalize_refuses_what_is_not_a_web_address() {
         var out = DL.normalize({ "hostname": edge, "prev": "javascript:alert(1)" });
         compare(out.prev, "");
@@ -323,20 +388,32 @@ TestCase {
         compare(rows[499].name, "S499", "the file's order was not kept");
     }
 
-    function test_a_field_is_cut_at_five_hundred_characters() {
+    function test_descriptive_fields_are_cut_at_five_hundred_characters() {
         var big = new Array(10001).join("n");
-        var rows = DL.importedRows([{ "name": big, "hostname": "http://a.example/" + big,
+        var rows = DL.importedRows([{ "name": big, "hostname": "http://a.example/s",
                                       "country": big, "uuid": big, "codec": big.toUpperCase(),
                                       "favicon": "https://a.example/" + big }]);
         compare(_names(rows).length, 500);
-        compare(rows[0].hostname.length, 500);
-        compare(rows[0].hostname.substring(0, 17), "http://a.example/");
+        compare(rows[0].hostname, "http://a.example/s");
         compare(rows[0].country.length, 500);
         compare(rows[0].uuid.length, 500);
         compare(rows[0].codec, new Array(17).join("n"));
         compare(rows[0].favicon.length, 500);
         var exact = new Array(501).join("n");
         compare(_names(DL.importedRows([{ "name": exact, "hostname": "http://a.example/s" }])), exact);
+    }
+
+    function test_removal_tracks_the_ordered_row_among_shared_streams() {
+        var rows = [{name: "Hidden", hostname: "s", active: false},
+                    {name: "A", hostname: "s", active: true},
+                    {name: "B", hostname: "s", active: true}];
+        compare(DL.removal(rows, 0, "A", "s", 1, "s"), {index: 1, survivor: 0, ordered: false});
+        compare(DL.removal(rows, 1, "B", "s", 1, "s"), {index: 2, survivor: -1, ordered: true});
+        compare(DL.removal(rows, 0, "B", "s", 0, "s"), {index: 2, survivor: 0, ordered: false});
+        compare(DL.removal(rows, 1, "Missing", "s", 0, "s"), null);
+        rows[2].name = "A";
+        compare(DL.removal(rows, 9, "A", "s", 1, "s"), null);
+        compare(DL.removal(rows, 0, "A", "s", 1, "s"), {index: 1, survivor: 0, ordered: false});
     }
 
 }

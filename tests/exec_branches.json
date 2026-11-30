@@ -4,7 +4,7 @@
   "reads_exit_code": {
     "MPRIS_WRITE": "the state write answers whether the daemon is alive; __MPRIS_GONE__ on stdout starts it again",
     "MPRIS_START": "nonzero exit stops the dead daemon's write/poll churn",
-    "DL_YTDLP": "mutagen-only failure retries without embedding; 0 confirms the file"
+    "DL_YTDLP": "exit 0 and a final path confirm the download; a cover warning preserves the audio"
   },
   "fire_and_forget": {
     "PW_RAMP": "ack only flips _combineRamping back",

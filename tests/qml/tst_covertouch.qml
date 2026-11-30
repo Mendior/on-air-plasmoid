@@ -109,6 +109,8 @@ FocusScope {
             touch.natural = Qt.size(600, 600);
             touch.ratio = 1;
             touch.kind = "";
+            touch.zoomDuration = 0;
+            touch.loadingArt = false;
             touch.corner = 0;
             root.opened = [];
             root.escapes = 0;
@@ -296,6 +298,23 @@ FocusScope {
             verify(after.activeFocus);
         }
 
+        function test_zoom_passes_through_sizes_between_the_page_and_the_full_picture() {
+            touch.art = picture;
+            touch.zoomDuration = 240;
+            var img = touch._largerImage;
+            var target = root.width - 2 * Kirigami.Units.largeSpacing;
+            function drawnWidth() { return img.mapToItem(root, 0, 0, img.width, img.height).width; }
+            function between() {
+                return touch._largerView.visible && drawnWidth() > touch.width + 3 && drawnWidth() < target - 3;
+            }
+            touch.showLarger();
+            tryVerify(between, 1200, "opening should draw at least one intermediate size");
+            tryVerify(function() { return Math.abs(drawnWidth() - target) < 0.5; });
+            touch.closeLarger();
+            tryVerify(between, 1200, "closing should draw at least one intermediate size");
+            tryCompare(touch._largerView, "visible", false);
+        }
+
         function test_the_keyboard_shows_the_cover_larger_and_escape_puts_it_back() {
             touch.art = picture;
             keyClick(Qt.Key_Tab);
@@ -331,8 +350,27 @@ FocusScope {
             verify(touch.larger);
             compare(touch._largerImage.source.toString(), next);
             touch.art = "";
-            verify(!touch.larger);
             compare(touch._largerImage.source.toString(), "");
+            tryCompare(touch, "larger", false);
+        }
+
+        function test_a_new_picture_loading_keeps_the_larger_view_and_releases_the_old_cover() {
+            touch.art = picture;
+            touch.showLarger();
+            touch.loadingArt = true;
+            touch.art = "";
+            wait(30);
+            verify(touch.larger, "a replacement is still loading");
+            compare(touch._largerImage.source.toString(), "");
+            touch.art = Qt.resolvedUrl("./covers/wide.svg").toString();
+            touch.loadingArt = false;
+            tryCompare(touch._largerImage, "status", Image.Ready);
+            verify(touch.larger);
+            compare(touch._largerImage.source.toString(), touch.art);
+            touch.loadingArt = true;
+            touch.art = "";
+            touch.loadingArt = false;
+            tryCompare(touch, "larger", false);
         }
 
         // A wide picture: the frame takes its shape, fills the face's width
@@ -580,7 +618,7 @@ FocusScope {
             verify(touch.larger);
             touch.art = picture + "-logo";
             touch.natural = Qt.size(32, 32);
-            verify(!touch.larger);
+            tryCompare(touch, "larger", false);
             verify(!touch._largerView.visible);
             compare(touch._largerImage.source.toString(), "");
         }
@@ -722,7 +760,7 @@ FocusScope {
             mouseClick(touch, 100, 100);
             verify(touch._largerView.activeFocus);
             touch.art = "";
-            verify(!touch.larger);
+            tryCompare(touch, "larger", false);
             verify(!touch._largerView.activeFocus);
             verify(rest.activeFocus);
             keyClick(Qt.Key_Space);
@@ -731,7 +769,7 @@ FocusScope {
             touch.art = picture;
             mouseClick(touch, 100, 100);
             touch.natural = Qt.size(32, 32);
-            verify(!touch.larger);
+            tryCompare(touch, "larger", false);
             verify(rest.activeFocus);
             keyClick(Qt.Key_Space);
             compare(root.spaces, 2);
@@ -745,7 +783,7 @@ FocusScope {
             keyClick(Qt.Key_Return);
             verify(touch.larger);
             touch.art = "";
-            verify(!touch.larger);
+            tryCompare(touch, "larger", false);
             verify(!touch._coverButton.visible);
             verify(!touch._largerView.activeFocus && !touch._coverButton.activeFocus);
             keyClick(Qt.Key_Space);

@@ -61,6 +61,11 @@ KCM.ScrollViewKCM {
     property var _seen: ({})
     property int offset: 0
     property string currentUrl
+    property var _audioQuery: null
+    property string _audioTail: ""
+    property bool _triedNameInCountry: false
+    property bool _audioMore: false
+    property bool _oggFirst: false
     property int stat: 1
     // true = the DEFAULT list (or nothing yet) is on screen. Starting
     // false left "Clear Results" enabled in the window before the first
@@ -93,8 +98,22 @@ KCM.ScrollViewKCM {
         return String(raw === undefined || raw === null ? "" : raw).replace(/[^A-Za-z0-9+.\/-]/g, "")
     }
 
+    // A row's chip is a label. Kirigami.Chip has had "interactive" for that
+    // since Frameworks 6.16; bound in the delegate, it kept this whole page
+    // from loading on anything older ("Cannot assign to non-existent
+    // property"). So the chip is told here, and an older one is disabled,
+    // which is how both looked up to 2026.44.
+    function _stillChip(chip) {
+        if ("interactive" in chip)
+            chip.interactive = false
+        else
+            chip.enabled = false
+    }
+
     function _appendRow(srv) {
-        if (!srv || !SearchLogic.firstSight(_seen, srv.stationuuid))
+        srv = SearchLogic.stationRendition(srv)
+        if (!srv || (_audioQuery && !SearchLogic.audioMatches(srv, _audioQuery))
+                || !SearchLogic.firstSight(_seen, srv.stationuuid))
             return
         // Tabs, line breaks and runs of spaces fold to one line and the
         // length is capped: this is the name the station list will keep.
@@ -106,9 +125,22 @@ KCM.ScrollViewKCM {
         // stream and homepage keep the scheme test alone on purpose: those
         // are opened by a deliberate tap, and a LAN stream is somebody's
         // legitimate home server.
-        srv.favicon = FaviconLogic.webUrlOrEmpty(srv.favicon)
         srv.url_resolved = _webUrlOrEmpty(srv.url_resolved || srv.url)
+        srv.favicon = FaviconLogic.stationLogo(srv.name, srv.url_resolved, srv.favicon)
         srv.homepage = _webUrlOrEmpty(srv.homepage)
+        // These fields are optional; the info sheet reads them as text,
+        // including splitting the tag list when the row is selected.
+        srv.country = typeof srv.country === "string" ? srv.country : ""
+        srv.language = typeof srv.language === "string" ? srv.language : ""
+        srv.tags = typeof srv.tags === "string" ? srv.tags : ""
+        srv.bitrate = Math.max(0, SearchLogic.kbps(srv.bitrate))
+        // A row that brings no health check has not failed one. IPRD,
+        // Icecast and laut.fm send none, and their rows could never be
+        // previewed. Every row gets the field, as a number: the list's rows
+        // learn their fields from the first row drawn, and after a page
+        // without it Radio Browser's own rows were greyed out as well.
+        srv.lastcheckok = srv.lastcheckok === 0 || srv.lastcheckok === "0" || srv.lastcheckok === false ? 0 : 1
+        srv.alive = -1
         srv.added = false
         searchModel.append(srv)
     }
@@ -116,6 +148,27 @@ KCM.ScrollViewKCM {
     ListModel {
         id: searchModel
         dynamicRoles: true
+        onCountChanged: Qt.callLater(stationChecks.check)
+    }
+
+    ARP.StationAvailability {
+        id: stationChecks
+        model: searchModel
+        timerOwner: root
+        makeRequest: root.makeRequest
+        addressRole: "url_resolved"
+        fallbackRole: "url"
+        active: root.visible && !root.isNoSearch
+        first: Math.max(0, mainList.indexAt(1, mainList.contentY + 1))
+        // indexAt returns -1 below a short page; all its visible rows
+        // still need a check. Avoid probing a whole directory page on open.
+        limit: Math.max(12, mainList.indexAt(1, mainList.contentY + mainList.height - 1) - first + 1)
+        onFirstChanged: Qt.callLater(check)
+        onLimitChanged: Qt.callLater(check)
+        onEmptied: {
+            gettext.text = i18n("Nothing found\nTry changing your query")
+            gettext.visible = !root._audioMore && !busy.running
+        }
     }
 
     ARP.StationsModel {
@@ -160,8 +213,23 @@ KCM.ScrollViewKCM {
         try { t.stop(); t.destroy() } catch(e) {}
     }
 
+    property var makeRequest: function() { return new XMLHttpRequest }
+    ARP.DirectorySearch { id: extraDirectory; generation: root._asked }
+    property var requestDirectory: extraDirectory.request
+    property var _directorySpec: null
+    property bool directoryPartial: false
+    readonly property bool directoriesAvailable: plasmoid.configuration.showExtraDirectories !== false
+    onDirectoriesAvailableChanged: {
+        if (directoriesAvailable) return
+        searchDirectory.currentIndex = 0
+        if (_directorySpec) {
+            testPlay.stop()
+            searchModel.clear()
+            getStations(_directorySpec.by, _directorySpec.typed)
+        }
+    }
     function discoverServers() {
-        const xhr = new XMLHttpRequest
+        const xhr = makeRequest()
         var guard = null
         xhr.open("GET", "https://all.api.radio-browser.info/json/servers")
         setHeaders(xhr)
@@ -195,17 +263,60 @@ KCM.ScrollViewKCM {
     }
 
     function setHeaders(xhr) {
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.44")
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.45")
     }
 
-    function getStations(by, val) {
+    function getStations(by, val, extra) {
         isNoSearch = !(typeof by !== "undefined" && by !== null)
+        _audioQuery = isNoSearch ? null : SearchLogic.audioQuery(val)
+        _triedNameInCountry = false
+        _directorySpec = null
+        directoryPartial = false
+        if (extra === true && directoriesAvailable && !isNoSearch) {
+            const query = _audioQuery ? _audioQuery.text : String(val).trim()
+            const mode = {bycountry: "country", bylanguage: "language", bytag: "genre"}[by] || "name"
+            const country = mode === "country" || (mode === "name" && _audioQuery)
+                ? SearchLogic.countryCode(query, SearchLogic.countryAliases(), null) : ""
+            _directorySpec = {query: country ? "" : query, mode: mode, country: country, audio: _audioQuery,
+                              by: by, typed: val}
+        }
+        if (_audioQuery && _audioQuery.text) {
+            const term = _audioQuery.text
+            const cc = by === "byname" || by === "bycountry"
+                ? SearchLogic.countryCode(term, SearchLogic.countryAliases(), null) : ""
+            const field = {bycountry: "country", bylanguage: "language", bytag: "tag"}[by] || "name"
+            _audioTail = SearchLogic.audioParams(_audioQuery, "", !cc && field === "name" ? term : "")
+                         + (cc ? "&countrycode=" + cc : "&" + field + "=" + SearchLogic.uriPart(term))
+        } else _audioTail = SearchLogic.audioParams(_audioQuery)
+        _audioMore = false
+        _oggFirst = false
+        currentUrl = ""
         offset = 0
         _retryCount = 0
         // The last list's page retry must not land in this one.
         pageRetryTimer.stop()
         _pageFailures = 0
         _doGetStations(by, val)
+    }
+
+    function _tryNameInCountry(by, val) {
+        if (by !== "byname" || _triedNameInCountry) return false
+        const term = _audioQuery ? _audioQuery.text : val
+        const country = text => SearchLogic.countryCode(text, SearchLogic.countryAliases(), null)
+        const scope = SearchLogic.reading(term, "all", country).scoped || SearchLogic.nameInCountry(term, country)
+        if (!scope) return false
+        // "Radio Finland" can be the station's name. Try the country only
+        // after the directory answered that it has no such name.
+        _triedNameInCountry = true
+        if (_directorySpec) {
+            _directorySpec = Object.assign({}, _directorySpec, {query: scope.text, country: scope.cc})
+        } else {
+            _audioTail = SearchLogic.audioParams(_audioQuery, scope.cc)
+                         + "&name=" + SearchLogic.uriPart(scope.text) + "&countrycode=" + scope.cc
+        }
+        const asked = _asked
+        Qt.callLater(function() { if (asked === _asked) _doGetStations(by, val) })
+        return true
     }
 
     function _doGetStations(by, val) {
@@ -233,14 +344,19 @@ KCM.ScrollViewKCM {
             try { oldLm.abort() } catch(e) {}
         }
 
+        if (_directorySpec) {
+            _loadDirectoryPage(0)
+            return
+        }
         // Order and page size are SearchLogic's to say, for this request and
         // for loadMore alike: by votes, most first. Unordered, the directory
         // answers by raw name and the list opened on names that start with a
         // tab or a space, the stations people know hundreds of rows down.
-        const base = SearchLogic.directoryBase(server, isNoSearch ? null : by, val)
-        const url = SearchLogic.directoryPage(base, limit, offset)
+        const base = _audioQuery || _triedNameInCountry ? SearchLogic.directoryBase(server) + "/search"
+                                 : SearchLogic.directoryBase(server, isNoSearch ? null : by, val)
+        const url = SearchLogic.directoryPage(base, limit, offset) + _audioTail
 
-        const xhr = new XMLHttpRequest
+        const xhr = makeRequest()
         var guard = null
         xhr.open("GET", url)
         setHeaders(xhr)
@@ -280,6 +396,7 @@ KCM.ScrollViewKCM {
                 return
             }
             _retryCount = 0
+            if (!servers.length && _tryNameInCountry(by, val)) return
             currentUrl = base
             searchModel.clear()
             _seen = ({})
@@ -287,10 +404,7 @@ KCM.ScrollViewKCM {
                 _appendRow(servers[i])
             busy.running = false
             busy.visible = false
-            gettext.visible = servers.length === 0
-            gettext.text = servers.length === 0
-                ? i18n("Nothing found\nTry changing your query")
-                : i18n("Loading stations…")
+            _finishSearchPage(servers.length)
             view.enabled = true
             stat = 1
         }
@@ -298,8 +412,30 @@ KCM.ScrollViewKCM {
         xhr.send()
     }
 
-    function loadMore() {
-        if (!currentUrl)
+    function _finishSearchPage(rawCount) {
+        // Some FLAC streams are listed under their Ogg container. Once the
+        // dedicated codec list ends, its named Ogg counterpart starts at zero.
+        _oggFirst = rawCount < limit && _audioTail.includes("&codec=FLAC")
+        _audioMore = !!_audioQuery && (rawCount >= limit || _oggFirst)
+        const empty = searchModel.count === 0 && !_audioMore
+        gettext.visible = empty
+        gettext.text = empty ? i18n("Nothing found\nTry changing your query") : i18n("Loading stations…")
+        if (_oggFirst) {
+            const asked = _asked
+            Qt.callLater(function() {
+                if (asked === _asked && _oggFirst && !_activeLoadMoreXhr)
+                    loadMore()
+            })
+        }
+    }
+
+    function loadMore(userAction) {
+        if (_directorySpec) {
+            if (_audioMore && stat === 1 && (_pageFailures === 0 || userAction === true))
+                _loadDirectoryPage(offset, userAction === true && _pageFailures > 0)
+            return
+        }
+        if (!currentUrl || (_audioQuery && !_audioMore))
             return
         stat = 0
         if (_activeLoadMoreXhr) {
@@ -307,13 +443,14 @@ KCM.ScrollViewKCM {
             _activeLoadMoreXhr = null
             try { oldLm.abort() } catch(e) {}
         }
-        const xhr = new XMLHttpRequest
+        const xhr = makeRequest()
         var guard = null
         // The cursor advances only on a successfully parsed page — the old
         // scroll-time increment skipped a failed page forever: one timeout
         // and rows 500-999 simply never existed for that session.
-        const nextOffset = offset + limit
-        const url = SearchLogic.directoryPage(currentUrl, limit, nextOffset)
+        const nextOffset = _oggFirst ? 0 : offset + limit
+        const tail = _oggFirst ? _audioTail.replace("&codec=FLAC", "&name=FLAC&codec=OGG") : _audioTail
+        const url = SearchLogic.directoryPage(currentUrl, limit, nextOffset) + tail
         xhr.open("GET", url)
         setHeaders(xhr)
         _activeLoadMoreXhr = xhr
@@ -333,15 +470,52 @@ KCM.ScrollViewKCM {
             // "null" used to move it and clear the failure count before it
             // threw, so that page was skipped and asked for without end.
             offset = nextOffset
+            _audioTail = tail
             _pageFailures = 0
             if (servers.length > 0) {
                 for (var srv of servers)
                     _appendRow(srv)
                 stat = 1
             }
+            if (_audioQuery)
+                _finishSearchPage(servers.length)
         }
         guard = _armXhrTimeout(xhr, _httpTimeout)
         xhr.send()
+    }
+
+    function _loadDirectoryPage(from, retryFailed) {
+        const generation = _asked
+        stat = 0
+        requestDirectory(_directorySpec, from, limit, function(reply) {
+            if (generation !== _asked) return
+            if (!from && !reply.rows.length && !reply.more && !reply.error && !reply.partial
+                    && _tryNameInCountry(_directorySpec.by, _directorySpec.typed)) return
+            busy.running = false
+            busy.visible = false
+            view.enabled = true
+            directoryPartial = reply.partial
+            _audioMore = reply.more || reply.error
+            if (reply.error) {
+                _pageFailures = 1
+                gettext.visible = false
+            } else {
+                _pageFailures = 0
+                if (from === 0) {
+                    searchModel.clear()
+                    _seen = ({})
+                }
+                for (var row of reply.rows) {
+                    if (!row) continue
+                    var url = _webUrlOrEmpty(row.url_resolved || row.url)
+                    if (url && SearchLogic.firstSight(_seen, SearchLogic.urlKey(url))) _appendRow(row)
+                }
+                offset = from + reply.rows.length
+                gettext.visible = searchModel.count === 0 && !_audioMore
+                gettext.text = i18n("Nothing found\nTry changing your query")
+            }
+            stat = 1
+        }, retryFailed === true)
     }
 
     // A later page that failed (no answer, a timeout, an error page) is asked
@@ -475,60 +649,72 @@ KCM.ScrollViewKCM {
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
 
-        RowLayout {
-            QQC2.Label {
-                text: i18n("Search by")
-            }
+        ColumnLayout {
             QQC2.ComboBox {
-                id: by
-                Accessible.name: i18n("Search by")
-                textRole: "label"
-                valueRole: "value"
-                model: [
-                    { label: i18n("name"), value: "byname" },
-                    { label: i18n("country"), value: "bycountry" },
-                    { label: i18n("language"), value: "bylanguage" },
-                    { label: i18n("tags"), value: "bytag" }
-                ]
+                id: searchDirectory
+                objectName: "searchDirectory"
+                visible: root.directoriesAvailable
+                Accessible.name: i18n("Station directory")
+                model: ["Radio Browser", i18n("%1 (%2)", i18n("More directories"), "IPRD, Icecast, laut.fm")]
+                onActivated: by.currentIndex = 0
             }
-            Kirigami.SearchField {
-                id: search
+            RowLayout {
+                QQC2.Label {
+                    text: i18n("Search by")
+                }
+                QQC2.ComboBox {
+                    id: by
+                    objectName: "stationSearchBy"
+                    Accessible.name: i18n("Search by")
+                    textRole: "label"
+                    valueRole: "value"
+                    model: [
+                        { label: i18n("name"), value: "byname" },
+                        { label: i18n("country"), value: "bycountry" },
+                        { label: i18n("language"), value: "bylanguage" },
+                        { label: i18n("tags"), value: "bytag" }
+                    ].filter(field => searchDirectory.currentIndex === 0 || field.value !== "bylanguage")
+                }
+                Kirigami.SearchField {
+                    id: search
+                    placeholderText: by.currentValue === "byname" ? "FLAC, >=320 kb/s, 6000+ kb/s" : by.currentText
 
-                Layout.fillWidth: true
+                    Layout.fillWidth: true
 
-                autoAccept: false
+                    autoAccept: false
 
-                onAccepted: {
-                    const cleaned = text.trim()
-                    if (cleaned !== "") {
-                        const filter = by.currentValue || "byname"
-                        testPlay.stop()
-                        searchModel.clear()
-                        root.currentUrl = ""
-                        root.getStations(filter, cleaned)
-                        searchDrawer.close()
-                    } else {
-                        if (!root.isNoSearch) {
-                            // Same order as the non-empty branch: the row
-                            // being auditioned is about to vanish with the
-                            // reload, and audio without a visible stop
-                            // control kept sounding until the dialog closed.
+                    onAccepted: {
+                        const cleaned = text.trim()
+                        if (cleaned !== "") {
+                            const filter = by.currentValue || "byname"
                             testPlay.stop()
                             searchModel.clear()
                             root.currentUrl = ""
-                            root.getStations()
+                            root.getStations(filter, cleaned, searchDirectory.currentIndex === 1)
                             searchDrawer.close()
+                        } else {
+                            if (!root.isNoSearch) {
+                                // Same order as the non-empty branch: the row
+                                // being auditioned is about to vanish with the
+                                // reload, and audio without a visible stop
+                                // control kept sounding until the dialog closed.
+                                testPlay.stop()
+                                searchModel.clear()
+                                root.currentUrl = ""
+                                root.getStations()
+                                searchDrawer.close()
+                            }
                         }
                     }
                 }
-            }
 
-            QQC2.Button {
-                icon.name: "search"
-                Accessible.name: i18n("Search")
-                enabled: search.text !== ""
-                onClicked: {
-                    search.accepted()
+                QQC2.Button {
+                    icon.name: "search"
+                    Accessible.name: i18n("Search")
+                    enabled: search.text !== ""
+                    onClicked: {
+                        search.accepted()
+                    }
                 }
             }
         }
@@ -604,11 +790,13 @@ KCM.ScrollViewKCM {
                     }
 
                     Kirigami.Chip {
+                        id: codecChip
+
                         text: root._codecText(listItem.model.codec)
                         closable: false
-                        enabled: false
+                        Component.onCompleted: root._stillChip(codecChip)
+                        Layout.maximumWidth: Kirigami.Units.gridUnit * 6
                         visible: text !== "" && text !== "UNKNOWN"
-                        implicitWidth: implicitContentWidth
                     }
 
                     Kirigami.Chip {
@@ -616,9 +804,8 @@ KCM.ScrollViewKCM {
 
                         text: listItem.model.bitrate ? i18n("%1 kBit/s", listItem.model.bitrate) : ""
                         closable: false
-                        enabled: false
-                        visible: listItem.model.bitrate !== 0
-                        implicitWidth: implicitContentWidth
+                        Component.onCompleted: root._stillChip(bitrate)
+                        visible: text !== ""
                     }
 
                     // Inline buttons instead of SwipeListItem "actions": the
@@ -642,6 +829,7 @@ KCM.ScrollViewKCM {
                     }
 
                     QQC2.ToolButton {
+                        objectName: "addStationButton"
                         display: QQC2.AbstractButton.IconOnly
                         icon.name: listItem.model.added ? "checkbox" : "list-add"
                         Accessible.name: i18n("Add Station")
@@ -668,6 +856,7 @@ KCM.ScrollViewKCM {
                             const held = []
                             for (var di = 0; di < stationsModel.count; di++) held.push(stationsModel.get(di))
                             const dupAt = SearchLogic.knownStationAt(held, src)
+                            const hidden = dupAt >= 0 && stationsModel.get(dupAt).active === false
                             if (dupAt < 0) {
                                 // favicon and url_resolved were gated to http(s)
                                 // as the row entered the model (_appendRow).
@@ -681,11 +870,14 @@ KCM.ScrollViewKCM {
                                     "uuid": src.stationuuid || "",
                                     "active": true
                                 }))
-                                _edited()
+                            } else if (hidden) {
+                                stationsModel.setProperty(dupAt, "active", true)
                             }
+                            if (dupAt < 0 || hidden)
+                                _edited()
                             if (!message.visible) {
                                 message.positive = true
-                                message.text = dupAt < 0
+                                message.text = dupAt < 0 || hidden
                                     ? i18n("Station added. Click Apply to save your changes.")
                                     : i18n("Station is already in the list.")
                                 message.visible = true
@@ -695,6 +887,7 @@ KCM.ScrollViewKCM {
                     }
 
                     QQC2.ToolButton {
+                        objectName: "previewStationButton"
                         readonly property bool playingThis: root.isPlaying()
                                                             && testPlay.source == listItem.model.url_resolved
                         display: QQC2.AbstractButton.IconOnly
@@ -719,6 +912,7 @@ KCM.ScrollViewKCM {
                             } else {
                                 testPlay.stop()
                                 testPlay.source = currentUrl
+                                previewClock.open(currentUrl)
                                 testPlay.play()
                             }
                         }
@@ -788,6 +982,24 @@ KCM.ScrollViewKCM {
     }
 
     footer: ColumnLayout {
+        QQC2.Label {
+            visible: root._directorySpec !== null
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            text: "IPRD · Icecast · laut.fm"
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: root.directoryPartial && root._pageFailures === 0
+            text: i18n("Some station directories could not be refreshed.")
+        }
+        Kirigami.InlineMessage {
+            id: pageError
+            objectName: "audioPageError"
+            Layout.fillWidth: true
+            visible: root._audioMore && root._pageFailures > 0 && (root._directorySpec !== null || SearchLogic.pageRetryDelay(root._pageFailures) < 0)
+            type: Kirigami.MessageType.Error
+            text: i18n("Error: Could not connect to API servers")
+        }
         Kirigami.InlineMessage {
             id: message
 
@@ -811,6 +1023,14 @@ KCM.ScrollViewKCM {
                 text: i18n("Search…")
                 icon.name: "search"
                 onClicked: searchDrawer.open()
+            }
+
+            QQC2.Button {
+                objectName: "moreAudioResults"
+                text: root._directorySpec && root._pageFailures ? i18n("Try again") : i18n("Show more results")
+                visible: root._audioMore && (mainList.contentHeight <= mainList.height || pageError.visible)
+                enabled: !root._activeXhr && !root._activeLoadMoreXhr && (!root._directorySpec || root.stat === 1)
+                onClicked: root.loadMore(true)
             }
 
             Item {
@@ -893,6 +1113,9 @@ KCM.ScrollViewKCM {
             }
 
             QQC2.Label {
+                objectName: "stationCheckStatus"
+                readonly property var station: mainList.currentIndex < 0 ? null : searchModel.get(mainList.currentIndex)
+                visible: !!(station && station.lastchecktime && (station.lastcheckok === 1 || station.lastcheckok === 0))
                 property string status: {
                     if (mainList.currentIndex !== -1) {
                         if (searchModel.get(
@@ -910,7 +1133,7 @@ KCM.ScrollViewKCM {
                 Layout.maximumWidth: root.width
 
                 text: {
-                    if (mainList.currentIndex !== -1) {
+                    if (visible && station) {
                         const timeModel = searchModel.get(
                                             mainList.currentIndex).lastchecktime
                         const timeString = Date.fromLocaleString(
@@ -1013,6 +1236,8 @@ KCM.ScrollViewKCM {
     }
 
     // }
+    ARP.HitMixPreview { id: previewClock; player: testPlay }
+
     MediaPlayer {
         id: testPlay
         audioOutput: AudioOutput {

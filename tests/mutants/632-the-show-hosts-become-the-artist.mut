@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A Swedish presenter is included in the artist name.
+
+history:
+  P3 included the morning programme name before the first artist in a music announcement.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+      if (sr && !/\s+[-–—]\s+/.test(sr[1])) t = sr[2];
+
+replace:
+      if (sr && !/\s+[-–—]\s+/.test(sr[1])) t = sr[0];
+
+expect:
+  Killed by tst_tracklogic::test_swedish_show_introduction_leaves_the_artist_and_song. Line-neutral.

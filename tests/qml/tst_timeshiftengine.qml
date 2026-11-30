@@ -54,6 +54,7 @@ Item {
             // listener has pressed pause. The mock carried no such property, and
             // an engine that never asked passed here just as happily.
             property bool _tsPaused: false
+            property bool tsOnPausableTap: false
             function tsPlayBuffer(url, pos) { played.push({ kind: "buffer", url: url, pos: pos }); }
             // `keep` is what the header's keep read at the moment the player
             // was touched: the stop inside the real tsPlayLive is synchronous,
@@ -65,12 +66,27 @@ Item {
                 played.push({ kind: "live", url: url, pos: -1,
                               keep: engine ? engine.sleeveKept(1200000) : false });
             }
-            function tsPlayRelay(url) { played.push({ kind: "relay", url: url, pos: -1 }); }
+            // What the real door does on the way: its stop of a player that
+            // had not stopped yet is reported while the engine is still in the call.
+            property var duringRelay: null
+            function tsPlayRelay(url) {
+                played.push({ kind: "relay", url: url, pos: -1 });
+                if (duringRelay) duringRelay();
+            }
+            function tsPlayDirect(url) { played.push({ kind: "direct", url: url }); }
+            function tsStationFull() { played.push({ kind: "busy" }); }
             // main.qml's door: true once a standing order has outlived its
             // deadline (a night asleep) and is being taken down.
             property bool lapsed: false
             property int lapsedAsked: 0
             function _orderLapsed() { lapsedAsked++; return lapsed; }
+            // The search result being auditioned, "" for a saved station. An
+            // audition plays with no order: previewStation takes it away.
+            property string _previewUrl: ""
+            // main.qml's _orderGiven: the order is up again, as of now.
+            property int orders: 0
+            function _orderGiven() { orders++; _wantsPlaying = true; }
+            property bool fadeStopInProgress: false
         }
     }
 
@@ -121,7 +137,7 @@ Item {
 
         function test_arming_refuses_what_cannot_shift() {
             var r = rig();
-            verify(!r.e.armForStation("http://s1.radio.ee/live.m3u8", "HLS", 0));
+            verify(!r.e.armForStation("http://s1.radio.ee/live.pls", "Playlist", 0));
             verify(!r.e.armForStation("file:///x.mp3", "Local", 0));
             compare(r.mock.execLog.length, 0);
             var off = rig({ timeshiftEnabled: false });
@@ -418,6 +434,20 @@ Item {
             verify(r.e.shifted);
         }
 
+        function test_a_zero_length_at_open_does_not_replay_the_start_of_a_parked_ogg_station() {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            compare(r.e.pauseGesture(1015600), 12600);
+            verify(r.e.resumeGesture(1024800));
+            compare(r.mock.played[r.mock.played.length - 1].pos, 12600);
+            // The Ogg file is growing. Qt can signal EndOfMedia at zero on
+            // opening it, before the decoder reaches the requested sample.
+            verify(r.e.playerEndOfMedia(0, 1024900));
+            var reopen = r.mock.played[r.mock.played.length - 1];
+            compare(reopen.kind, "buffer");
+            compare(reopen.pos, 12300);
+        }
+
         // The reader of a single file is put twelve seconds behind its writer,
         // the distance the sliding buffer opens at. Measured 2026-11-12: after
         // a pause of four seconds the reader was 7.8 s behind, met the file's
@@ -553,7 +583,7 @@ Item {
             r.e.disarm();
             var last = r.mock.execLog[r.mock.execLog.length - 1];
             verify(last.indexOf(": TS_STOP;") === 0);
-            verify(last.indexOf("kill -INT") !== -1);
+            verify(last.indexOf("kill -TERM") !== -1);
             verify(!r.e.active);
             compare(r.e.shiftPosMs, -1);
         }
@@ -684,6 +714,7 @@ Item {
             // The address is built from the ack's number, nothing else.
             compare(r.mock.played[0].url, "http://127.0.0.1:34567/");
             compare(r.mock.played[0].url, r.e.relayUrl);
+            verify(r.mock.execLog[2].indexOf("--writer-config '" + r.e.cfgFilePath + "'") !== -1);
             // Through the tap this IS live radio — nothing is shifted, so
             // the horizon machinery (the thing that stopped the file road
             // dead every few seconds) never enters.
@@ -732,6 +763,33 @@ Item {
             compare(r.mock.notes.length, 1);
             compare(r.mock.notes[0].text, "Gold");
             verify(!r.e.active);
+        }
+
+        function test_the_ogg_tap_parks_at_the_listeners_decoded_frame() {
+            var r = rig();
+            relayed(r);
+            r.mock.tsOnPausableTap = true;
+            compare(r.e.pauseGesture(1040000, 36217), 36217);
+        }
+
+        function test_groove_fm_starts_on_the_relay_with_timeshift_off() {
+            var r = rig({ timeshiftEnabled: false });
+            verify(r.e.wantsHlsRelay("https://aud-stream-groove.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8"));
+            verify(!r.e.wantsHlsRelay("https://aud-stream-groove.nm-elemental.nelonenmedia.fi/playlist-128000.m3u8"));
+            verify(!r.e.wantsHlsRelay("https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8"));
+            verify(!r.e.wantsHlsRelay("https://radio.example/playlist-256000.m3u8"));
+            verify(!r.e.wantsHlsRelay("https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi.example/playlist-256000.m3u8"));
+            verify(rig({ timeshiftEnabled: true }).e.wantsHlsRelay("https://radio.example/live.m3u8"));
+        }
+
+        function test_a_live_hls_relay_resumes_the_audio_frame_that_was_parked() {
+            var r = rig()
+            verify(r.e.armRelay("https://radio.example/live.m3u8", "Radio", 1000000, false, true))
+            r.e.handleExec(r.mock.execLog[0], "__TS_URL_OK__", 1000000)
+            r.e.handleExec(r.mock.execLog[2], "__TS_SRV_UP__ port=41889", 1000100)
+            compare(r.e.pauseGesture(1040000, 37911), 37911)
+            verify(r.e.resumeGesture(1044000))
+            compare(r.mock.played[r.mock.played.length - 1].pos, 37911)
         }
 
         function test_a_parked_relay_returns_through_a_fresh_capture() {
@@ -865,6 +923,17 @@ Item {
             verify(r.mock.lapsedAsked > 0);
         }
 
+        function test_radio_paradise_relay_reads_icy_on_the_first_title_poll() {
+            var r = rig({ timeshiftEnabled: false });
+            var url = "https://stream.radioparadise.com/mellow-flacm";
+            verify(r.e.armRelay(url, "Mellow", 1000000, true));
+            verify(!r.e.titlesInBuffer(url));
+            verify(!r.e.titleAnswer(false, "Artist - Song\t", url));
+            verify(!r.e.titlesInBuffer(url));
+            verify(r.e.titleAnswer(false, "__NO_ICY__", url));
+            verify(r.e.titlesInBuffer(url));
+        }
+
         function test_a_relayed_stream_with_no_titles_in_its_buffer_is_asked_over_icy() {
             // A plain FLAC station in an Ogg shell: its titles are in ICY.
             var r = rig({ timeshiftEnabled: false });
@@ -956,6 +1025,335 @@ Item {
             verify(!r.e.active);                 // the fourth fall disarmed
         }
 
+        function test_the_next_flac_format_reopens_only_the_local_decoder() {
+            var r = rig({ timeshiftEnabled: true });
+            relayed(r);
+            r.mock.tsOnPausableTap = true;
+            r.e.srvPortPath = decodeURIComponent(Qt.resolvedUrl("relay-test-port").toString().slice(7));
+            var before = r.mock.execLog.length;
+            // Qt has already reset position to zero when it signals a clean end.
+            verify(r.e.relayPlaybackFell(1012000, 0));
+            compare(r.mock.played.length, 2, "the new format needs a fresh decoder");
+            compare(r.mock.played[1].url, "http://127.0.0.1:34567/?chain=1");
+            compare(r.e.relayUrl, r.mock.played[1].url);
+            compare(r.mock.execLog.length, before, "the station and capture stay connected");
+            compare(r.e.pauseGesture(1015500, 3210), 15210);
+            // The same marker cannot open the same part a second time.
+            verify(r.e.relayPlaybackFell(1016000, 4000));
+            verify(r.mock.execLog.length > before);
+            compare(r.mock.played.length, 2);
+        }
+
+        function test_a_filled_buffer_still_has_its_last_flac_part() {
+            var r = rig({ timeshiftEnabled: true });
+            relayed(r);
+            r.mock.tsOnPausableTap = true;
+            r.e.srvPortPath = decodeURIComponent(Qt.resolvedUrl("relay-test-port").toString().slice(7));
+            r.e.windowFull = true;
+            r.e.active = false;
+            r.mock._tsPaused = true;
+            verify(!r.e.relayPlaybackFell(1012000, 12000));
+            compare(r.mock.played.length, 1, "a parked listener stays parked");
+            r.mock._tsPaused = false;
+            r.e.shifted = true;
+            r.mock._wantsPlaying = false;
+            verify(r.e.relayPlaybackFell(1012000, 12000));
+            compare(r.mock.played[1].url, "http://127.0.0.1:34567/?chain=1");
+            verify(r.e.shifted, "resuming delayed audio stays behind live");
+        }
+
+        function test_a_parked_reader_may_still_be_before_a_captured_flac_boundary_data() {
+            return [{tag: "single stream", report: "", chained: false},
+                    {tag: "second stream beyond the socket", report: "__TS_FLAC_CHAINS__\n", chained: true}];
+        }
+
+        function test_a_parked_reader_may_still_be_before_a_captured_flac_boundary(data) {
+            var r = rig({ timeshiftEnabled: true });
+            relayed(r);
+            r.mock.tsOnPausableTap = true;
+            compare(r.e.pauseGesture(1009000, 7000), 7000);
+            r.mock._tsPaused = true;
+            r.e.handleExec(r.mock.execLog[1], data.report + "__TS_EXIT__ rc=0 bytes=8441039", 1060000);
+            verify(r.e.windowFull);
+            compare(r.e.canResumeChain(), data.chained);
+            r.e.disarm();
+            compare(r.e.canResumeChain(), false);
+        }
+
+        // A relay on its Ogg tap, where the tap has named the part that follows.
+        function tapped(r) {
+            relayed(r);
+            r.mock.tsOnPausableTap = true;
+            r.e.srvPortPath = decodeURIComponent(Qt.resolvedUrl("relay-test-port").toString().slice(7));
+        }
+
+        // The newest command of one kind gets its answer.
+        function answer(r, word, out, now) {
+            var hit = r.mock.execLog.filter(function(c) { return c.indexOf(word) === 0; });
+            r.e.handleExec(hit[hit.length - 1], out, now);
+        }
+
+        function test_an_audition_goes_on_into_the_next_song() {
+            // A search result heard through the tap is nobody's standing
+            // order. Its first song boundary was declined for that, and the
+            // caller emptied the player: silence, with the writer and the tap
+            // left running behind it.
+            var r = rig();
+            tapped(r);
+            r.mock._wantsPlaying = false;
+            r.mock._previewUrl = "http://s1.radio.ee/gold.flac";
+            verify(r.e.relayPlaybackFell(1012000, 0), "the audition's next part is opened");
+            compare(r.mock.played.length, 2);
+            compare(r.mock.played[1].url, "http://127.0.0.1:34567/?chain=1");
+            compare(r.mock.orders, 0, "and it stays an audition");
+        }
+
+        function test_an_auditions_fallen_tap_is_built_again() {
+            // The bounded re-arm is playability, as the relay itself is: an
+            // audition had it until the order was first asked about here.
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.mock._wantsPlaying = false;
+            r.mock._previewUrl = "http://s1.radio.ee/gold.flac";
+            var arms = urlWrites(r);
+            verify(r.e.relayPlaybackFell(1010000));
+            compare(urlWrites(r), arms + 1);
+            compare(r.mock.orders, 0);
+        }
+
+        function test_a_room_nobody_listens_in_is_not_built_again() {
+            // No order, no audition and nobody behind live: an error that
+            // comes late against the tap is no one's sound to bring back.
+            var r = rig({ timeshiftEnabled: false });
+            tapped(r);
+            r.mock._wantsPlaying = false;
+            var n = r.mock.execLog.length;
+            verify(!r.e.relayPlaybackFell(1010000, 0));
+            compare(r.mock.execLog.length, n);
+            compare(r.mock.played.length, 1);
+        }
+
+        function test_a_listen_that_runs_out_of_buffer_is_an_order_again() {
+            // A pause on the tap takes the order away and Play does not bring
+            // it back: the listener is behind live and no road may restart
+            // what they hear. Once the writer's window is full the tap drains,
+            // and the engine arms the broadcast again by itself. From there
+            // it is live radio with nobody's order on it, and the next song
+            // boundary ended it.
+            var r = rig();
+            tapped(r);
+            verify(r.e.pauseGesture(1009000, 7000) >= 0);
+            r.mock._wantsPlaying = false;            // the park's own teardown
+            r.e.shifted = true;                      // Play, on the tap
+            r.e.handleExec(r.mock.execLog[1], "__TS_EXIT__ rc=0 bytes=8441039", 4600000);
+            r.e.srvPortPath = "/nonexistent/none";   // the last part: nothing follows it
+            verify(r.e.relayPlaybackFell(4700000, 5000), "the broadcast is armed again");
+            compare(r.mock.orders, 1, "the order comes back with the broadcast");
+            answer(r, ": TS_URL;", "__TS_URL_OK__", 4700100);
+            answer(r, ": TS_SRV;", "__TS_SRV_UP__ port=40000", 4700500);
+            compare(r.mock.played[r.mock.played.length - 1].url, "http://127.0.0.1:40000/");
+            verify(!r.e.shifted);
+            // The next song, on the new tap, comes like any other.
+            r.e.srvPortPath = decodeURIComponent(Qt.resolvedUrl("relay-test-port").toString().slice(7));
+            verify(r.e.relayPlaybackFell(4800000, 0));
+            compare(r.mock.played[r.mock.played.length - 1].url, "http://127.0.0.1:40000/?chain=1");
+        }
+
+        function test_an_audition_that_runs_out_of_buffer_stays_an_audition() {
+            var r = rig();
+            tapped(r);
+            r.mock._wantsPlaying = false;
+            r.mock._previewUrl = "http://s1.radio.ee/gold.flac";
+            verify(r.e.pauseGesture(1009000, 7000) >= 0);
+            r.e.shifted = true;
+            r.e.handleExec(r.mock.execLog[1], "__TS_EXIT__ rc=0 bytes=8441039", 4600000);
+            r.e.srvPortPath = "/nonexistent/none";
+            var arms = urlWrites(r);
+            verify(r.e.relayPlaybackFell(4700000, 5000));
+            compare(urlWrites(r), arms + 1, "it is brought back to the broadcast all the same");
+            compare(r.mock.orders, 0);
+            verify(!r.mock._wantsPlaying);
+        }
+
+        function test_a_drained_relay_file_is_an_order_again_data() {
+            return [{ tag: "saved station", preview: "", orders: 1 },
+                    { tag: "audition", preview: "http://s1.radio.ee/gold.flac", orders: 0 }];
+        }
+
+        function test_a_drained_relay_file_is_an_order_again(data) {
+            // The same return by the file's road: a relay whose park was in
+            // the buffer file plays that file out and is armed afresh.
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.mock._previewUrl = data.preview;
+            verify(r.e.pauseGesture(1100000) > 0);
+            r.mock._wantsPlaying = false;
+            verify(r.e.resumeGesture());
+            var arms = urlWrites(r);
+            verify(r.e.playerEndOfMedia(99500, 1103000));
+            compare(urlWrites(r), arms + 1);
+            compare(r.mock.orders, data.orders);
+        }
+
+        function test_a_tap_that_comes_up_under_a_park_is_known_and_silent() {
+            // Parked on the tap, the listener goes back to live: the capture
+            // starts over at today's edge and its tap answers UP into the
+            // park. The whole answer was dropped, the port with it, and the
+            // Play that followed sat waiting for an UP that had already come.
+            var r = rig();
+            tapped(r);
+            verify(r.e.pauseGesture(1030000, 29000) >= 0);
+            r.mock._tsPaused = true;
+            r.mock._wantsPlaying = false;
+            r.mock.playingNow = false;
+            r.e.backToLive(1040000);
+            r.mock.tsOnPausableTap = false;          // the player is still on the tap that was taken down
+            answer(r, ": TS_URL;", "__TS_URL_OK__", 1040050);
+            answer(r, ": TS_SRV;", "__TS_SRV_UP__ port=40000", 1040400);
+            compare(r.mock.played.length, 1, "an UP plays nothing over a park");
+            verify(r.e.serveUp, "the tap that answered is forgotten");
+            compare(r.e.relayUrl, "http://127.0.0.1:40000/");
+            verify(!r.e.waitingForTap);
+            // Play: the park has no place left to resume, so the station is
+            // started like any other, and that start must not wait.
+            verify(!r.e.resumeGesture(1045000));
+            r.mock._tsPaused = false;
+            r.mock._wantsPlaying = true;
+            var arms = urlWrites(r);
+            verify(r.e.armRelay("http://s1.radio.ee/gold.flac", "Gold", 1045000, true, true));
+            compare(urlWrites(r), arms + 1, "the start waits for a tap that is already up");
+        }
+
+        function test_a_return_to_live_from_a_park_is_a_first_start_data() {
+            return [{ tag: "address not written", url: "__TS_URL_FAIL__", tap: "" },
+                    { tag: "no tap twice", url: "__TS_URL_OK__", tap: "__TS_SRV_DOWN__" }];
+        }
+
+        function test_a_return_to_live_from_a_park_is_a_first_start(data) {
+            // The player is silent when Live is pressed from a park, so the
+            // new capture is all there is to hear: when it cannot start, the
+            // station is owed the direct attempt a first start gets. A
+            // listener behind live still has sound, and their return is not one.
+            var r = rig();
+            tapped(r);
+            verify(r.e.pauseGesture(1030000, 29000) >= 0);
+            r.mock.playingNow = false;
+            r.e.backToLive(1040000);                 // the caller has ended the park
+            verify(r.e.waitingForTap, "a return from a park is not taken for a first start");
+            var before = r.mock.played.length;
+            answer(r, ": TS_URL;", data.url, 1040050);
+            if (data.tap !== "") {
+                answer(r, ": TS_SRV;", data.tap, 1040300);
+                answer(r, ": TS_SRV;", data.tap, 1040600);
+            }
+            compare(r.mock.played.length, before + 1);
+            compare(r.mock.played[before].kind, "direct");
+            compare(r.mock.played[before].url, "http://s1.radio.ee/gold.flac");
+
+            var behind = rig();
+            tapped(behind);
+            verify(behind.e.pauseGesture(1030000, 29000) >= 0);
+            behind.e.shifted = true;
+            behind.e.backToLive(1040000);
+            verify(!behind.e.waitingForTap);
+        }
+
+        function test_the_end_of_a_part_leaves_the_header_alone() {
+            // The player reports the end of a part like any stop: first it
+            // is no longer playing, then EndOfMedia. The stopped edge wiped
+            // title and cover, and every song on a station that chains per
+            // song blinked out and was painted again.
+            var r = rig();
+            tapped(r);
+            verify(r.e.partEnds(1012000), "the tap has named the next part: this stop may be the end of one");
+            verify(r.e.relayPlaybackFell(1012000, 0));
+            wait(20);
+            compare(r.mock.metadata, "Artist - Song\t");
+        }
+
+        function test_a_stop_that_was_no_parts_end_clears_the_header_after_all() {
+            // The tap names the next part seconds before the player has
+            // played the old one out, and a stop pressed in those seconds
+            // looks the same from the edge. No part was opened: the header
+            // is cleared once the stop's own signals are through.
+            var r = rig();
+            tapped(r);
+            verify(r.e.partEnds(1012000));
+            compare(r.mock.metadata, "Artist - Song\t");
+            tryCompare(r.mock, "metadata", "");
+            // Also when the stop was another station's start.
+            var s = rig();
+            tapped(s);
+            verify(s.e.partEnds(1012000));
+            verify(s.e.armRelay("http://s2.radio.ee/other.flac", "Other", 1012001, true, true));
+            tryCompare(s.mock, "metadata", "");
+        }
+
+        function test_a_header_someone_holds_is_not_cleared_a_turn_late_data() {
+            return [{ tag: "parked" }, { tag: "behind live" }, { tag: "back to live" }];
+        }
+
+        function test_a_header_someone_holds_is_not_cleared_a_turn_late(data) {
+            var r = rig();
+            tapped(r);
+            verify(r.e.partEnds(1012000));
+            if (data.tag === "parked") r.mock._tsPaused = true;
+            if (data.tag === "behind live") r.e.shifted = true;
+            if (data.tag === "back to live") r.e.liveReturnAt = 1012000;
+            wait(20);
+            compare(r.mock.metadata, "Artist - Song\t");
+        }
+
+        function test_a_stop_with_no_part_named_is_the_callers_to_clear() {
+            var r = rig();
+            tapped(r);
+            r.e.srvPortPath = "/nonexistent/none";
+            verify(!r.e.partEnds(1012000));
+            // Named, but the player is not on the tap.
+            var off = rig();
+            tapped(off);
+            off.mock.tsOnPausableTap = false;
+            verify(!off.e.partEnds(1012000));
+            // A plain pause buffer has no parts.
+            var plain = rig();
+            armed(plain);
+            verify(!plain.e.partEnds(1012000));
+            wait(20);
+            compare(r.mock.metadata, "Artist - Song\t");
+            compare(off.mock.metadata, "Artist - Song\t");
+        }
+
+        function test_the_doors_own_stop_is_part_of_the_turn() {
+            // An error can end a part with the player still called playing;
+            // the stop then comes from the door, inside the engine's call,
+            // when the part named a moment ago is already the current one.
+            var r = rig();
+            tapped(r);
+            var kept = null;
+            r.mock.duringRelay = function() { kept = r.e.partEnds(1012000); };
+            verify(r.e.relayPlaybackFell(1012000, 0));
+            compare(kept, true);
+            r.mock.duringRelay = null;
+            verify(!r.e.partEnds(1012100), "the turn is over with the call");
+            wait(20);
+            compare(r.mock.metadata, "Artist - Song\t");
+        }
+
+        function test_the_next_parts_first_sound_is_not_a_new_listen() {
+            var r = rig();
+            tapped(r);
+            verify(!r.e.partTurned(1011900));
+            verify(r.e.relayPlaybackFell(1012000, 0));
+            verify(r.e.partTurned(1012240), "the part the tap named is opening");
+            verify(!r.e.partTurned(1012000 + r.e.partTurnMs), "a start long after it is a start");
+            // Another station's start is one at once.
+            var s = rig();
+            tapped(s);
+            verify(s.e.relayPlaybackFell(1012000, 0));
+            verify(s.e.armRelay("http://s2.radio.ee/other.flac", "Other", 1012100, true, true));
+            verify(!s.e.partTurned(1012200));
+        }
+
         function test_a_capped_relay_writer_rearms_quietly() {
             var r = rig({ timeshiftEnabled: false });
             relayed(r);
@@ -978,6 +1376,31 @@ Item {
             r.e.handleExec(r.mock.execLog[1], "__TS_EXIT__ rc=1 bytes=0", 1005000);
             compare(r.mock.execLog.length, n);
             verify(!r.e.active);
+        }
+
+        function test_a_full_station_keeps_its_live_relay_available_data() {
+            return [{tag: "waiting for tap", pending: true, parked: false},
+                    {tag: "local player open", pending: false, parked: false},
+                    {tag: "parked player", pending: false, parked: true},
+                    {tag: "expired order", pending: false, lapsed: true}];
+        }
+
+        function test_a_full_station_keeps_its_live_relay_available(data) {
+            var r = rig();
+            var url = "http://stream.radioparadise.com/mellow-flac";
+            verify(r.e.armRelay(url, "Mellow", 1000000, true, true));
+            r.e.handleExec(r.mock.execLog[0], "__TS_URL_OK__", 1000000);
+            if (!data.pending)
+                r.e.handleExec(r.mock.execLog[2], "__TS_SRV_UP__ port=34567", 1002000);
+            r.mock._tsPaused = Boolean(data.parked);
+            r.mock.lapsed = Boolean(data.lapsed);
+            var before = r.mock.played.length;
+            r.e.handleExec(r.mock.execLog[1], "__TS_STATION_BUSY__\n__TS_EXIT__ rc=22 bytes=0", 1006000);
+            compare(r.mock.played.length, before + (data.parked || data.lapsed ? 0 : 1));
+            if (!data.parked && !data.lapsed) compare(r.mock.played[before].kind, "busy");
+            verify(!r.e.active);
+            verify(r.e.armRelay(url, "Mellow", 1010000, true, true),
+                   "A manual retry can immediately use the local FLAC decoder again");
         }
 
         function test_back_to_live_raises_the_keep_before_it_touches_the_player() {
@@ -1152,6 +1575,52 @@ Item {
         verify(r.e.bufPath.indexOf(".ogg") !== -1);
     }
 
+    function test_a_first_relay_stream_falls_back_only_for_its_current_listener_data() {
+        return ["config", "writer", "empty", "tap", "park", "stop", "switch", "lapse", "ready", "tool-after-port", "already-live"]
+            .map(function(row) { return { tag: row }; });
+    }
+
+    function test_a_first_relay_stream_falls_back_only_for_its_current_listener(data) {
+        var r = rig(), url = "https://radio.example/live.ogg", tag = data.tag;
+        r.mock.playingNow = false;
+        verify(r.e.armRelay(url, "First", 1000000, true, tag !== "already-live"));
+        var write = r.mock.execLog[0];
+        if (tag === "config") {
+            r.e.handleExec(write, "__TS_URL_FAIL__", 1000100);
+        } else {
+            r.e.handleExec(write, "__TS_URL_OK__", 1000100);
+            var run = r.mock.execLog[1], serve = r.mock.execLog[2];
+            if (tag === "park") r.mock._tsPaused = true;
+            if (tag === "stop") r.e.disarm();
+            if (tag === "switch") r.e.armRelay(url + "2", "Next", 1000200, true, true);
+            if (tag === "lapse") r.mock.lapsed = true;
+            if (tag === "tap") {
+                r.e.handleExec(serve, "__TS_SRV_DOWN__", 1000300);
+                compare(r.mock.played.length, 0);
+                r.e.handleExec(serve, "__TS_SRV_DOWN__", 1000400);
+            } else if (tag === "ready" || tag === "tool-after-port") {
+                r.e.handleExec(serve, "__TS_SRV_UP__ port=40001", 1000300);
+                if (tag === "tool-after-port") r.e.handleExec(run, "__TS_NO_TOOL__", 1000400);
+            } else {
+                r.e.handleExec(run, tag === "empty" ? "__TS_EXIT__ rc=1 bytes=0" : "__TS_NO_TOOL__", 1000300);
+            }
+        }
+        if (["config", "writer", "empty", "tap"].indexOf(tag) >= 0) {
+            compare(r.mock.played.length, 1, "the station still needs a player if its first relay cannot start");
+            compare(r.mock.played[0].kind, "direct");
+            compare(r.mock.played[0].url, url);
+        } else if (tag === "tool-after-port") {
+            compare(r.mock.played.length, 2);
+            compare(r.mock.played[1].kind, "direct");
+            compare(r.mock.played[1].url, url);
+        } else if (tag === "ready") {
+            compare(r.mock.played.length, 1);
+            compare(r.mock.played[0].kind, "relay");
+        } else {
+            compare(r.mock.played.length, 0);
+        }
+    }
+
     function test_one_birth_death_ends_the_re_arming_for_ten_minutes() {
         // Freeze, rescue, birth-death, live, freeze again — each round
         // audible. A stream whose writer died at birth once already gets
@@ -1218,7 +1687,11 @@ Item {
         verify(r.mock.execLog.length > cmdsBefore);
     }
 
-    function test_a_parked_relay_is_not_woken_by_its_own_window_cap() {
+    function test_a_parked_relay_is_not_woken_by_its_own_window_cap_data() {
+        return [{tag: "stopped", playing: false}, {tag: "stop pending", playing: true}];
+    }
+
+    function test_a_parked_relay_is_not_woken_by_its_own_window_cap(data) {
         // The capture writer carries ffmpeg's -t <window>, so it exits on its
         // own after an hour. For a LIVE relay listener that exit is a re-arm —
         // the player coasts while a fresh tap comes up. Over a PARK it was a
@@ -1235,7 +1708,7 @@ Item {
         verify(runCmd !== "");
         // The listener parks it and walks away.
         r.mock._tsPaused = true;
-        r.mock.playingNow = false;
+        r.mock.playingNow = data.playing;
         var cmdsBefore = r.mock.execLog.length;
         var playedBefore = r.mock.played.length;
         // An hour on, the writer reaches its cap and exits cleanly.

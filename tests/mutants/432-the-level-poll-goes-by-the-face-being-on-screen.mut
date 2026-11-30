@@ -14,10 +14,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-          interval: playerWindow.faceWatched ? 2000 : 30000
+          interval: root.outputMenuShown && playerWindow.faceWatched ? 2000 : 30000
 
 replace:
-          interval: playerWindow.faceShown ? 2000 : 30000
+          interval: root.outputMenuShown && playerWindow.faceShown ? 2000 : 30000
 
 expect:
   Killed by tests/test_invariants.py::test_the_level_is_asked_at_full_rate_only_while_somebody_is_at_the_face.

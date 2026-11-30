@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Show a station's catalog rate without its source.
+
+history:
+  Two live FLAC stations displayed fixed catalog numbers while their encoded rates varied.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+      readonly property string _catalogBitrateText: _catalogBitrate ? i18n("%1 kb/s (catalog)", _catalogBitrate) : ""
+
+replace:
+      readonly property string _catalogBitrateText: ""
+
+expect:
+  Killed by tests/test_stream_footer.py::test_loaded_live_stream_in_the_open_footer.

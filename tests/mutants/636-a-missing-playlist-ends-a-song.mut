@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A playlist outage erases a song which is still live.
+
+history:
+  A timed playlist song remains valid until its published end while the service is unavailable.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  if (unavailable) return; // the existing song still owns its published expiry
+
+replace:
+                  if (unavailable) { root.metadata = ""; return; }
+
+expect:
+  Killed by tests/test_reader_reply.py::test_reader_completions. Line-neutral.

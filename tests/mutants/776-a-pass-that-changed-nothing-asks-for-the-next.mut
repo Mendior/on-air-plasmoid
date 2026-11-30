@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Ask for the next pass over the search results after every pass that knew a row, changed or not.
+history:
+  A result the preview had given up on keeps its mark although its headers answer, so every pass knew that row and changed nothing. Asked for regardless, the passes followed one another for as long as the results were shown: the list was read 130 000 times in the first fifth of a second.
+target:
+  package/contents/ui/StationAvailability.qml
+find:
+  if (changed) Qt.callLater(check)
+replace:
+  Qt.callLater(check)
+expect:
+  Killed by tests/qml/tst_stationchecks.qml::test_a_row_that_keeps_its_mark_does_not_keep_the_check_running.

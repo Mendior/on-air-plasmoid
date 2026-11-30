@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A complete recording received in an initial burst is reported as interrupted.
+
+history:
+  A 32 kb/s station sent the remaining 17 seconds in four seconds. ffprobe
+  confirmed all the audio, but the schedule stayed in the list.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              var recRanFull = recMedia >= recWanted || recElapsed >= recWanted - 5;
+
+replace:
+              var recRanFull = recElapsed >= recWanted - 5;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_short_scheduled_recording_is_judged_by_its_audio.

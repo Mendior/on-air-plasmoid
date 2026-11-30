@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every candidate over 2000 kbit/s is discarded.
+
+history:
+  A 6144 kbit/s FLAC version of a 900 kbit/s station used to lose to the lower rate.
+
+target:
+  package/contents/ui/StreamLogic.js
+
+find:
+          if (br > bestBr) {
+
+replace:
+          if (br > bestBr && br <= 2000) {
+
+expect:
+  Killed by test_high_rate_flac_is_an_audio_upgrade. Line-neutral.

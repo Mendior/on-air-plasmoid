@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A programme keeps the old artist and artwork.
+
+history:
+  Supla sister channels give a programme an artist and title too. Only its song flag identifies music.
+
+target:
+  package/contents/ui/stationplaylist.py
+
+find:
+      if row["rpId"] != channel or row["song"] is not True:
+
+replace:
+      if row["rpId"] != channel:
+
+expect:
+  Killed by tests/test_reader_supla.py::test_a_break_never_reuses_a_past_hitmix_or_aito_song.

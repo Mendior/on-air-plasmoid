@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A FLAC burst with five seconds of music still waits for more bytes.
+
+history:
+  A short buffer of strongly compressed FLAC sat through the startup clock.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+              if samples_held >= rate * flac_seconds:
+
+replace:
+              if samples_held >= rate * flac_seconds and size >= LEAD_BYTES:
+
+expect:
+  Killed by tests/test_relayserve.py::test_a_full_flac_burst_plays_without_waiting_for_more_bytes. Line-neutral.

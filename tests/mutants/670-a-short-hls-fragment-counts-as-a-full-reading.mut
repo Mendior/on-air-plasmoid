@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A short broadcast is saved as a full loudness reading.
+
+history:
+  FFmpeg prints a loudness summary even when the available segments ended early.
+
+target:
+  package/contents/ui/loudness.py
+
+find:
+          return _result(log.decode("utf-8", errors="replace"), seconds)
+
+replace:
+          return loudness_of(log.decode("utf-8", errors="replace"))
+
+expect:
+  Killed by tests/test_hls_capture.py::test_hls_loudness_requires_the_whole_window.

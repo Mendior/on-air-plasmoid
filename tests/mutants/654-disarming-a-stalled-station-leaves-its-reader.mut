@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Changing away from a stalled HLS station leaves its reader alive.
+
+history:
+  The buffer will be removed but its file stays open while FFmpeg waits on a segment that never comes.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+                             + "then kill -KILL \"$kid\"; else kill -TERM \"$p\"; fi; }"
+
+replace:
+                             + "then kill -TERM \"$kid\"; else kill -TERM \"$p\"; fi; }"
+
+expect:
+  Killed by tests/test_hls_capture.py::test_stop_while_the_next_segment_is_blocked[buffer]. Line-neutral.

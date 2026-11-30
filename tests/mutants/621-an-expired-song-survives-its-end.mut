@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A published song stays on screen after its scheduled end.
+
+history:
+  The morning show had already begun during the five minutes that the last song remained in Supla's list.
+
+target:
+  package/contents/ui/stationplaylist.py
+
+find:
+              and start <= time.time() < end and end - start <= 86400):
+
+replace:
+              and start <= time.time() < end + 300 and end - start <= 86400):
+
+expect:
+  Killed by tests/test_reader_supla.py::test_expired_wrong_station_or_non_music_items_leave_no_title.

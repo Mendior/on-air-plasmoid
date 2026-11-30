@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Take any run of characters between the dots as a host name when the scheme is missing.
+history:
+  A saved address whose "https://" had been typed with the wrong keyboard layout was accepted like a working one, and the station never played.
+target:
+  package/contents/ui/DoorLogic.js
+find:
+  (?:localhost|[a-z0-9_-]+(?:\.[a-z0-9_-]+)+)
+replace:
+  (?:localhost|[^\s\/\\:?#@.]+(?:\.[^\s\/\\:?#@.]+)+)
+expect:
+  Killed by tests/qml/tst_doorlogic.qml::test_text_that_is_no_address_is_still_refused.

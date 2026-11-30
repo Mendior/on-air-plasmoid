@@ -14,6 +14,7 @@ import QtQuick.Controls as QQC2
 QQC2.ComboBox {
     id: picker
     textRole: "name"
+    wheelEnabled: false
 
     // What the listener chose by hand. The index is no memory: a combo
     // answers a cleared model with -1 and never picks again on its own.

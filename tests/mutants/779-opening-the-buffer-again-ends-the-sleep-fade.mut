@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  End a running sleep fade whenever the engine opens its buffer file again further on.
+history:
+  The sleep timer fades the last half minute. Behind live on a FLAC or Ogg station the buffer file was opened again inside that half minute, and the door ended the fade and put the volume back to full.
+target:
+  package/contents/ui/main.qml
+find:
+  if (reopened !== true) _abortSleepFade();   // the engine opening its file again further on is nobody's press
+replace:
+  _abortSleepFade();   // the engine opening its file again further on is nobody's press
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads (RelayRoads::test_a_sleep_fade_runs_on_where_the_buffer_is_opened_again).
+  Line-neutral.

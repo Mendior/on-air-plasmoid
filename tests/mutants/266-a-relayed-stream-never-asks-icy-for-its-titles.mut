@@ -17,10 +17,10 @@ target:
   package/contents/ui/TimeshiftLogic.js
 
 find:
-      return (icyRefused !== true && misses >= BUFFER_TITLE_MISSES) ? "icy" : "buffer";
+      return icyRefused !== true && (misses >= BUFFER_TITLE_MISSES || radioParadiseTitleUrl(url)) ? "icy" : "buffer";
 
 replace:
-      return (icyRefused !== true && misses >= BUFFER_TITLE_MISSES) ? "buffer" : "buffer";
+      return "buffer";
 
 expect:
   Killed by tests/qml/tst_timeshiftlogic.qml::test_titles_come_from_the_buffer_until_it_has_none_three_times.

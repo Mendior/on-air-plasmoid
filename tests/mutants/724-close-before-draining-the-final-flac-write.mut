@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Close the FLAC response as soon as the writer exits.
+
+history:
+  The empty read may precede the final append. The writer removes its
+  config after closing the file, so the reader must check for audio again.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+                  writer_done = True
+                  continue
+
+replace:
+                  if chunked:
+                      _send_parkable(sock, b"0\r\n\r\n")
+                  return
+
+expect:
+  Killed by tests/test_relayserve_chains.py::test_a_write_after_the_empty_read_is_still_delivered.

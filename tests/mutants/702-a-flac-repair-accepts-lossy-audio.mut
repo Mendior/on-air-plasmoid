@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let a lossy stream replace the listener's saved FLAC station.
+
+history:
+  A name match on an MP3 mount with a known bitrate could outrank the
+  station's FLAC stream when the catalogue had no bitrate for that stream.
+
+target:
+  package/contents/ui/HealLogic.js
+
+find:
+          if (lossless && otherCodec(r)) continue;
+
+replace:
+          if (false && otherCodec(r)) continue;
+
+expect:
+  Killed by tests/qml/tst_heallogic.qml::test_saved_country_and_flac_survive_an_address_repair.

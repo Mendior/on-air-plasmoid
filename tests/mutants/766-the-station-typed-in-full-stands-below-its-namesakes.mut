@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Stop leading the saved list with the station whose whole name was typed when the name holds a codec word.
+history:
+  The station named exactly as typed leads the filtered list; "Opus 94" has to stand above "Opus 94 Klassik" the way "HitMix" stands above "HitMix Brasil".
+target:
+  package/contents/ui/ReorderLogic.js
+find:
+          if ((filter !== "" && name === filter) || (byName && name === typed)) {
+replace:
+          if (filter !== "" && name === filter) {
+expect:
+  Killed by tests/qml/tst_reorderlogic.qml::test_a_codec_word_in_a_saved_name_does_not_hide_the_station.

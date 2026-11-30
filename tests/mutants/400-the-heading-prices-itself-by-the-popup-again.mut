@@ -15,10 +15,10 @@ target:
   package/contents/ui/Heading.qml
 
 find:
-                  running: isPlaying() && root.faceShown && !root.thrifty
+                  running: accentUnderline.visible && isPlaying() && root.faceShown && !root.thrifty
 
 replace:
-                  running: isPlaying() && root.expanded && !root.thrifty
+                  running: accentUnderline.visible && isPlaying() && root.expanded && !root.thrifty
 
 expect:
   Killed by tests/test_invariants.py::test_the_face_asks_whether_it_is_on_screen_in_one_place.

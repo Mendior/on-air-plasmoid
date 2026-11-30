@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Scrolling over the recording duration changes the time to record.
+
+history:
+  A wheel notch over the unfocused 60-minute field changed it to 65 minutes.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                          TimerSpinBox {
+                              id: schedDuration
+
+replace:
+                          QQC2.SpinBox {
+                              id: schedDuration
+
+expect:
+  Killed by tests/test_timer_wheel.py::test_scrolling_over_timer_fields_preserves_the_draft.

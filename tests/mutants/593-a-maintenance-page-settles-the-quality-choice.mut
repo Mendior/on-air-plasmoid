@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A malformed reply from the directory fixes the original quality in the cache.
+
+history:
+  After a mirror sent HTML with HTTP 200, a resumed mirror was never asked again in that session.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (pickedUrl !== origUrl) {
+
+replace:
+              if (xhr && xhr.status === 200) _bitrateCachePut(origUrl, pickedUrl); if (pickedUrl !== origUrl) {
+
+expect:
+  Killed by test_bad_directory_data_is_retried. Line-neutral.

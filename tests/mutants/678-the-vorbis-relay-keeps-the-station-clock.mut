@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  TheRadio.CC plays a short burst before seven seconds of silence.
+
+history:
+  The station sent continuous Vorbis audio across a 7.36-second jump in its
+  Ogg timestamps. The uncured clock also spent the writer's time limit early.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+      var vorbis = ogg && RecLogic.vorbisMount(o.url);
+
+replace:
+      var vorbis = false;
+
+expect:
+  Killed by tests/test_intense_clock.py::test_the_vorbis_buffer_keeps_all_audio_inside_its_window.

@@ -14,12 +14,12 @@ target:
 find:
           if streamkind.says_text(resp):
               return ""
-          proc = subprocess.Popen(
+          return _measure(resp.read1, seconds, ffmpeg)
 
 replace:
           if streamkind.says_text(resp) and not resp:
               return ""
-          proc = subprocess.Popen(
+          return _measure(resp.read1, seconds, ffmpeg)
 
 expect:
   Killed by tests/test_loudness.py::test_a_page_or_an_error_is_no_reading.

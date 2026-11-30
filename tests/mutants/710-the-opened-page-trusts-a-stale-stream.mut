@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Reopen the station list without expiring its old playable marks.
+
+history:
+  A station kept its previous successful result even after the cache expired.
+
+target:
+  package/contents/ui/StationAvailability.qml
+
+find:
+      onActiveChanged: if (active) Qt.callLater(reopen)
+
+replace:
+      onActiveChanged: if (active) Qt.callLater(check)
+
+expect:
+  Killed by StationAudioSearch::test_reopening_checks_only_expired_positive_rows.

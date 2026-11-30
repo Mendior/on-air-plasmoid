@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Paint the song dialog's background directly into the station list again.
+
+history:
+  Software rendering left parts of the search history clock and row handles over the dialog.
+
+target:
+  package/contents/ui/LiveSongSearch.qml
+
+find:
+      background.layer.enabled: root.visible
+
+replace:
+      background.layer.enabled: false
+
+expect:
+  Killed by LiveSongs::test_dialog_composites_its_backdrop_only_while_visible.

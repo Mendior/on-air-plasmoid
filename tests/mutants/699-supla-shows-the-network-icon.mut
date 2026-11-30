@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the Supla network icon instead of the selected station's picture.
+
+history:
+  A shared pink tab icon appeared for both Radio Suomipop and Groove FM.
+
+target:
+  package/contents/ui/FaviconLogic.js
+
+find:
+      const channel = _radioClubLogo(address, icon) || _suplaLogo(address, icon);
+
+replace:
+      const channel = _radioClubLogo(address, icon);
+
+expect:
+  Killed by tests/qml/tst_faviconlogic.qml::test_supla_network_icon_gives_way_to_the_selected_channel.

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Wait as long as the song directory's Retry-After says, however long that is.
+history:
+  A Retry-After of 999999999 seconds, or a date years ahead, kept the song search refusing with "busy" until the next login.
+target:
+  package/contents/ui/SongSearchLogic.js
+find:
+      return when > now ? Math.min(when, now + 86400000) : now + 60000;
+replace:
+      return when > now ? when : now + 60000;
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_a_retry_after_is_honoured_up_to_a_day.

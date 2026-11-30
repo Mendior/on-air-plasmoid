@@ -36,13 +36,29 @@ function labelHints(label) {
 
 // The road a start took before anybody asked what the stream is: the relay
 // at once for an address ending in .ogg, .opus or .flac (the ending as
-// StreamLogic.streamFormat reads it, cut at the first ?) and for an audition
+// StreamLogic.streamFormat reads it, without query or fragment) and for an audition
 // whose own label names the family. A saved row's label never counted.
 // Contract: "relay" or "plain"; an address that is no text is read as the
 // text it makes, which ends in nothing.
 function roadBefore(url, brought) {
     var ending = StreamLogic.streamFormat(url, true);
     return (ending === "ogg" || ending === "opus" || ending === "flac" || labelHints(brought)) ? "relay" : "plain";
+}
+
+// These Club 80 mount names hide their Ogg FLAC container. The header
+// probe can still correct the first start if the broadcaster changes it.
+function _club80Mount(url) {
+    var mount = /^(https?):\/\/stream\.radioclub80\.cl:([^?#]+)(?:[?#].*)?$/i.exec(url);
+    if (!mount) return false;
+    if (mount[1].toLowerCase() === "http") return mount[2] === "8030/stream.euro80flac";
+    return ["8022/retro80.flac24", "8002/clasicos80.flac24.bits",
+            "8052/trance80.flac24bits", "8032/stream.euro80flac"].indexOf(mount[2]) !== -1;
+}
+
+// HLS carries a playlist on its own playback road. Probing its text for an
+// Ogg header cannot tell us what codec the segments contain.
+function _probeable(url) {
+    return TimeshiftLogic.canTimeshift(url) && StreamLogic.streamFormat(url, true) !== "hls";
 }
 
 // Is there a reason to ask what this stream is? A .flac ending, which plain
@@ -54,7 +70,7 @@ function roadBefore(url, brought) {
 // never an address the relay could not carry.
 // Contract: true or false; never throws.
 function hinted(url, label) {
-    if (!TimeshiftLogic.canTimeshift(url)) return false;
+    if (!_probeable(url)) return false;
     var ending = StreamLogic.streamFormat(url, true);
     if (ending === "ogg" || ending === "opus") return false;
     return ending === "flac" || /\.oga$/i.test(String(url).split("?")[0]) || labelHints(label);
@@ -140,12 +156,19 @@ function mapKept(text, saved) {
 // Known Ogg FLAC relays and known plain FLAC or "other" starts plainly,
 // whatever the address or the label says. Known "ogg" and an address
 // nothing is known of take the road they took before (roadBefore). A known
-// address is never asked about, nor is one without a hint. All false for
-// an address the relay cannot carry.
+// address is never asked about, nor is one without a hint. Radio Paradise's
+// published Ogg FLAC mounts can start on the relay without a probe. All false
+// for an address the relay cannot carry.
 function plan(url, known, brought, label) {
-    if (!TimeshiftLogic.canTimeshift(url)) return { relay: false, ask: false, pull: false };
-    if (known === "ogg-flac") return { relay: true, ask: false, pull: false };
+    if (!_probeable(url)) return { relay: false, ask: false, pull: false };
+    if (known === "ogg-flac" || (!known && TimeshiftLogic.radioParadiseTitleUrl(url)))
+        return { relay: true, ask: false, pull: false };
     if (known === "flac" || known === "other") return { relay: false, ask: false, pull: false };
+    // TheRadio.CC publishes Vorbis at the bare origin. Qt plays only the
+    // first few packets directly; the relay keeps its timestamps continuous.
+    var vorbisMount = /^https:\/\/ogg\.theradio\.cc\/?$/i.test(url);
+    if (vorbisMount || (!known && _club80Mount(url)))
+        return { relay: true, ask: !known, pull: !known };
     var before = roadBefore(url, brought) === "relay";
     var ask = known !== "ogg" && hinted(url, label);
     return { relay: before, ask: ask, pull: before && ask };

@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A relay whose buffer file has been played out starts over at the
+  broadcast with the order still down.
+
+history:
+  The other road back to live: a park in the buffer file, Play, and the
+  reader reaching the writer. tsPlayLive raises the order for a plain
+  station there; the relay never reaches tsPlayLive, and a relayed station
+  played on with no heal road and no deadline watching it.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+              if (app._previewUrl === "") app._orderGiven();
+
+replace:
+              if (false) app._orderGiven();
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_drained_relay_file_is_an_order_again.
+  Line-neutral.

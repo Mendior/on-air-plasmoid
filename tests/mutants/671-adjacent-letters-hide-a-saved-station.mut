@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave out a unique saved station when the search transposes two letters.
+
+history:
+  The local list showed no result for Hitmxi and then put Hitmix Estonia first after the directory replied.
+
+target:
+  package/contents/ui/ReorderLogic.js
+
+find:
+          else if (_swappedLetters(name, filter)) swaps.push(_row(station, idx))
+
+replace:
+          else if (name === filter) swaps.push(_row(station, idx))
+
+expect:
+  Killed by tests/qml/tst_reorderlogic.qml::test_one_swapped_letter_pair_recalls_a_whole_saved_name.

@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A start leaves the error of the attempt before it standing.
+
+history:
+  A full FLAC station sets the error and stops the timer that would take it
+  down, so its word stays until the next play or stop. Neither cleared it:
+  whatever played next, on any station, had no title poll, no cover and no
+  history, and the relay rescue stood aside, until a real playback error
+  or a restart of the panel.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          // with it: a full station's stands with no timer to take it down.
+          root._friendlyError = ""; root.isError = false; errorTimer.stop();
+
+replace:
+          // with it: a full station's stands with no timer to take it down.
+          root._friendlyError = "";
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in the case
+  test_a_start_or_a_stop_ends_a_full_stations_refusal. Line-neutral.

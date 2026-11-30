@@ -140,6 +140,15 @@ msgstr "Toistetaan"
 msgid "My Music"
 msgstr "Oma musiikki"
 
+#: package/contents/ui/main.qml
+msgid "Show in My Music"
+msgstr "Näytä Oma musiikki -näkymässä"
+
+#: package/contents/ui/FullRepresentation.qml
+#, kde-format
+msgid "File no longer in My Music: %1"
+msgstr "Tiedostoa ei enää löydy Oma musiikki -näkymästä: %1"
+
 #: package/contents/ui/config/configAppearance.qml:132
 #: package/contents/ui/config/configAutomation.qml:57
 #: package/contents/ui/FullRepresentation.qml:5502
@@ -740,6 +749,140 @@ msgstr ""
 "Mitään ei löytynyt\n"
 "Kokeile muuttaa hakua"
 
+#: package/contents/ui/config/configAppearance.qml:163
+msgid "Show additional station directories"
+msgstr "Näytä lisää kanavahakemistoja"
+
+#: package/contents/ui/StationSearchControls.qml:58
+#: package/contents/ui/StationSearchControls.qml:59
+#: package/contents/ui/config/configAppearance.qml:168
+msgid "Search for a song on the radio"
+msgstr "Etsi radiossa soivaa kappaletta"
+
+#: package/contents/ui/LiveSongSearch.qml:11
+msgid "Find a song on air"
+msgstr "Etsi parhaillaan soiva kappale"
+
+#: package/contents/ui/LiveSongSearch.qml:42
+#: package/contents/ui/LiveSongSearch.qml:54
+msgid "The song directory is busy. Try again later."
+msgstr "Kappalehakemisto on varattu. Yritä myöhemmin uudelleen."
+
+#: package/contents/ui/LiveSongSearch.qml:58
+msgid "Could not confirm what is playing."
+msgstr "Soivaa kappaletta ei voitu vahvistaa."
+
+#: package/contents/ui/LiveSongSearch.qml:65
+#: package/contents/ui/LiveSongSearch.qml:99
+msgid "Could not read the song directory's answer."
+msgstr "Kappalehakemiston vastausta ei voitu lukea."
+
+#: package/contents/ui/LiveSongSearch.qml:78
+msgid "These results have expired. Search again."
+msgstr "Tulokset ovat vanhentuneet. Tee uusi haku."
+
+#: package/contents/ui/LiveSongSearch.qml:93
+msgid "Enter at least two characters."
+msgstr "Kirjoita vähintään kaksi merkkiä."
+
+#: package/contents/ui/LiveSongSearch.qml:103
+msgid "No station currently reports a matching song."
+msgstr "Yksikään kanava ei tällä hetkellä ilmoita soittavansa hakua vastaavaa kappaletta."
+
+#: package/contents/ui/LiveSongSearch.qml:120
+msgid "This station is no longer available for this song."
+msgstr "Tätä kappaletta ei voi enää kuunnella tällä kanavalla."
+
+#: package/contents/ui/LiveSongSearch.qml:127
+msgid "This station cannot record the next match."
+msgstr "Seuraavaa hakua vastaavaa kappaletta ei voi tallentaa tältä kanavalta."
+
+#: package/contents/ui/LiveSongSearch.qml:151
+msgid "The song directory took too long to answer."
+msgstr "Kappalehakemisto ei vastannut ajoissa."
+
+#: package/contents/ui/LiveSongSearch.qml:163
+msgid "Artist or song title"
+msgstr "Esittäjä tai kappaleen nimi"
+
+#: package/contents/ui/LiveSongSearch.qml:182
+msgid "Checking the live broadcast…"
+msgstr "Tarkistetaan suoraa lähetystä…"
+
+#: package/contents/ui/LiveSongSearch.qml:197
+msgid "Play %1 on %2"
+msgstr "Kuuntele %1 kanavalla %2"
+
+#: package/contents/ui/main.qml:3158
+msgid "The station is full. Waiting to retry."
+msgstr "Aseman kuuntelijaraja on täynnä. Yritetään hetken kuluttua uudelleen."
+
+#: package/contents/ui/main.qml:3167
+msgid "The station is full. Try again shortly."
+msgstr "Aseman kuuntelijaraja on täynnä. Yritä hetken kuluttua uudelleen."
+
+#: package/contents/ui/LiveSongSearch.qml:218
+msgid "Playback unavailable"
+msgstr "Toisto ei ole käytettävissä"
+
+#: package/contents/ui/LiveSongSearch.qml:227
+msgid "Record next match"
+msgstr "Tallenna seuraava hakua vastaava kappale"
+
+#: package/contents/ui/LiveSongSearch.qml:243
+msgid "Wait for the next matching song on this station. Keep this window open."
+msgstr "Odota seuraavaa hakua vastaavaa kappaletta tällä kanavalla. Pidä tämä ikkuna auki."
+
+#: package/contents/ui/LiveSongSearch.qml:248
+msgid "Cancel recording"
+msgstr "Peru tallennus"
+
+#: package/contents/ui/SongCapture.qml:24
+msgid "Waiting up to one hour for the next match."
+msgstr "Seuraavaa hakua vastaavaa kappaletta odotetaan enintään tunti."
+
+#: package/contents/ui/SongCapture.qml:33
+msgid "Recording cancelled."
+msgstr "Tallennus peruttiin."
+
+#: package/contents/ui/SongCapture.qml:43
+msgid "Saved %1 in My Music."
+msgstr "%1 tallennettiin Oma musiikki -osioon."
+
+#: package/contents/ui/SongCapture.qml:45
+msgid "No complete match was received within one hour."
+msgstr "Tunnin kuluessa ei vastaanotettu yhtään hakua vastaavaa kappaletta kokonaan."
+
+#: package/contents/ui/SongCapture.qml:47
+msgid "This station does not supply MP3 audio with song boundaries."
+msgstr "Tämä kanava ei lähetä MP3-ääntä yhdessä kappaleiden rajatietojen kanssa."
+
+#: package/contents/ui/SongCapture.qml:49
+msgid "Recording interrupted before a complete song could be saved."
+msgstr "Tallennus keskeytyi ennen kuin koko kappale ehdittiin tallentaa."
+
+#: package/contents/ui/LiveSongSearch.qml:253
+msgid "Data by Tuneping"
+msgstr "Tiedot tarjoaa Tuneping"
+
+#: package/contents/ui/StationSearchControls.qml:25
+#: package/contents/ui/StationSearchControls.qml:27
+#: package/contents/ui/config/configSearch.qml:591
+msgid "Station directory"
+msgstr "Asemahakemisto"
+
+#: package/contents/ui/StationSearchControls.qml:44
+#: package/contents/ui/FullRepresentation.qml:1643
+#: package/contents/ui/FullRepresentation.qml:1965
+#: package/contents/ui/config/configSearch.qml:592
+msgid "More directories"
+msgstr "Lisää hakemistoja"
+
+#: package/contents/ui/FullRepresentation.qml:1308
+#: package/contents/ui/config/configSearch.qml:923
+msgid "Some station directories could not be refreshed."
+msgstr "Kaikkia asemahakemistoja ei voitu päivittää."
+
 #: package/contents/ui/config/configSearch.qml:474
 msgid "Search stations"
 msgstr "Etsi asemia"
@@ -947,8 +1090,8 @@ msgid "Download episode for offline listening"
 msgstr "Lataa jakso kuunneltavaksi ilman verkkoyhteyttä"
 
 #: package/contents/ui/FullRepresentation.qml:1296
-msgid "Search station or country… (e.g. Finland, jazz)"
-msgstr "Hae asemaa tai maata… (esim. Suomi, jazz)"
+msgid "Search stations… (e.g. Finland, jazz, 320 kb/s)"
+msgstr "Hae asemia… (esim. Suomi, jazz, 320 kb/s)"
 
 #: package/contents/ui/FullRepresentation.qml:1345
 msgid "Show all stations"
@@ -1041,6 +1184,14 @@ msgstr "ei vastaa"
 #: package/contents/ui/FullRepresentation.qml:2362
 msgid "%1 kb/s"
 msgstr "%1 kb/s"
+
+#: package/contents/ui/FullRepresentation.qml
+msgid "%1 kb/s (catalog)"
+msgstr "%1 kb/s (hakemiston tieto)"
+
+#: package/contents/ui/FullRepresentation.qml
+msgid "%1 kb/s (average)"
+msgstr "%1 kb/s (keskiarvo)"
 
 #: package/contents/ui/FullRepresentation.qml:1920
 #: package/contents/ui/FullRepresentation.qml:2724
@@ -2118,6 +2269,22 @@ msgstr "yt-dlp ei ole asennettu"
 msgid "Install yt-dlp (and ffmpeg) to download tracks."
 msgstr "Asenna yt-dlp (ja ffmpeg) ladataksesi kappaleita."
 
+#: package/contents/ui/main.qml:6431
+msgid "Download search timed out"
+msgstr "Ladattavan kappaleen haku aikakatkaistiin"
+
+#: package/contents/ui/main.qml:6432
+msgid "YouTube did not answer in time. Try again."
+msgstr "YouTube ei vastannut ajoissa. Yritä uudelleen."
+
+#: package/contents/ui/main.qml:6434
+msgid "Download search failed"
+msgstr "Ladattavan kappaleen haku epäonnistui"
+
+#: package/contents/ui/main.qml:6436
+msgid "yt-dlp exited with status %1."
+msgstr "yt-dlp päättyi paluuarvolla %1."
+
 #: package/contents/ui/main.qml:6453 package/contents/ui/main.qml:6523
 msgid "Nothing found to download"
 msgstr "Ladattavaa ei löytynyt"
@@ -2130,25 +2297,22 @@ msgstr "yt-dlp ei voinut hakea: %1"
 msgid "No track matched \"%1\" — a show or album title often has no single track to find."
 msgstr "Mikään kappale ei vastannut hakua \"%1\" — ohjelman tai albumin nimen takana ei usein ole yhtä kappaletta."
 
-#: package/contents/ui/main.qml:6467
-msgid "Found only a different show — skipped"
-msgstr "Löytyi vain eri ohjelma — ohitettiin"
+#: package/contents/ui/main.qml:6453
+msgid "No matching recording found"
+msgstr "Vastaavaa tallennetta ei löytynyt"
 
 #: package/contents/ui/main.qml:6468
 msgid "Best match for \"%1\" was \"%2\". Not downloading the wrong one."
 msgstr "Paras osuma haulle \"%1\" oli \"%2\". Väärää ei ladata."
 
-#: package/contents/ui/main.qml:6490
-msgid "Downloading again without the cover"
-msgstr "Ladataan uudelleen ilman kansikuvaa"
-
-#: package/contents/ui/main.qml:6491
-msgid "Embedding tags needs the python-mutagen package — install it to get covers in your files."
-msgstr "Tunnisteiden upottaminen vaatii python-mutagen-paketin — asenna se saadaksesi kansikuvat tiedostoihisi."
-
 #: package/contents/ui/main.qml:6519
 msgid "Track downloaded ✓"
 msgstr "Kappale ladattu ✓"
+
+#: package/contents/ui/main.qml:6474
+#, kde-format
+msgid "Saved as \"%1\" without an embedded cover"
+msgstr "Tallennettu nimellä ”%1” ilman upotettua kansikuvaa"
 
 #: package/contents/ui/main.qml:6520
 msgid "Saved as \"%1\" — newest first in My Music"
@@ -2685,6 +2849,34 @@ msgstr "Levyllä ei ole tarpeeksi vapaata tilaa"
 #: package/contents/ui/TimeshiftEngine.qml:1193
 msgid "The paused place is no longer kept — playing from the oldest moment"
 msgstr "Taukokohtaa ei ole enää tallessa — toistetaan vanhimmasta hetkestä"
+
+#: package/contents/ui/LiveSongSearch.qml:238
+msgid "Trim spoken intros and outros (keep original)"
+msgstr "Leikkaa puhe alusta ja lopusta (säilytä alkuperäinen)"
+
+#: package/contents/ui/LiveSongSearch.qml:244
+msgid "Installing speech tools…"
+msgstr "Asennetaan puheentunnistusta…"
+
+#: package/contents/ui/LiveSongSearch.qml:244
+msgid "Download speech tools"
+msgstr "Lataa puheentunnistus"
+
+#: package/contents/ui/LiveSongSearch.qml:251
+msgid "Setup failed. Check your connection, FFmpeg and Python venv support."
+msgstr "Asennus epäonnistui. Tarkista verkkoyhteys, FFmpeg ja Pythonin venv-tuki."
+
+#: package/contents/ui/SongCapture.qml:64
+msgid "Saved %1 and %2 in My Music."
+msgstr "%1 ja %2 tallennettiin Oma musiikki -osioon."
+
+#: package/contents/ui/SongCapture.qml:66
+msgid "Saved %1. No clear spoken intro or outro was found."
+msgstr "%1 tallennettiin. Alussa tai lopussa ei havaittu selvää puheosuutta."
+
+#: package/contents/ui/SongCapture.qml:68
+msgid "Saved %1. Speech trimming was unavailable for this recording."
+msgstr "%1 tallennettiin. Tämän tallenteen puhetta ei voitu leikata."
 
 #~ msgid "Paused — the station keeps recording"
 #~ msgstr "Tauko — asema tallentuu edelleen"

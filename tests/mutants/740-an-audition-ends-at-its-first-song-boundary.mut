@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An audition through the relay is asked for a standing order at every song
+  boundary, and it has none.
+
+history:
+  The tap ends the player's HTTP body at each new FLAC chain. For a search
+  result being auditioned the engine declined the next part, the caller
+  emptied the player and the station's name, and the writer and the tap
+  stayed up behind the silence.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (app.fadeStopInProgress || (!app._wantsPlaying && !shifted && app._previewUrl === "")) return false;
+
+replace:
+          if (app.fadeStopInProgress || (!app._wantsPlaying && !shifted)) return false;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_an_audition_goes_on_into_the_next_song.
+  Line-neutral.

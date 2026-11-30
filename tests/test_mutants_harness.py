@@ -179,13 +179,14 @@ def test_a_shard_spec_that_makes_no_sense_is_refused():
             mutants.shard_of(["a", "b"], bad)
 
 
-def test_a_shard_is_not_blamed_for_survivors_it_never_ran(capsys):
+def test_a_shard_is_not_blamed_for_survivors_it_never_ran(tmp_path, capsys, monkeypatch):
     """The documented survivors live in one shard or the other. A shard that
     did not run one of them must not announce it as newly covered."""
     mutants = _harness()
-    expected = json.loads((mutants.REPO / "tests" / "mutants_baseline.json")
-                          .read_text(encoding="utf-8"))["expected_survivors"]
-    assert expected, "this test needs at least one documented survivor"
+    monkeypatch.setattr(mutants, "REPO", tmp_path)
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/mutants_baseline.json").write_text(
+        json.dumps({"expected_survivors": {"other-shard": "covered in another shard"}}))
     rc = mutants._baseline_verdict(set(), set(), ran={"some-other-mutant"})
     out = capsys.readouterr().out
     assert rc == 0

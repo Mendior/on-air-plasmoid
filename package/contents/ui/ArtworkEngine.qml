@@ -7,6 +7,7 @@
 import QtQuick
 
 import "SearchLogic.js" as SearchLogic
+import "RetryLogic.js" as RetryLogic
 import "TrackLogic.js" as TrackLogic
 
 // ── The artwork engine ───────────────────────────────────────────────────────
@@ -32,10 +33,27 @@ Item {
     // none. Both are written in _artShow and nowhere else.
     property string albumArtUrl: ""
     property string albumArtKind: ""
+    property string stationCover: ""
+    property string _sleeveLookup: ""
     // The picture for every place that cannot say what it shows, the lock
     // screen and a television among them: the song's own cover, and nothing
     // where the picture is of the artist or off another record.
-    readonly property string trackArtUrl: albumArtKind === "track" ? albumArtUrl : ""
+    readonly property string trackArtUrl: sleeve.status === Image.Ready && sleeve.source.toString() === stationCover
+                                          ? stationCover : (albumArtKind === "track" ? albumArtUrl : "")
+    CoverImage {
+        id: sleeve
+        visible: false
+        source: engine.stationCover
+        onStatusChanged: if (status === Image.Error || status === Image.Null) Qt.callLater(engine._checkSleeve)
+    }
+
+    function _checkSleeve() {
+        var record = _sleeveLookup;
+        if (!record || (stationCover && sleeve.status !== Image.Error)) return;
+        _sleeveLookup = "";
+        if (record === _artLookupPendingRaw && _artPendingKey === app.trackArtistTitleKey())
+            lookupAlbumArt(record);
+    }
 
     // What is known about a lookup key: { url, t, kind }, url "" for a track
     // nobody has a picture for. It is a property of this engine and is
@@ -313,8 +331,14 @@ Item {
             artClear();
             return;
         }
-        var parsed = TrackLogic.parseTrackString(TrackLogic.preCleanTrack(trackString, app.currentStation));
-        var query = TrackLogic.normalizeQuery((parsed.artist + " " + parsed.title).trim() || trackString);
+        if (stationCover && sleeve.status !== Image.Error) {
+            _sleeveLookup = trackString;
+            return;
+        }
+        _sleeveLookup = "";
+        var parsed = RetryLogic.stationPlaylistTrack(trackString)
+                     || TrackLogic.parseTrackString(TrackLogic.preCleanTrack(trackString, app.currentStation));
+        var query = TrackLogic.normalizeQuery((parsed.artist + " " + parsed.title).trim() || trackString, true);
         if (query.length === 0) {
             artClear();
             return;

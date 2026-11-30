@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The station editor accepts a misspelled network address.
+
+history:
+  The Vorbis favourite had a mistyped scheme. The settings dialog accepted it just like the working Ogg URL.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+          readonly property string stationAddress: DoorLogic.stationAddress(serverHostname.text)
+
+replace:
+          readonly property string stationAddress: serverHostname.text.trim()
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_station_address.

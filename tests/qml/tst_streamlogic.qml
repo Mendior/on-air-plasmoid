@@ -35,6 +35,8 @@ TestCase {
 
     function test_the_format_verdict_by_extension_and_by_guess() {
         compare(StreamLogic.streamFormat("http://x/a.m3u8"), "hls")
+        compare(StreamLogic.streamFormat("http://x/a.m3u8#live"), "hls")
+        compare(StreamLogic.streamFormat("http://x/live#station.aac", true), "unknown")
         compare(StreamLogic.streamFormat("http://x/a.pls"), "playlist")
         compare(StreamLogic.streamFormat("http://x/a.mp3?token=1"), "mp3")
         compare(StreamLogic.streamFormat("http://x/aacp-stream"), "aac")
@@ -44,6 +46,26 @@ TestCase {
         compare(StreamLogic.streamFormat("http://x/live", true), "unknown")
     }
 
+    function test_only_a_fixed_nelonen_rendition_supplies_its_rate() {
+        var hitmix = "https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi/"
+        compare(StreamLogic.nelonenRenditionKbps(hitmix + "playlist-256000.m3u8"), 256)
+        compare(StreamLogic.nelonenRenditionKbps(hitmix + "playlist-256000.m3u8?from=player"), 256)
+        compare(StreamLogic.nelonenRenditionKbps("https://aud-stream-jouluradio01.nm-elemental.nelonenmedia.fi/master-128000.m3u8"), 128)
+        for (var url of [hitmix + "playlist.m3u8", hitmix + "playlist.m3u8?next=playlist-256000.m3u8",
+                         hitmix + "other-256000.m3u8", "https://other.example/playlist-256000.m3u8",
+                         "https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi.example/playlist-256000.m3u8"])
+            compare(StreamLogic.nelonenRenditionKbps(url), 0)
+    }
+
+    function test_a_better_bitrate_cannot_change_the_radio_paradise_program() {
+        const host = "https://stream.radioparadise.com/"
+        const saved = row("Radio Paradise", host + "mellow-64", 64)
+        const right = row("Radio Paradise", host + "mellow-128", 128)
+        const wrong = row("Radio Paradise", host + "global-320", 320)
+        compare(StreamLogic.pickBitrateUpgrade([saved, wrong, right], saved.name, saved.url), right.url)
+        compare(StreamLogic.pickBitrateUpgrade([saved, wrong], saved.name, saved.url), saved.url)
+    }
+
     function test_a_real_upgrade_is_taken() {
         var orig = "http://s1.radio.ee/live.mp3"
         var picked = StreamLogic.pickBitrateUpgrade([
@@ -51,6 +73,19 @@ TestCase {
             row("Jazz FM", "http://s2.radio.ee/hi.mp3", 320)
         ], "Jazz FM", orig)
         compare(picked, "http://s2.radio.ee/hi.mp3")
+    }
+
+    function test_high_rate_flac_is_an_audio_upgrade() {
+        var low = row("Jazz FM", "https://radio.example/low.flac", 900)
+        var high = row("Jazz FM", "https://radio.example/high.flac", 6144)
+        low.codec = "FLAC"
+        high.codec = "FLAC"
+        compare(StreamLogic.pickBitrateUpgrade([low, high], low.name, low.url), high.url)
+        high.bitrate = 6144000
+        compare(StreamLogic.pickBitrateUpgrade([low, high], low.name, low.url), high.url)
+        compare(StreamLogic.pickBitrateUpgrade([low, high], high.name, high.url), high.url)
+        high.codec = "AAC"
+        compare(StreamLogic.pickBitrateUpgrade([low, high], low.name, low.url), low.url)
     }
 
     function test_a_station_saved_at_its_own_address_still_finds_its_floor() {
@@ -69,6 +104,28 @@ TestCase {
         // Nothing saved finds nothing, even among rows with an empty field.
         var bare = { name: "Jazz FM", url: "", url_resolved: "", bitrate: 64 }
         compare(StreamLogic.pickBitrateUpgrade([bare, high], "Jazz FM", ""), "")
+    }
+
+    function test_directory_codecs_on_mounts_with_no_extension_data() {
+        return [
+            {tag:"an MP3 stays MP3", original:"MP3", offered:"FLAC", rate:6144, upgrade:false},
+            {tag:"FLAC in an Ogg stream", original:"FLAC", offered:"FLAC", rate:6144, upgrade:true},
+            {tag:"an Ogg label may cover FLAC", original:"OGG", offered:"FLAC", rate:6144, upgrade:true},
+            {tag:"MP3 is outside the Ogg family", original:"MP3", offered:"OGG", rate:6144, upgrade:false},
+            {tag:"known Opus and Vorbis differ", original:"OPUS", offered:"Vorbis", rate:320, upgrade:false},
+            {tag:"an AAC profile is still AAC", original:" AAC+ ", offered:"aac", rate:320, upgrade:true},
+            {tag:"unreported original", original:"UNKNOWN", offered:"MP3", rate:320, upgrade:true},
+            {tag:"unreported candidate", original:"MP3", offered:"", rate:320, upgrade:true}
+        ]
+    }
+
+    function test_directory_codecs_on_mounts_with_no_extension(data) {
+        var low = row("Jazz FM", "https://radio.example/live", 128)
+        var high = row("Jazz FM", "https://radio.example/high", data.rate)
+        low.codec = data.original
+        high.codec = data.offered
+        compare(StreamLogic.pickBitrateUpgrade([low, high], low.name, low.url),
+                data.upgrade ? high.url : low.url)
     }
 
     function test_no_baseline_means_no_switch() {

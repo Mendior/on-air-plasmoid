@@ -15,11 +15,11 @@ target:
 
 find:
               if (root._tsPaused || (timeshift.shifted && !isPlaying())) stopWithFade();
-              else if (timeshift.shifted) tsPlayLive(timeshift.streamUrl);
+              else if (timeshift.shifted || timeshift.hlsRelay) tsPlayLive(timeshift.streamUrl);
 
 replace:
               if (false) stopWithFade();
-              else if (timeshift.shifted || root._tsPaused) tsPlayLive(timeshift.streamUrl);
+              else if (timeshift.shifted || timeshift.hlsRelay || root._tsPaused) tsPlayLive(timeshift.streamUrl);
 
 expect:
   Killed by tests/test_invariants.py::test_unticking_timeshift_does_not_wake_a_listener_who_said_quiet.

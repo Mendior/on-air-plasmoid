@@ -1127,6 +1127,21 @@ Item {
             verify(r.e.shifted);
         }
 
+        function test_only_a_shifted_list_with_segments_ahead_can_keep_playing() {
+            var r = rig();
+            r.e.slide = true;
+            r.e.listLast = 19;
+            r.e.placeMs = 20000;
+            compare(r.e.listHasAudioAhead, false, "The listener is still on the broadcast");
+            r.e.shifted = true;
+            compare(r.e.listHasAudioAhead, true);
+            r.e.listLast = 9;
+            compare(r.e.listHasAudioAhead, false, "The list has run out");
+            r.e.listLast = 19;
+            r.e.slide = false;
+            compare(r.e.listHasAudioAhead, false, "A single paused file needs its own watchdog");
+        }
+
         function test_the_end_of_a_list_is_the_end_of_the_buffer() {
             var r = rig();
             var now = opened(r, 0, 49);

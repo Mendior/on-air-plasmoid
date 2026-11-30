@@ -8,11 +8,13 @@ previous metadata (argv[2]). Prints "__NO_ICY__" when the stream can't or
 won't deliver usable metadata, so the plasmoid stops respawning us.
 """
 import os
+import re
 import signal
 import ssl
 import sys
 import time
 import urllib.parse
+from collections.abc import Iterable, Iterator
 
 # An Ogg chain restart writes one of these identification headers before its
 # fresh comment block, so they — not a neighbouring title — are where one
@@ -20,7 +22,7 @@ import urllib.parse
 _OGG_BLOCK_MARKS = (b"\x03vorbis", b"OpusTags", b"OpusHead", b"\x01vorbis", b"\x7fFLAC")
 
 
-def _ogg_buffer_title(path: str) -> str:
+def _ogg_title(blob: bytes) -> str:
     """Current track of a relayed Ogg station, read from its buffer file.
 
     Ogg-family streams carry no ICY interleave at all — the track name
@@ -31,14 +33,6 @@ def _ogg_buffer_title(path: str) -> str:
     connection anywhere; the player itself surfaces none of it (measured:
     three minutes of a tagged stream, Qt's metaData stayed empty).
     """
-    try:
-        size = os.path.getsize(path)
-        with open(path, "rb") as fh:
-            fh.seek(max(0, size - 4 * 1024 * 1024))
-            blob = fh.read()
-    except OSError:
-        return ""
-
     # A field name counts whatever its case, by the format's own rule, and
     # encoders do differ. The search runs on a lowered copy: lowering moves
     # no byte, so a place found in one is the same place in the other.
@@ -102,24 +96,35 @@ def _ogg_buffer_title(path: str) -> str:
     return title
 
 
-if len(sys.argv) >= 3 and sys.argv[1] == "--oggbuf":
-    text = _ogg_buffer_title(sys.argv[2])
-    if text:
+def _ogg_buffer(path: str, measure: bool) -> tuple[str, int]:
+    try:
+        with open(path, "rb") as fh:
+            size = os.fstat(fh.fileno()).st_size
+            start = max(0, size - 4 * 1024 * 1024)
+            fh.seek(start)
+            blob = fh.read(size - start)
+            kbps = 0
+            if measure:
+                from flacrate import bitrate
+
+                kbps = bitrate(fh.fileno(), start, blob)
+    except OSError:
+        return "", 0
+    return _ogg_title(blob), kbps
+
+
+if len(sys.argv) >= 3 and sys.argv[1] in ("--oggbuf", "--oggbuf-info"):
+    info = sys.argv[1] == "--oggbuf-info"
+    text, kbps = _ogg_buffer(sys.argv[2], info)
+    if info:
+        import json
+
+        print(json.dumps({"title": text, "kbps": kbps}))
+    elif text:
         # Same shape the ICY road prints: title, TAB, (empty) stream url.
         print(f"{text}\t")
     sys.exit(0)
 
-try:
-    import requests
-    import requests.adapters
-    import urllib3
-except ImportError:
-    # python-requests is a third-party package a Store plasmoid can't declare.
-    # The sentinel pins this source after ONE spawn instead of six crashing
-    # respawns per playback start.
-    print("reader.py: python-requests not installed — track titles disabled", file=sys.stderr)
-    print("__NO_ICY__")
-    sys.exit(0)
 
 # OpenSSL's X509_V_FLAG_NO_CHECK_TIME; Python's ssl module has no name for it.
 _NO_CHECK_TIME = 0x200000
@@ -137,6 +142,9 @@ def _session():
     certificate a trusted authority issued, and Raadio Elmar, Kuku and Duo
     lost their titles and covers.
     """
+    import requests.adapters
+    import urllib3
+
     # urllib3 1.26 hands no server name to the context for an address that is
     # an IP, and a context that checks host names then refuses every such
     # station with a ValueError (measured with urllib3 1.26.20 on
@@ -210,6 +218,7 @@ MAX_SECONDS = 20
 MAX_META_BLOCKS = 10
 
 
+
 def decode_meta(raw: bytes) -> str:
     """UTF-8 first, then Windows-1252, then Latin-1, which can never fail.
 
@@ -252,6 +261,21 @@ def extract_field(raw_meta: bytes, key: bytes) -> str:
     return val.strip()
 
 
+def _icy_blocks(chunks: Iterable[bytes], interval: int, started: float) -> Iterator[bytes]:
+    """Yield complete metadata blocks, including zero-length unchanged blocks."""
+    buf = bytearray()
+    for chunk in chunks:
+        if time.monotonic() - started > MAX_SECONDS:
+            return
+        buf.extend(chunk)
+        while len(buf) > interval:
+            end = interval + 1 + buf[interval] * 16
+            if len(buf) < end:
+                break
+            yield bytes(buf[interval + 1:end]).rstrip(b'\x00')
+            del buf[:end]
+
+
 def main():
     headers = {
         'Icy-MetaData': '1',
@@ -265,6 +289,44 @@ def main():
     # SIGALRM's default action kills the process regardless. No output means
     # an empty result to the plasmoid, which is the correct outcome here.
     signal.alarm(MAX_SECONDS + 10)
+
+    import stationplaylist
+
+    station = stationplaylist.source(url)
+    if station is not None:
+        def deadline(_signum, _frame):
+            raise TimeoutError("station playlist deadline")
+
+        previous = signal.signal(signal.SIGALRM, deadline)
+        try:
+            signal.alarm(8)
+            if station == ("radioplayer", "185"):
+                bounds = None
+                if len(sys.argv) == 6 and sys.argv[3] == "--air-delay":
+                    try:
+                        bounds = float(sys.argv[4]), float(sys.argv[5])
+                    except ValueError:
+                        bounds = None
+                current = stationplaylist.current(*station, air_delay=bounds)
+            else:
+                current = stationplaylist.current(*station)
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+        if current is None:
+            print("__STATION_PLAYLIST_UNAVAILABLE__")
+        else:
+            print("__STATION_PLAYLIST__")
+            if current:
+                print(current)
+        return
+
+    try:
+        import requests
+    except ImportError:
+        print("reader.py: python-requests not installed — track titles disabled", file=sys.stderr)
+        print("__NO_ICY__")
+        return
 
     try:
         # One connection, not a check and a retry: connection-capped Icecast
@@ -296,42 +358,25 @@ def main():
             print("__NO_ICY__")
             return
 
-        audio_buf = b''
-        max_bytes = icy_metaint * 4
-        meta_blocks_seen = 0
-
         try:
-            for chunk in response.iter_content(chunk_size=4096):
-                if time.monotonic() - started > MAX_SECONDS:
-                    return
-                audio_buf += chunk
-
-                if len(audio_buf) < icy_metaint + 1:
-                    continue
-
-                meta_length = audio_buf[icy_metaint] * 16
-                needed = icy_metaint + 1 + meta_length
-                if len(audio_buf) < needed:
-                    if len(audio_buf) > max_bytes:
-                        return
-                    continue
-
-                if meta_length == 0:
-                    audio_buf = audio_buf[needed:]
-                    meta_blocks_seen += 1
-                    if meta_blocks_seen >= MAX_META_BLOCKS:
-                        return
-                    continue
-
-                raw_meta = audio_buf[icy_metaint + 1:needed]
-                raw_meta = raw_meta.rstrip(b'\x00')
-
+            intro = False
+            blocks = _icy_blocks(response.iter_content(chunk_size=4096), icy_metaint, started)
+            for count, raw_meta in enumerate(blocks, start=1):
                 if b'StreamTitle=' in raw_meta:
                     stream_title = extract_field(raw_meta, b'StreamTitle=')
                     stream_url = extract_field(raw_meta, b'StreamUrl=')
 
                     cleaned_title = stream_title.strip()
-                    placeholders = {"", "-", "--", "unknown", "n/a", "none", "null"}
+                    if not cleaned_title:
+                        # A new listener at KEXP gets its own preroll. Opening
+                        # the connection afresh just gets that same ad again.
+                        if extract_field(raw_meta, b'insertionType=') == "preroll":
+                            intro = True
+                            continue
+                        if re.search(rb"(?:^|;)\s*StreamTitle='\s*'(?:;|$)", raw_meta):
+                            print("__ICY_CLEAR__")
+                        return
+                    placeholders = {"-", "--", "unknown", "n/a", "none", "null"}
                     if cleaned_title.lower() in placeholders:
                         return
 
@@ -351,9 +396,7 @@ def main():
                         print(stream_metadata)
                     return
 
-                audio_buf = audio_buf[needed:]
-                meta_blocks_seen += 1
-                if len(audio_buf) > max_bytes or meta_blocks_seen >= MAX_META_BLOCKS:
+                if count >= MAX_META_BLOCKS and not intro:
                     return
 
         except KeyboardInterrupt:

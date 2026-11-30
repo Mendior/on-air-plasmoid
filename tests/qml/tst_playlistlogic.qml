@@ -72,6 +72,36 @@ TestCase {
         compare(got.url, "http://host.example.com/dead.pls");
     }
 
+    function test_redirected_wrapper_uses_the_document_directory() {
+        var got = PL.classify("[playlist]\nFile1=nova.aac\n", "https://radio.example.org/list.pls",
+                              "https://edge.example.org/fm/list.pls?temporary=1", 200);
+        compare(got.kind, "entry");
+        compare(got.url, "https://edge.example.org/fm/nova.aac");
+    }
+
+    function test_hls_redirect_keeps_the_station_address() {
+        var got = PL.classify("#EXTM3U\n#EXT-X-VERSION:3\nseg.ts\n", "https://radio.example.org/live.m3u",
+                              "https://edge.example.org/hls/session.m3u?temporary=1", 200);
+        compare(got.kind, "hls");
+        compare(got.url, "https://radio.example.org/live.m3u");
+    }
+
+    function test_unusable_reply_keeps_the_station_address_data() {
+        return [
+            { tag: "http-error", status: 404, body: "Not Found\n" },
+            { tag: "http-error-with-url", status: 503, body: "https://status.example.org/unavailable\n" },
+            { tag: "empty-pls", status: 200, body: "[playlist]\nNumberOfEntries=0\nVersion=2\n" },
+            { tag: "empty-file-field", status: 200, body: "[playlist]\nFile1= \r\nTitle1=Nova\n" }
+        ];
+    }
+
+    function test_unusable_reply_keeps_the_station_address(data) {
+        var asked = "https://radio.example.org/list.pls";
+        var got = PL.classify(data.body, asked, "https://edge.example.org/fm/list.pls", data.status);
+        compare(got.kind, "none");
+        compare(got.url, asked);
+    }
+
     function test_comment_only_body_is_none() {
         var got = PL.classify("#EXTM3U\n#EXTINF:-1,ghost\n", "http://h.example.com/l.m3u");
         compare(got.kind, "none");

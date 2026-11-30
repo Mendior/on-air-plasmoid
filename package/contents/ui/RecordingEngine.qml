@@ -66,12 +66,12 @@ Item {
     // Same stable-id pattern as the MPRIS files: two widget instances must
     // never kill each other's recording via a shared pid file.
     readonly property string _recPidFile: app._mprisRunDir + "/arp-rec-" + app._mprisId + ".pid"
-    // The recording's own curl config, same owner-only road the podcast
+    // The recording's own input config, same owner-only road the podcast
     // downloads take. A recording runs for minutes or hours, so a stream URL
     // on ffmpeg's argv was the LONGEST-lived leak in the widget: anyone with
     // a shell on the machine could read a per-listener token out of
-    // /proc/<pid>/cmdline the whole time. curl fetches from the file and
-    // pipes the bytes to ffmpeg, which never learns the address.
+    // /proc/<pid>/cmdline the whole time. curl or the HLS reader opens the
+    // station from the file.
     //
     // Each recording has a file of its own, this beginning and then its
     // token. With one file for all of them, a command already handed to the
@@ -148,8 +148,13 @@ Item {
     function _recProbe() {
         if (_recProbeInFlight || !recording || recOnDisk) return;
         _recProbeInFlight = true;
-        app.exec(": REC_PROBE " + _recGen + "; [ -e " + PodcastLogic.shQuote(_recFilePath)
-                 + " ] && echo __REC_ON_DISK__; true # " + app.nextSeq());
+        var file = PodcastLogic.shQuote(_recFilePath);
+        // The HLS muxer flushes packets to disk. Its container header alone
+        // is smaller than 1 KiB; the first audio bytes take it past that.
+        var ready = StreamLogic.streamFormat(_recUrl, true) === "hls"
+                    ? "[ \"$(stat -c %s " + file + " 2>/dev/null)\" -gt 1024 ] 2>/dev/null"
+                    : "[ -e " + file + " ]";
+        app.exec(": REC_PROBE " + _recGen + "; " + ready + " && echo __REC_ON_DISK__; true # " + app.nextSeq());
     }
 
     // REC button: record what is playing right now.
@@ -230,11 +235,13 @@ Item {
         // stop sent as the pid file appeared met SigIgn 0x6 and the capture
         // ran on; 50 ms later the handlers were in. SIGTERM is not ignored
         // there, and ffmpeg with its handlers in closes the file on either.
+        var stopSignal = StreamLogic.streamFormat(_recUrl, true) === "hls" ? " kill -KILL \"$p\";"
+            : " if grep -q '^SigIgn:.*[2367abef]$' \"/proc/$p/status\" 2>/dev/null;"
+              + " then kill -TERM \"$p\"; else kill -INT \"$p\"; fi;";
         app.exec(": REC_STOP; printf '%s' " + PodcastLogic.shQuote(_recToken)
             + " > " + PodcastLogic.shQuote(_recStopFile) + "; p=$(cat '" + safePid + "' 2>/dev/null);"
-            + " [ -n \"$p\" ] && ps -o cmd= -p \"$p\" 2>/dev/null | grep -q 'ffmpeg.*pipe:0' && {"
-            + " if grep -q '^SigIgn:.*[2367abef]$' \"/proc/$p/status\" 2>/dev/null;"
-            + " then kill -TERM \"$p\"; else kill -INT \"$p\"; fi; } 2>/dev/null; true");
+            + " [ -n \"$p\" ] && [ \"/proc/$p/fd/3\" -ef " + PodcastLogic.shQuote(_recUrlFile) + " ] && {"
+            + stopSignal + " } 2>/dev/null; true");
     }
 
     function _recStart(stationName, url, durationSec, scheduled) {
@@ -279,7 +286,7 @@ Item {
         _recToken = _recGen + "." + _recLastMs;
         _recUrlFile = _recUrlBase + "-" + _recToken;
         _recProbeInFlight = false;
-        _recDurationSec = Math.max(60, Math.floor(durationSec));
+        _recDurationSec = Math.max(scheduled ? 1 : 60, Math.floor(durationSec));
         _recUrl = url;
         _recStationName = cleanName;
         _recFilePath = app.downloadDirPath + "/" + base + "." + ext;
@@ -310,7 +317,11 @@ Item {
                                   : Math.min(30, Math.ceil(_recDurationSec / 60));
         var recNeedKiB = recEstMin * (ext === "wav" ? 10240 : 2048);
         var safeCfg = _recUrlFile.replace(/'/g, "'\\''");
+        var hls = StreamLogic.streamFormat(url, true) === "hls";
+        var vorbis = RecLogic.vorbisMount(url);
+        var piped = hls || (vorbis && codecArgs === "-c copy");
         var markQ = PodcastLogic.shQuote(_recStopFile);
+        var wallSec = _recDurationSec + Math.max(300, Math.ceil(_recDurationSec * 0.10));
         // A control character would smuggle a second directive into the curl
         // config — the same guard the podcast download applies to its own.
         if (/[\x00-\x1f\x7f]/.test(url)) {
@@ -322,6 +333,17 @@ Item {
         // for the config write below, which is deliberately its own short
         // command: one string carrying both would put the URL on the
         // recording shell's argv for the whole recording — the very leak.
+        var output = codecArgs + " -metadata title=" + PodcastLogic.shQuote(base)
+                     + " -metadata artist=" + PodcastLogic.shQuote(cleanName) + " -n '" + safeOut + "'";
+        var capture;
+        if (piped) {
+            var flush = ext === "mka" ? "-cluster_time_limit 100 -cluster_size_limit 4100 " : "";
+            capture = RecLogic.pipedRecordingCommand(_recUrlFile, _recPidFile, _recStopFile, _recToken,
+                                                     _recDurationSec, wallSec, flush + "-flush_packets 1 " + output, vorbis);
+        } else {
+            capture = " timeout --signal=INT --kill-after=30 " + wallSec + " " + RecLogic.captureInput(false, _recUrlFile)
+                      + (vorbis ? " -af asetpts=N/SR/TB" : "") + " -t " + _recDurationSec + " " + output;
+        }
         _recPending = {
             // Every early exit takes the config file with it — the address
             // must not outlive the recording that never started. The stop
@@ -332,55 +354,22 @@ Item {
                 + "off() { [ \"$(cat " + markQ + " 2>/dev/null)\" = "
                 + PodcastLogic.shQuote(_recToken) + " ]; }; "
                 + "if ! command -v ffmpeg >/dev/null 2>&1; then cln; echo __NO_FFMPEG__; exit 0; fi; "
-                + "if ! command -v curl >/dev/null 2>&1; then cln; echo __NO_CURL__; exit 0; fi; "
+                + (hls ? "" : "if ! command -v curl >/dev/null 2>&1; then cln; echo __NO_CURL__; exit 0; fi; ")
                 + "mkdir -p '" + safeDir + "' || { cln; echo __REC_EMPTY__; exit 0; }; "
                 + "avail=$(df -Pk '" + safeDir + "' 2>/dev/null | awk 'NR==2{print $4}'); "
                 + "if [ -n \"$avail\" ] && [ \"$avail\" -lt " + recNeedKiB + " ] 2>/dev/null; then cln; echo __REC_NOSPACE__; exit 0; fi; "
                 // The first look at the mark: after the slow steps, so a stop
                 // during any of them is seen, and before a byte is asked for.
                 + "if off; then cln; echo __REC_OFF__; exit 0; fi; "
-                // curl owns the network now, so its flags carry what ffmpeg's
-                // used to: -A is the VLC agent (some stations refuse ffmpeg's
-                // own), --retry replaces -reconnect, and --speed-time is the
-                // -rw_timeout twin — a server that holds the socket open
-                // while sending nothing is given up on after 30 s instead of
-                // blocking a recording for days.
-                //
-                // ONE shell, no nested `sh -c "…"`. A double-quoted inner
-                // command would be expanded by the OUTER shell first, and a
-                // station name is catalogue text: measured, "Cash $Money FM"
-                // lost its word and "Radio $(id -un) FM" ran the command.
-                // Single quotes on one level keep every name literal, exactly
-                // as they did before the URL moved off the argv.
-                //
-                // The wall-clock cap wraps CURL, and the pid written down is
-                // the pipeline's last member — ffmpeg. Stopping it finalizes
-                // the container directly and curl leaves with the broken pipe
-                // (measured: a valid file, the dollar intact, nothing left
-                // running).
-                + " timeout --signal=INT --kill-after=30 " + (_recDurationSec + Math.max(300, Math.ceil(_recDurationSec * 0.10)))
-                // --http0.9: a Shoutcast v1 server answers "ICY 200 OK", which
-                // is not an HTTP status line, and curl has refused those by
-                // default since 7.66 — exit 1, no retry, no bytes. ffmpeg's own
-                // client parsed them, so these stations recorded fine until the
-                // fetch moved to curl and then failed instantly while playback
-                // kept working. Measured against a real ICY responder: with the
-                // flag the recording is a valid file, the ICY header does not
-                // leak into it, and an ordinary HTTP station is unaffected.
-                + " curl -sS -L --http0.9 -K '" + safeCfg + "'"
-                + " -A 'VLC/3.0.20 LibVLC/3.0.20'"
-                + " --retry 20 --retry-delay 2 --speed-limit 1 --speed-time 30"
-                + " | ffmpeg -hide_banner -nostdin -loglevel error -i pipe:0 "
-                + codecArgs + " -t " + Math.max(60, Math.floor(durationSec))
-                + " -metadata title='" + base.replace(/'/g, "'\\''") + "'"
-                + " -metadata artist='" + cleanName.replace(/'/g, "'\\''") + "'"
-                + " -n '" + safeOut + "'"
-                + " & pid=$!; echo $pid > '" + safePid + "'; "
+                // Both sides of the fork own this descriptor before the
+                // pid becomes visible, even when the child has yet to exec.
+                + "exec 3<'" + safeCfg + "' || { cln; echo __REC_EMPTY__; exit 0; }; "
+                + capture + " & pid=$!; "
                 // The second look, with the pid already down: a stop that
                 // came after the first one either left its mark before this
                 // line or finds the pid. ffmpeg is microseconds old here and
                 // deaf to SIGINT, so the shell ends it with SIGTERM.
-                + "off && kill -TERM $pid 2>/dev/null; "
+                + (piped ? "" : "echo $pid > '" + safePid + "'; off && kill -TERM $pid 2>/dev/null; ")
                 + "wait $pid; rc=$?; rm -f '" + safePid + "'; cln; "
                 // Report the exit code AND the file size — "file is not empty"
                 // alone reported half-dead recordings (disk full, stream died) as
@@ -401,7 +390,7 @@ Item {
             "scheduled": scheduled,
             "station": stationName
         };
-        var recCfgLine = 'url = "' + url.replace(/\\/g, "\\\\").replace(/"/g, "\\\"") + '"';
+        var recCfgLine = RecLogic.captureConfig(url, hls);
         // The write says which recording it is for, as the disk probe does,
         // so its answer can be told from an earlier recording's.
         //
@@ -543,9 +532,9 @@ Item {
         }
     }
 
-    function _recScheduleTick() {
+    function _recScheduleTick(now) {
         if (recSchedules.length === 0) return;
-        var now = Date.now();
+        if (now === undefined) now = Date.now();
         // Same zone watch the alarm tick runs — a recording schedule used to
         // go an hour wrong at a DST flip while the machine was running,
         // because only alarms watched the offset.
@@ -599,15 +588,13 @@ Item {
             if (_recRetryAfter[key] !== undefined && now < _recRetryAfter[key])
                 continue;
             var remainSec = Math.round((endMs - now) / 1000);
-            if (remainSec >= 60) {
+            if (remainSec > 0) {
                 // Record the remainder of the window. The entry is advanced
                 // when the recording FINISHES — if the stream dies mid-way,
                 // the next tick lands back here and resumes with what's left.
                 _recActiveSchedKey = key;
                 _recStart(s.station, s.url, remainSec, true);
             }
-            // < 60 s left: not worth an ffmpeg spawn; the entry ages into the
-            // missed branch above unless a recording already completed.
         }
         _recArmStart();
     }
@@ -685,13 +672,13 @@ Item {
     // Zone-change retime for the recording schedules (the alarm half stays in
     // main's _schedApplyTzChange, which calls this). The active recording's
     // url@nextRun key follows its retimed instant so its guards keep matching.
-    function applyTzRetime(now) {
+    function applyTzRetime(now, previousOffset) {
         if (recSchedules.length === 0) return;
         var rl = recSchedules.slice();
         for (var r = 0; r < rl.length; r++) {
             if (!AlarmLogic.shouldRetime(rl[r], now)) continue;
             var wasKey = _recSchedKey(rl[r]);
-            rl[r].nextRun = AlarmLogic.retimeForZone(rl[r], now);
+            rl[r].nextRun = AlarmLogic.retimeForZone(rl[r], now, previousOffset);
             if (recording && _recActiveSchedKey === wasKey)
                 _recActiveSchedKey = _recSchedKey(rl[r]);
         }
@@ -699,14 +686,21 @@ Item {
         _saveRecSchedules();
     }
 
-    // Startup: stop an ffmpeg a plasmashell crash may have orphaned (the pid
-    // file outlives it), matching our own recording's argv only. Its REC_CLEAN
-    // ack releases the first schedule tick.
+    // A previous capture may still own its address file after a panel
+    // crash. Older versions identify the reader through its recording shell.
     function start() {
         var safePid = _recPidFile.replace(/'/g, "'\\''");
+        var legacyPidWrite = "& pid=$!; echo $pid > " + PodcastLogic.shQuote(_recPidFile) + ";";
         app.exec(": REC_CLEAN; p=$(cat '" + safePid + "' 2>/dev/null);"
-            + " if [ -n \"$p\" ] && ps -o cmd= -p \"$p\" 2>/dev/null | grep -q 'ffmpeg.*pipe:0'; then"
-            + " kill -INT \"$p\" 2>/dev/null; fi; "
+            + " if [ -n \"$p\" ]; then ours=; for f in " + PodcastLogic.shQuote(_recUrlBase + "-") + "*; do"
+            + " [ -f \"$f\" ] && [ \"/proc/$p/fd/3\" -ef \"$f\" ] && { ours=1; break; }; done;"
+            + " if [ -z \"$ours\" ] && grep -qx ffmpeg \"/proc/$p/comm\" 2>/dev/null; then"
+            + " parent=$(awk '/^PPid:/{print $2}' \"/proc/$p/status\" 2>/dev/null);"
+            + " grep -qzF ': REC_START;' \"/proc/$parent/cmdline\" 2>/dev/null"
+            + " && grep -qzF -- " + PodcastLogic.shQuote(legacyPidWrite) + " \"/proc/$parent/cmdline\" 2>/dev/null && ours=1; fi;"
+            + " if [ -n \"$ours\" ]; then sig=TERM;"
+            + " grep -qzxF nut \"/proc/$p/cmdline\" 2>/dev/null && grep -qzxF pipe:1 \"/proc/$p/cmdline\" 2>/dev/null && sig=KILL;"
+            + " kill \"-$sig\" \"$p\" 2>/dev/null; fi; fi; "
             // Address files a session before this one left behind, a crash
             // among them, and the one name older versions wrote under. A
             // recording of this session is never older than the session,
@@ -793,8 +787,11 @@ Item {
             var recBytesM = recOut.match(/__REC_DONE__ rc=(-?\d+) bytes=(\d+)/);
             var recRc = recBytesM ? parseInt(recBytesM[1], 10) : -1;
             var recBytes = recBytesM ? parseInt(recBytesM[2], 10) : 0;
-            var recRanFull = recElapsed >= recWanted - 5;
-            var recTooSmall = recBytes < Math.max(1, recElapsed / 60) * 10240;
+            // A station's initial burst can carry the entire remaining
+            // programme before that many seconds pass on the wall clock.
+            var recRanFull = recMedia >= recWanted || recElapsed >= recWanted - 5;
+            var sizeSeconds = recWasScheduled && recWanted < 60 ? recWanted : Math.max(60, recElapsed);
+            var recTooSmall = recBytes < sizeSeconds / 60 * 10240;
             // A capture the tick had to stop past its window is a file with
             // a hole in it or with the next programme on its end: interrupted.
             var recOk = recDone && !recOverran
@@ -852,7 +849,7 @@ Item {
             // window, which is exactly what the backoff exists to stop.
             var recFailedFast = !recOk && !recWasStopRequested
                                 && (recNoFfmpeg || recElapsed < 5 || !recDone || recTooSmall);
-            if (recTitle !== "") app.notify(recTitle, recText, recIcon);
+            if (recTitle !== "") app.notify(recTitle, recText, recIcon, recOk ? recFile : "");
             if (recWasScheduled && recSchedKey) {
                 if (recOk || recWasStopRequested) {
                     // The occurrence is done — move the entry forward (or

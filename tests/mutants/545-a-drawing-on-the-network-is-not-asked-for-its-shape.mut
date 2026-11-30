@@ -15,10 +15,10 @@ target:
   package/contents/ui/CoverImage.qml
 
 find:
-          source: CoverLogic.namedSvg(cover._address) ? cover.source : ""
+          source: cover._networkDrawing ? cover.displaySource : ""
 
 replace:
-          source: CoverLogic.namedSvg("") ? cover.source : ""
+          source: false ? cover.displaySource : ""
 
 expect:
   Killed by tests/test_cover_larger_fetch.py::test_a_drawing_from_the_network_is_asked_for_its_shape_once.

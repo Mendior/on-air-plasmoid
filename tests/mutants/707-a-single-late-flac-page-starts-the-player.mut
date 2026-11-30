@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  One late FLAC page is mistaken for enough audio to start playback.
+
+history:
+  ČRo D-dur began on a single buffered page and fell silent three times.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+              if ready or (thin and ready is None):
+
+replace:
+              if ready or thin:
+
+expect:
+  Killed by tests/test_relayserve.py::test_one_late_flac_page_is_too_little_to_start_playback. Line-neutral.

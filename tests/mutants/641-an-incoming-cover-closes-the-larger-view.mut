@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The larger view closes while the next track's artwork is being read.
+
+history:
+  Replacing one local cover with another briefly made the page's image
+  unavailable. The enlarged picture closed and stayed closed when the new
+  one arrived.
+
+target:
+  package/contents/ui/CoverTouch.qml
+
+find:
+          if (!loadingArt && !largerOffered) larger = false
+
+replace:
+          if (!largerOffered) larger = false
+
+expect:
+  Killed by tests/qml/tst_covertouch.qml::test_a_new_picture_loading_keeps_the_larger_view_and_releases_the_old_cover.

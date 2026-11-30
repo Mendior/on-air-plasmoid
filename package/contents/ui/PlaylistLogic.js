@@ -20,15 +20,17 @@
 //             address against the wrapper's own.
 //   "none"  — nothing usable in the body: play the original url and let
 //             the player report what it really is.
-function classify(body, baseUrl) {
+function classify(body, baseUrl, responseUrl, status) {
+    if (status !== undefined && (status < 200 || status >= 300))
+        return { kind: "none", url: baseUrl };
     var txt = (body || "");
     if (/^#EXTM3U/.test(txt.trim()) && txt.indexOf("#EXT-X-") !== -1)
         return { kind: "hls", url: baseUrl };
     var cand = "";
-    var m = txt.match(/^File\d+\s*=\s*(\S+)/mi);
+    var m = txt.match(/^[ \t]*File\d+[ \t]*=[ \t]*(\S+)/mi);
     if (m) {
         cand = m[1];
-    } else {
+    } else if (!/^\s*\[playlist\]/i.test(txt)) {
         var lines = txt.split("\n");
         for (var i = 0; i < lines.length; i++) {
             var ln = lines[i].trim();
@@ -36,7 +38,9 @@ function classify(body, baseUrl) {
         }
     }
     if (cand === "") return { kind: "none", url: baseUrl };
-    var abs = resolveEntry(cand, baseUrl);
+    // A relative mount belongs to the directory that served the playlist.
+    // Keep the station's own address for HLS and for the player's fallback.
+    var abs = resolveEntry(cand, responseUrl || baseUrl);
     if (!/^https?:\/\//i.test(abs)) return { kind: "none", url: baseUrl };
     return { kind: "entry", url: abs };
 }

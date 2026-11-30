@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave the trim check box at the width of its own label.
+history:
+  The check box was the widest thing in the song dialog, and the search field and the result list were laid out to it, past the edge of a narrow popup.
+target:
+  package/contents/ui/LiveSongSearch.qml
+find:
+              objectName: "trimSpeech"
+              Layout.fillWidth: true
+replace:
+              objectName: "trimSpeech"
+              Layout.fillWidth: false
+expect:
+  Killed by tests/test_song_dialog_layout.py::test_the_song_dialog_fits_a_narrow_popup_in_the_desktop_style.

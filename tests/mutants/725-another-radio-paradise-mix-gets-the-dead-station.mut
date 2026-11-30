@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Accept any mix from Radio Paradise as a replacement for another.
+
+history:
+  When the Mellow stream filled up, the name search put The Globe on air
+  under the saved Mellow entry. Both streams were on the same server.
+
+target:
+  package/contents/ui/StreamLogic.js
+
+find:
+      return !mix || radioParadiseMix(candidate) === mix;
+
+replace:
+      return !mix || radioParadiseMix(candidate) !== "";
+
+expect:
+  Killed by tests/qml/tst_heallogic.qml::test_a_radio_paradise_repair_keeps_the_listeners_mix.

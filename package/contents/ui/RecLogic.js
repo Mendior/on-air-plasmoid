@@ -9,6 +9,7 @@
 // rides into a shell command and a file path.
 .pragma library
 .import "StreamLogic.js" as StreamLogic
+.import "PodcastLogic.js" as PodcastLogic
 
 function _pad2(n) { return ("0" + n).slice(-2); }
 
@@ -97,8 +98,12 @@ var CLOCK_SLACK_SEC = 60
 // asked length to compare with, nothing is called short.
 function fallsShort(wantedSec, mediaSec, clockSec) {
     if (!_counts(wantedSec) || wantedSec === 0) return false
-    if (_counts(mediaSec))
-        return mediaSec < wantedSec - Math.max(MEDIA_SLACK_SEC, wantedSec * SHORT_SHARE)
+    if (_counts(mediaSec)) {
+        // A schedule resumed in its last seconds can be shorter than the
+        // usual allowance. ffprobe's length is rounded down to whole seconds.
+        const slack = wantedSec < 60 ? 1 : MEDIA_SLACK_SEC
+        return mediaSec < wantedSec - Math.max(slack, wantedSec * SHORT_SHARE)
+    }
     if (_counts(clockSec))
         return clockSec < wantedSec - Math.max(CLOCK_SLACK_SEC, wantedSec * SHORT_SHARE)
     return false
@@ -137,13 +142,81 @@ function olderFilesLine(quotedPrefix, beforeMs) {
            + " ] 2>/dev/null && rm -f \"$f\"; done; "
 }
 
-// HLS/playlist wrappers don't survive a plain "-c copy"; anything that
-// is not an http(s) stream (local files, odd schemes) can't be recorded.
+// An HLS playlist describes the audio segments. A station list does not
+// identify a single programme to capture. Both config syntaxes are line based.
 function canRecordUrl(url) {
     var s = (url || "").toString();
-    if (!/^https?:\/\//i.test(s)) return false;
-    var fmt = StreamLogic.streamFormat(s);
-    return fmt !== "hls" && fmt !== "playlist";
+    return /^https?:\/\/[\x20-\x7e\u0080-\uffff]*$/i.test(s)
+           && StreamLogic.streamFormat(s) !== "playlist";
+}
+
+// The address is staged in an owner-only file; it must never appear on
+// the command line of either long-running reader.
+function captureConfig(url, hls) {
+    if (!hls)
+        return 'url = "' + String(url).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+    return "ffconcat version 1.0\nfile " + PodcastLogic.shQuote(url)
+           + "\noption tls_verify 1\noption rw_timeout 30000000"
+           + "\noption protocol_whitelist http,https,tcp,tls,crypto\n";
+}
+
+function vorbisMount(url) {
+    return /^https:\/\/ogg\.theradio\.cc\/?$/i.test(url);
+}
+
+// Keep the encoded packets and place each after the preceding packet's
+// samples. Vorbis needs its negative first timestamp for decoder preroll.
+function packetClock(firstPts) {
+    var first = firstPts === "PTS" ? "PTS" : "0";
+    return " -bsf:a 'setts=ts=if(N\\,PREV_OUTPTS+"
+           + "if(gt(PREV_OUTDURATION\\,0)\\,PREV_OUTDURATION\\,"
+           + "if(gt(DURATION\\,0)\\,DURATION\\,max(0\\,PTS-PREV_INPTS)))\\," + first + ")'";
+}
+
+function vorbisPacketStream() {
+    return "ffmpeg -hide_banner -nostdin -loglevel error -i pipe:0 -map 0:a:0" + packetClock("PTS")
+           + " -c:a copy -f ogg -page_duration 20000 -flush_packets 1 pipe:1";
+}
+
+// The HLS demuxer needs the original address to resolve relative media
+// URLs. Only its local concat descriptor comes from stdin. Feed packets
+// at playback rate even if a station delivers several segments at once.
+function captureInput(hls, configPath, curlOnly) {
+    var cfg = PodcastLogic.shQuote(configPath);
+    var ffmpeg = "ffmpeg -hide_banner -nostdin -loglevel error";
+    if (hls)
+        return ffmpeg
+               + " -re -f concat -safe 0 -protocol_whitelist pipe,http,https,tcp,tls,crypto"
+               + " -i pipe:0 -map 0:a:0 < " + cfg + " 2>/dev/null";
+    var curl = "curl -sS -L --http0.9 -K " + cfg + " -A 'VLC/3.0.20 LibVLC/3.0.20'"
+               + " --retry 20 --retry-delay 2 --speed-limit 1 --speed-time 30 --fail";
+    return curlOnly ? curl : `${curl} | ${ffmpeg} -i pipe:0`;
+}
+
+// Keep the network reader and the recording's muxer on opposite sides of
+// a pipe. Stop can then cancel even a blocked HLS segment request while
+// the local muxer receives EOF and finishes its file without a signal.
+function pipedRecordingCommand(cfg, pidFile, stopFile, token, seconds, wallSec, output, vorbis) {
+    var q = PodcastLogic.shQuote;
+    var pid = q(pidFile);
+    // Publish the reader itself and check for a Stop that arrived before
+    // its pid. No station addresses or output names enter this inner shell.
+    var start = 'echo $$ > "$1"; [ "$(cat "$2" 2>/dev/null)" != "$3" ] || exit 0; shift 3; exec "$@"';
+    // TheRadio.CC can join the live clock several seconds into the first
+    // Ogg page. FFmpeg checks -t before its bitstream filters. Copy the
+    // corrected packets to the local muxer and apply the limit there.
+    var input = vorbis ? `${captureInput(false, cfg, true)} | ${vorbisPacketStream()}`
+                       : `${captureInput(true, cfg)} -t ${seconds} -c:a copy -f nut -flush_packets 1 pipe:1`;
+    var source = "timeout --foreground --signal=TERM --kill-after=1 " + wallSec + " sh -c " + q(start)
+                 + " onair " + pid + " " + q(stopFile) + " " + q(token) + " " + input;
+    // The capped Vorbis muxer finishes while curl is still receiving radio.
+    // Close that reader even after a successful capture or a silent upstream
+    // could hold the recording open. The muxer owns this branch's status.
+    var stopReader = `read -r p < ${pid} && [ "/proc/$p/fd/3" -ef ${q(cfg)} ] && kill -KILL "$p" 2>/dev/null`;
+    var sink = "ffmpeg -hide_banner -nostdin -loglevel error -f " + (vorbis ? "ogg" : "nut") + " -probesize 2048 -analyzeduration 1"
+               + " -i pipe:0 " + (vorbis ? `-t ${seconds} ` : "") + output + "; rc=$?; "
+               + (vorbis ? stopReader : `if [ "$rc" -ne 0 ]; then ${stopReader}; fi`) + "; exit \"$rc\"";
+    return (vorbis ? "bash -c " : "bash -o pipefail -c ") + q(`${source} | { ${sink}; }`);
 }
 
 // The minutes typed into the "Max length" box, read back from the box's own

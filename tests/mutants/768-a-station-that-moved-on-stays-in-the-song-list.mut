@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Take a station out of the song results by comparing row objects.
+history:
+  A clicked row whose station had moved on to another song stayed in the list under "This station is no longer available for this song": the list hands its row over as a copy.
+target:
+  package/contents/ui/LiveSongSearch.qml
+find:
+  return other.station.stationuuid !== row.station.stationuuid
+replace:
+  return other !== row
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_a_station_that_moved_on_leaves_the_list.

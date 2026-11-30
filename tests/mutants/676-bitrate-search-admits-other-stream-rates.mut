@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Accept the entire directory page before checking the bitrate.
+
+history:
+  A directory can return 320000 for a 320 kb/s stream and include television
+  channels with a high video bitrate among the high-bitrate radio results.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                  if (!SearchLogic.audioMatches(r, fullRepresentation._webAudio) || (keepRow && !keepRow(r))) continue
+
+replace:
+                  if (keepRow && !keepRow(r)) continue
+
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search. Line-neutral.

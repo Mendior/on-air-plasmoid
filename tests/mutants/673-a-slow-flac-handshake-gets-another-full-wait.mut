@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A high-rate station that was slow to connect waits again at the byte limit.
+
+history:
+  A real 24/192 FLAC needed 6.7 seconds to sound when the relay waited
+  for a full media-time lead after a slow start.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+      flac_until = tap_started + FLAC_START_LIMIT
+
+replace:
+      flac_until = float("inf")
+
+expect:
+  Killed by tests/test_relayserve.py::test_a_slow_start_has_spent_its_extra_flac_wait.

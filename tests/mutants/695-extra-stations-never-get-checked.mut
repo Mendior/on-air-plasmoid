@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave an additional directory's stream status unknown after displaying its results.
+
+history:
+  A supplemental page went through the shared row builder without starting
+  the checks that identify unresponsive streams on a Radio Browser page.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+              _webAppendResults({status: 200, responseText: JSON.stringify(reply.rows)})
+              _webSinkDead()
+              _probeKick(seq)
+
+replace:
+              _webAppendResults({status: 200, responseText: JSON.stringify(reply.rows)})
+              _webSinkDead()
+
+
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search.

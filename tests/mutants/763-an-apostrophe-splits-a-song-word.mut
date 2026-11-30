@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Treat an apostrophe in a song title like any other punctuation mark.
+history:
+  A listener who types "dont stop me now" means "Don't Stop Me Now"; with the apostrophe read as a gap the title became "don t" and the song was not found.
+target:
+  package/contents/ui/SongSearchLogic.js
+find:
+      return SearchLogic.fold(value).replace(/['\u2019]/g, "")
+replace:
+      return SearchLogic.fold(value)
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_punctuation_in_a_broadcast_title_does_not_hide_the_song.

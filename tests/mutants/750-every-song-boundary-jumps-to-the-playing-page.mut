@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The first sound of every part on the tap arms the jump to the Playing
+  page.
+
+history:
+  With "switch to Playing when a station starts" on, a listener browsing
+  the station list was taken to the Playing page four seconds into every
+  song of a FLAC station that chains per song.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (isPlaying() && Plasmoid.configuration.autoSwitchToPlaying === true && root.view !== 1 && !timeshift.partTurned(Date.now()))
+
+replace:
+              if (isPlaying() && Plasmoid.configuration.autoSwitchToPlaying === true && root.view !== 1)
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in the case
+  test_the_end_of_a_part_is_not_a_stop_and_a_start. Line-neutral.

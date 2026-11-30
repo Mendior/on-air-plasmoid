@@ -365,11 +365,85 @@ TestCase {
         e.destroy(); e2.destroy();
     }
 
+    function test_separate_shows_at_one_feed_endpoint() {
+        var e = makeEngine({ podcastSubs: "[]" });
+        var history = "https://feeds.example.org/rss?show=history";
+        var science = "https://feeds.example.org/rss?show=science";
+        e._podAppendSearchRow("History", "", "", history);
+        e._podAppendSearchRow("Science", "", "", science);
+        compare(e.searchModel.count, 2);
+        verify(e.addPodcastSub("History", "", "", history));
+        verify(e.addPodcastSub("Science", "", "", science));
+        var restored = makeEngine({ podcastSubs: e.cfg.podcastSubs });
+        restored.loadSubs();
+        restored.removePodcastSub("http://FEEDS.EXAMPLE.ORG/rss/?show=science#episodes");
+        compare(restored.subsModel.count, 1);
+        compare(JSON.parse(restored.cfg.podcastSubs)[0].feedUrl, history);
+        e.destroy(); restored.destroy();
+    }
+
+    function test_existing_query_feed_download_keeps_its_filename() {
+        var history = "https://feeds.example.org/rss?show=history";
+        var url = "https://shows.example.org/e.mp3";
+        var old = "Trailer [a95ac2a5].mp3";
+        var entries = {};
+        entries[old] = { feed: history, key: "g1" };
+        var e = makeEngine({ podcastDownloads: JSON.stringify(entries) });
+        e.loadDownloads();
+        compare(e.podcastFileName("Trailer", url, history, "g1"), old);
+        verify(e.podcastFileName("Trailer", url, "https://feeds.example.org/rss?show=science", "g1") !== old);
+        e.destroy();
+    }
+
     function test_a_disallowed_feed_url_never_becomes_a_subscription() {
         var e = makeEngine({ podcastSubs: "[]" });
         compare(e.addPodcastSub("Evil", "", "", "file:///etc/passwd"), false);
         compare(e.addPodcastSub("Evil", "", "", "javascript:x"), false);
         compare(e.subsModel.count, 0);
+        e.destroy();
+    }
+
+    function test_download_fallback_only_finds_this_shows_episode() {
+        var e = makeEngine();
+        var history = "https://feeds.example.org/rss?show=history";
+        var science = "https://feeds.example.org/rss?show=science";
+        var endpoint = "https://feeds.example.org/rss";
+        var url = "https://shows.example.org/e.mp3";
+        var old = "Trailer [a95ac2a5].mp3";
+        e.downloads[old] = { feed: history, key: "g1" };
+        compare(e.fileForKey("g1", science), "");
+        compare(e.fileForKey("g1", history), old);
+        var endpointName = e.podcastFileName("Trailer", url, endpoint, "g1");
+        verify(endpointName !== old);
+        e.downloads[endpointName] = { feed: endpoint, key: "g1" };
+        compare(e.fileForKey("g1", endpoint), endpointName);
+        e.downloads["Trailer.mp3"] = { feed: history, key: "g1" };
+        verify(!e.podcastLegacyIsOurs("Trailer.mp3", science, "g1", url));
+        verify(e.podcastLegacyIsOurs("Trailer.mp3", history, "g1", url));
+        verify(e.podcastLegacyIsOurs("No old ledger.mp3", history, "g1", url));
+        delete e.downloads[old];
+        compare(e.podcastFileName("Trailer", url, endpoint, "g1"), endpointName);
+        e.destroy();
+    }
+
+    function test_same_guid_downloads_from_two_shows_run_once_each() {
+        var e = makeEngine();
+        e.app._podUrlFile = "/run/x/url";
+        var feeds = ["https://feeds.example.org/rss?show=history", "https://feeds.example.org/rss?show=science"];
+        for (var n = 0; n < 2; n++) {
+            e.podcastEpisodesFor = feeds[n];
+            e.downloadEpisode("Trailer", "https://shows.example.org/e.mp3", "g1");
+            e.downloadEpisode("Trailer", "https://shows.example.org/e.mp3", "g1");
+        }
+        compare(e._podDlQueue.length, 1);
+        for (var i = 0; i < 2; i++) {
+            verify(e.isDownloading("g1", feeds[i]));
+            verify(!e.isDownloading("g1", feeds[1-i]));
+            verify(e.handleExec(": POD_URL;", "__POD_URL_OK__"));
+            verify(e.handleExec(": POD_DL;", "__POD_OK__"));
+        }
+        compare(Object.keys(e.downloads).length, 2);
+        verify(e.fileForKey("g1", feeds[0]) !== e.fileForKey("g1", feeds[1]));
         e.destroy();
     }
 
@@ -433,7 +507,8 @@ TestCase {
         e.app._podUrlFile = "/run/x/url";
         e.app._sanitizeDeviceName = function(s) { return s; };
         e.podcastEpisodesTitle = "Show"; e.podcastEpisodesFor = "https://f.example/rss";
-        e.downloadEpisode("Ep 1", "https://h.example/e1.mp3", "g1");
+        e.podcastEpisodesArt = "https://h.example/show.jpg";
+        e.downloadEpisode("Ep 1", "https://h.example/e1.mp3", "g1", "https://h.example/first.jpg");
         compare(tc.execLog.length, 1);
         verify(tc.execLog[0].indexOf(": POD_URL;") === 0);
         verify(e.handleExec(": POD_URL;", "__POD_URL_OK__"));
@@ -443,6 +518,7 @@ TestCase {
         verify(e.handleExec(": POD_DL;", "__POD_OK__"));
         var fn = e.fileForKey(e.podcastFileName ? "" : "");  // ledger via key:
         verify(e.downloadMeta(Object.keys(e.downloads)[0]).show === "Show");
+        compare(e.downloadMeta(Object.keys(e.downloads)[0]).art, "https://h.example/first.jpg");
         compare(e._podDownloadKey, "");
         // The landed file's silence scan is the engine's OWN call. Asserted on
         // the command the engine emits, not on a stand-in hung off the mock:
@@ -596,6 +672,7 @@ TestCase {
         compare(e._podSpeeds[freshFeed], 1.5);
         compare(e._podSpeeds[deadFeed], undefined);
         compare(e.downloads["Ep [0badf00d].mp3"].feed, freshFeed);
+        compare(e.fileForKey("k", freshFeed), "Ep [0badf00d].mp3");
         compare(tc.movedFeeds, [deadFeed + " -> " + freshFeed]);
         e.destroy();
     }

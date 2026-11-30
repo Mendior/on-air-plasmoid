@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Save a recovered station logo without showing it in the player.
+
+history:
+  Raadio Kadi was playing when the station lookup supplied its missing logo.
+  The saved row acquired the picture while the player stayed blank.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                      root.currentStationFavicon = fav;
+                  servers[i].favicon = fav;
+
+replace:
+                      root.currentStationFavicon = servers[i].favicon || "";
+                  servers[i].favicon = fav;
+
+expect:
+  Killed by tests/test_favicon_backfill.py::test_backfilled_logo_follows_the_current_station. Line-neutral.

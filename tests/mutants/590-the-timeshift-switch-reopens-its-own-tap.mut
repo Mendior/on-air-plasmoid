@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Switching time shift on opens the relay again.
+
+history:
+  Intense Radio FLAC went quiet after the switch while its player clock kept moving.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (timeshift.relay && !timeshift.hlsRelay) return;
+
+replace:
+              if (timeshift.relay && !timeshift.hlsRelay && Plasmoid.configuration.timeshiftEnabled !== true) return;
+
+expect:
+  Killed by test_switching_timeshift_on_keeps_the_live_tap. Line-neutral.

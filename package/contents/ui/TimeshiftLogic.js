@@ -13,15 +13,11 @@
 .pragma library
 .import "StreamLogic.js" as StreamLogic
 .import "PodcastLogic.js" as PodcastLogic
+.import "RecLogic.js" as RecLogic
 
-// Same rule as recording, because a timeshift buffer IS a recording:
-// plain http(s) streams only — playlist wrappers and HLS don't survive
-// a "-c copy", and local files have nothing to shift.
+// The buffer and the recorder use the same input.
 function canTimeshift(url) {
-    var s = (url || "").toString();
-    if (!/^https?:\/\//i.test(s)) return false;
-    var fmt = StreamLogic.streamFormat(s);
-    return fmt !== "hls" && fmt !== "playlist";
+    return RecLogic.canRecordUrl(url);
 }
 
 // The shell the RELAY buffer gets, judged from the address alone. Ogg
@@ -36,6 +32,16 @@ function relayExtension(url) {
     return (fmt === "ogg" || fmt === "opus" || fmt === "flac") ? "ogg" : "mka";
 }
 
+// Each mix has two Ogg FLAC streams. Only the one ending in "m" carries
+// the title and sleeve. A plain mount with a listener's query stays private.
+function radioParadiseTitleUrl(url) {
+    var address = /^https?:\/\/stream\.radioparadise\.com(\/.*)$/i.exec(url);
+    if (!address) return "";
+    var mount = /^\/(?:(?:mellow|rock|global)-)?flac(m(?:[?#].*)?)?$/.exec(address[1]);
+    if (!mount) return "";
+    return mount[1] ? String(url) : String(url) + "m";
+}
+
 // Where a relayed Ogg stream's titles are read. Its comment tags sit in the
 // buffer file, and reading them there opens no second connection. A stream
 // can be in an Ogg shell and still have none: a plain FLAC station the
@@ -44,11 +50,11 @@ function relayExtension(url) {
 // socket, none in 25 s through the relay). So a buffer that came back empty
 // a few times running hands the question to the ICY reader, instead of the
 // buffer and not beside it, until ICY itself says it has none.
-// Contract: "icy" when misses is BUFFER_TITLE_MISSES or more and icyRefused
-// is not true; "buffer" otherwise, also for a count that is no number.
+// Radio Paradise publishes the title outside the Ogg stream from the start.
+// An explicit ICY refusal always sends the reader back to the buffer.
 var BUFFER_TITLE_MISSES = 3;
-function titleRoad(misses, icyRefused) {
-    return (icyRefused !== true && misses >= BUFFER_TITLE_MISSES) ? "icy" : "buffer";
+function titleRoad(misses, icyRefused, url) {
+    return icyRefused !== true && (misses >= BUFFER_TITLE_MISSES || radioParadiseTitleUrl(url)) ? "icy" : "buffer";
 }
 
 // The buffer always copies, never re-encodes — it runs in the background
@@ -167,18 +173,15 @@ function openPlaceMs(placeMs, capturedMs, gapMs) {
     return Math.max(0, Math.min(place, capturedMs - gapMs));
 }
 
-// The writer, mirrored from the recorder's proven pipeline: curl owns the
-// network (VLC agent, retries, --http0.9 for ICY servers, a 30 s stall
-// give-up) and pipes into ffmpeg, which only repackages. The address
-// never rides the argv — it waits in a 0600 config file the command
-// cleans up on every exit road. Differences from a recording, both
-// deliberate: always "-c copy" (a background buffer must cost no CPU)
-// and "-flush_packets 1" (measured 2026-08-03: without it the file showed
-// 0 bytes six seconds into a capture — the readable edge would trail the
-// wall clock by ~16 s and the seek guard would have to eat the gap).
+// Curl reads the station using the recorder's VLC agent, retry and stall
+// limits. The address stays in a 0600 config file until the writer exits.
+// An Ogg/FLAC broadcast keeps its own pages. Other inputs pass through
+// FFmpeg, which copies and flushes packets as they arrive. Without the
+// flush the growing file was still empty six seconds into playback.
 function buildBufferCommands(o) {
     var q = PodcastLogic.shQuote;
-    var cfgLine = 'url = "' + String(o.url).replace(/\\/g, "\\\\").replace(/"/g, "\\\"") + '"';
+    var hls = StreamLogic.streamFormat(o.url, true) === "hls";
+    var cfgLine = RecLogic.captureConfig(o.url, hls);
     // mkdir lives HERE, not only in the run command — the config write is
     // the first thing to touch the directory, and without it the very
     // first arm on a machine failed before the writer ever existed. The
@@ -193,20 +196,50 @@ function buildBufferCommands(o) {
         + " && echo __TS_URL_OK__ || echo __TS_URL_FAIL__; true # " + o.seq;
     var windowSec = Math.max(60, Math.floor(o.windowSec));
     var wallSec = windowSec + Math.max(300, Math.ceil(windowSec * 0.10));
+    // Intense sends a short Ogg/FLAC introduction, then joins its live
+    // clock. Qt plays the jump as silence. Timestamp the copied packets
+    // by their sample durations; the encoded audio stays untouched.
+    var ogg = String(o.outPath).endsWith(".ogg");
+    var vorbis = ogg && RecLogic.vorbisMount(o.url);
+    var writer;
+    if (ogg && !vorbis && !hls) {
+        // A new lossless format needs its own STREAMINFO page. FFmpeg can
+        // copy the next frames while repeating the previous chain's format.
+        const intense = o.url === "http://secure.live-streams.nl/flac.ogg" || o.url === "https://secure.live-streams.nl/flac.ogg";
+        const helper = decodeURIComponent(Qt.resolvedUrl("flacbuffer.py").toString().substring(7));
+        writer = `python3 ${q(helper)} ${windowSec} ${q(o.outPath)}`
+            + (intense ? RecLogic.packetClock("0") : "") + " " + RecLogic.captureInput(false, o.cfgPath, true);
+    } else {
+        writer = RecLogic.captureInput(hls, o.cfgPath, vorbis);
+        if (vorbis) {
+            // FFmpeg applies -t before output bitstream filters. Start the
+            // window on the corrected Ogg timeline or a station clock jump
+            // cuts it short even after the packets sound continuous.
+            writer = `exec 4< <(${writer}); reader=$!; ${RecLogic.vorbisPacketStream()}`
+                + " <&4 | { ffmpeg -hide_banner -nostdin -loglevel error -f ogg -probesize 2048 -analyzeduration 1 -i pipe:0";
+        }
+        // Release small HLS clusters to both live and paused readers.
+        writer += (hls ? " -cluster_time_limit 100 -cluster_size_limit 4100" : "")
+            + ` -c copy -flush_packets 1 -t ${windowSec} -y `;
+        if (vorbis) {
+            // The muxer has filled its window. A silent station might never
+            // write again to tell curl that its pipe has closed.
+            writer += '"$1"; rc=$?; [ "/proc/$reader/fd/3" -ef /proc/self/fd/3 ] && kill -TERM "$reader" 2>/dev/null; exit "$rc"; }';
+            writer = `bash -c ${q(writer)} onair `;
+        }
+        writer += q(o.outPath);
+    }
     var run = ": TS_RUN; cln() { rm -f " + q(o.cfgPath) + "; }; "
         + "if ! command -v ffmpeg >/dev/null 2>&1; then cln; echo __TS_NO_TOOL__; exit 0; fi; "
-        + "if ! command -v curl >/dev/null 2>&1; then cln; echo __TS_NO_TOOL__; exit 0; fi; "
+        + (hls ? "" : "if ! command -v curl >/dev/null 2>&1; then cln; echo __TS_NO_TOOL__; exit 0; fi; ")
         + "mkdir -p " + q(o.dirPath) + " || { cln; echo __TS_FAIL__; exit 0; }; "
         + "avail=$(df -Pk " + q(o.dirPath) + " 2>/dev/null | awk 'NR==2{print $4}'); "
         + "if [ -n \"$avail\" ] && [ \"$avail\" -lt " + Math.floor(o.needKiB)
         + " ] 2>/dev/null; then cln; echo __TS_NOSPACE__; exit 0; fi; "
-        + "timeout --signal=INT --kill-after=30 " + wallSec
-        + " curl -sS -L --http0.9 -K " + q(o.cfgPath)
-        + " -A 'VLC/3.0.20 LibVLC/3.0.20'"
-        + " --retry 20 --retry-delay 2 --speed-limit 1 --speed-time 30"
-        + " | ffmpeg -hide_banner -nostdin -loglevel error -i pipe:0"
-        + " -c copy -flush_packets 1 -t " + windowSec
-        + " -y " + q(o.outPath)
+        + "if [ ! -r " + q(o.cfgPath) + " ]; then exit 0; fi; "
+        + "exec 3<" + q(o.cfgPath) + "; "
+        + "timeout --signal=INT --kill-after=30 " + wallSec + " "
+        + writer
         // The pid file names the writer's owner too (this shell and the
         // host that started it), so the next start can tell a writer whose
         // widget is alive from one whose widget died under it. The guard
@@ -216,6 +249,7 @@ function buildBufferCommands(o) {
         // --user until its hour cap (bench, 2026-09-23). Its output stays
         // off the host's pipe, or the run's ack would wait on its last tick.
         + " & pid=$!; echo \"$pid $$ $PPID\" > " + q(o.pidPath) + "; "
+        + "[ -e " + q(o.cfgPath) + " ] || kill -TERM \"$pid\" 2>/dev/null; "
         + (o.guardPath ? "bash " + q(o.guardPath) + " watch \"$$\" \"$PPID\" \"$pid\" >/dev/null 2>&1 & " : "")
         + "wait $pid; rc=$?; rm -f " + q(o.pidPath) + " " + q(o.cfgPath) + "; "
         + "bytes=$(stat -c %s " + q(o.outPath) + " 2>/dev/null || echo 0); "
@@ -234,6 +268,15 @@ function buildSweepCommand(guardPath, dirPath, sinceSec, seq) {
         + Math.floor(sinceSec) + " 2>/dev/null; true # " + seq;
 }
 
+function _stopTap(pidPath, portPath, bufPath) {
+    var q = PodcastLogic.shQuote;
+    // A stale pid file must never send TERM to a different process.
+    return "p=$(cat " + q(pidPath) + " 2>/dev/null); "
+        + "grep -qzxF -- " + q(bufPath) + " \"/proc/$p/cmdline\" 2>/dev/null"
+        + " && grep -qzxF -- " + q(portPath) + " \"/proc/$p/cmdline\" 2>/dev/null"
+        + " && kill \"$p\" 2>/dev/null; ";
+}
+
 // The loopback tap for streams the backend cannot drink from the socket:
 // live Ogg-family wedges the ffmpeg backend within the first frames, but
 // the SAME bytes served clean over loopback HTTP play indefinitely
@@ -249,12 +292,15 @@ function buildSweepCommand(guardPath, dirPath, sinceSec, seq) {
 // matched ANY listener on that number and answered UP with no ss at all.
 function buildServeCommands(o) {
     var q = PodcastLogic.shQuote;
+    const writerConfig = o.cfgPath && String(o.bufPath).endsWith(".ogg")
+        ? ` --writer-config ${q(o.cfgPath)}` : "";
     var run = ": TS_SRV; "
         + "if ! command -v python3 >/dev/null 2>&1; then echo __TS_SRV_DOWN__; exit 0; fi; "
         // A leftover port file (this arm's own failed first launch, on the
         // retry road) would fake an instant UP with a dead port in it.
         + "rm -f " + q(o.portPath) + "; "
         + "python3 " + q(o.scriptPath) + " " + q(o.bufPath) + " " + q(o.portPath)
+        + (o.hls ? " hls" : writerConfig)
         + " >/dev/null 2>&1 & echo $! > " + q(o.srvPidPath) + "; "
         + "i=0; while [ $i -lt 40 ]; do "
         + "if [ -s " + q(o.portPath) + " ]; then "
@@ -263,30 +309,39 @@ function buildServeCommands(o) {
         // No port file within ten seconds (python crashed at bind, disk
         // refused the write): a stuck tap would hold its seat forever —
         // reap it and let the player stand pat.
-        + "kill \"$(cat " + q(o.srvPidPath) + " 2>/dev/null)\" 2>/dev/null; "
+        + _stopTap(o.srvPidPath, o.portPath, o.bufPath)
         + "rm -f " + q(o.srvPidPath) + " " + q(o.portPath) + "; "
         + "echo __TS_SRV_DOWN__; true # " + o.seq;
     return { run: run };
 }
 
-// SIGINT lands on ffmpeg (the pid file holds the pipeline's last member),
-// which finalizes the container; curl leaves with the broken pipe. The
+// TERM reaches the writer even before its signal handlers are installed.
+// ffmpeg finalizes the container; curl leaves with the broken pipe. The
 // buffer file goes too — a stopped shift has nothing to come back to —
 // and so does the url config: a disarm can land in the window between
 // the config write and the writer launch, where no cln exists yet to
 // take the address off the disk. A relay arm's tap pid rides along; the
 // buffer deletion doubles as its failsafe — the tap notices the file
 // vanish and leaves on its own even when the pid file never got written.
-function buildStopCommand(pidPath, outPath, cfgPath, seq, srvPidPath, srvPortPath) {
+function buildStopCommand(pidPath, outPath, cfgPath, seq, srvPidPath, srvPortPath, hls) {
     var q = PodcastLogic.shQuote;
     var srv = "";
     if (srvPidPath) {
-        srv = "kill \"$(cat " + q(srvPidPath) + " 2>/dev/null)\" 2>/dev/null; "
+        srv = _stopTap(srvPidPath, srvPortPath, outPath)
             + "rm -f " + q(srvPidPath)
-            + (srvPortPath ? " " + q(srvPortPath) : "") + "; ";
+            + (srvPortPath ? ` ${q(srvPortPath)} ${q(`${srvPortPath}.next`)}` : "") + "; ";
     }
     // The writer is the pid file's first field; the other two name its owner.
-    return ": TS_STOP; " + srv + "[ -f " + q(pidPath) + " ] && read -r p _ < " + q(pidPath)
-        + " && kill -INT \"$p\" 2>/dev/null; sleep 1; rm -f " + q(outPath)
-        + " " + q(pidPath) + " " + q(cfgPath) + "; true # " + seq;
+    // Unlinking the config cancels a writer that has not published its pid.
+    // Its open inode still identifies a writer which has already started.
+    // The HLS reader can be blocked in a segment request. Its buffer is
+    // being discarded; stop that child immediately and let timeout reap it.
+    var killReader = hls ? "{ read -r kid _ < \"/proc/$p/task/$p/children\"; "
+                           + "if [ -n \"$kid\" ] && [ \"/proc/$kid/fd/3\" -ef /proc/self/fd/3 ]; "
+                           + "then kill -KILL \"$kid\"; else kill -TERM \"$p\"; fi; }"
+                         : "kill -TERM \"$p\"";
+    return ": TS_STOP; " + srv + "if [ -f " + q(cfgPath) + " ]; then { rm -f " + q(cfgPath) + "; "
+        + "[ -f " + q(pidPath) + " ] && read -r p _ < " + q(pidPath)
+        + " && [ \"/proc/$p/fd/3\" -ef /proc/self/fd/3 ] && " + killReader + " 2>/dev/null; } 3<"
+        + q(cfgPath) + "; fi; sleep 1; rm -f " + q(outPath) + " " + q(pidPath) + " " + q(cfgPath) + "; true # " + seq;
 }

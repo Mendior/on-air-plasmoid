@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A six-megabit FLAC starts with half a second of playable sound.
+
+history:
+  In the radio widget a 1.2 s delivery pause produced a second of silence
+  after the original 512 KiB start at 6.6 Mbit/s.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+                  missing = _missing_flac_seconds(buf_path, have, tap_started + MID_FLAC_START_LIMIT - now)
+
+replace:
+                  missing = 0.0
+
+expect:
+  Killed by tests/test_relayserve.py::test_a_fast_flac_stream_waits_for_playable_seconds.

@@ -13,10 +13,10 @@ target:
   package/contents/ui/LogoHunt.qml
 
 find:
-              probe(FaviconLogic.homepageCandidates(images, from || homepage), function(best) {
+              var candidates = FaviconLogic.homepageCandidates(images, from || homepage, stationName);
 
 replace:
-              probe(FaviconLogic.homepageCandidates(images, homepage), function(best) {
+              var candidates = FaviconLogic.homepageCandidates(images, homepage, stationName);
 
 expect:
   Killed by tst_logohunt::test_a_homepage_that_forwards_to_a_landlord_is_read_as_the_landlords.

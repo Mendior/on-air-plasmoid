@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A zero end position takes a listener back to the start of a growing buffer.
+
+history:
+  Intense Radio paused twelve seconds into the stream. Opening the growing
+  Ogg file returned an end at zero and the player replayed its introduction.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          var place = Math.max(_heardPosMs, TimeshiftLogic.endPlaceMs(posMs, captured, _heardPosMs));
+
+replace:
+          var place = TimeshiftLogic.endPlaceMs(posMs, captured, _heardPosMs);
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_zero_length_at_open_does_not_replay_the_start_of_a_parked_ogg_station.

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Select a file by its name after the music folder changes.
+history:
+  FolderListModel.indexOf can return an unrelated file in the new directory.
+target:
+  package/contents/ui/LibraryReveal.qml
+find:
+  row = index >= 0 && folderModel.get(index, "filePath") === requestedPath ? index : -1;
+replace:
+  row = index;
+expect:
+  Killed by tests/qml/tst_savedfile.qml::test_select_an_older_file_and_clear_a_missing_one.

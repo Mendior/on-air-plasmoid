@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The codec badge in station search loses the space for its padding.
+
+history:
+  The settings window displayed an ellipsis even for MP3 on a wide screen.
+
+target:
+  package/contents/ui/config/configSearch.qml
+
+find:
+                          Layout.maximumWidth: Kirigami.Units.gridUnit * 6
+
+replace:
+                          implicitWidth: implicitContentWidth
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_search_result_audio_labels. Line-neutral.

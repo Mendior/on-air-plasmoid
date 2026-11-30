@@ -23,7 +23,7 @@ find:
       guid: guid,
 
 replace:
-      guid: guid !== "" ? guid : url,
+      guid: guid !== "" ? guid : f.url,
 
 expect:
   Killed by tests/qml/tst_podcastlogic.qml::test_a_feed_without_guids_says_so
