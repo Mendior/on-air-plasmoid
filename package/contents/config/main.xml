@@ -275,6 +275,10 @@
             <label>Report an anonymous listening click to radio-browser.info when a station starts playing — opt-in: anything leaving the machine is the user's call</label>
             <default>false</default>
         </entry>
+        <entry name="preventSleep" type="bool">
+            <label>Prevent the computer from sleeping while audio is playing</label>
+            <default>false</default>
+        </entry>
         <entry name="downloadDir" type="String">
             <label>Download directory (empty = ~/Music/OnAir)</label>
             <default></default>

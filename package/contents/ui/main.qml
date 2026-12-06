@@ -467,6 +467,15 @@ PlasmoidItem {
     // sync engine's idle teardown watches this — the combined graph must
     // never be parked out from under something that still owes sound.
     readonly property bool anythingPlaying: isPlaying() || _casting || recording || _wantsPlaying
+    // Sleep inhibition is opt-in and follows actual local or cast playback.
+    // Load the KDE Frameworks 6.23 type on demand, so older supported Plasma
+    // installations can still load and use the rest of the widget.
+    readonly property bool _sleepInhibitWanted: Plasmoid.configuration.preventSleep === true
+                                                 && (isPlaying() || _casting)
+    Loader {
+        active: root._sleepInhibitWanted
+        source: "SleepInhibitor.qml"
+    }
 
     // "An alarm is engaging the room right now" — what the sync engine asks
     // before it measures anything. Ringing counts, and so does the wake-up's
@@ -5735,7 +5744,6 @@ PlasmoidItem {
         _loadPodPlayed();
         _applyAudioOutputDevice();
         recordingEngine.start();
-
     }
 
     Component.onDestruction: {

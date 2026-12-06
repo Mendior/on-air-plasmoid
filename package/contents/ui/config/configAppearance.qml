@@ -30,6 +30,7 @@ KCM.SimpleKCM {
     property alias cfg_mprisEnabled: mprisCheck.checked
     property alias cfg_autoBitrate: autoBitrateCheck.checked
     property alias cfg_autoHeal: autoHealCheck.checked
+    property alias cfg_preventSleep: preventSleepCheck.checked
     property alias cfg_reportClicks: reportClicksCheck.checked
     // Two keys for one answer: followSystemAccent is from before the Accent
     // list existed, and a config can still hold a yes there under accentMode
@@ -527,6 +528,15 @@ KCM.SimpleKCM {
 
             QQC2.ToolTip.visible: hovered
             QQC2.ToolTip.text: i18n("Middle-click the panel icon to play or stop the last station")
+        }
+
+        QQC2.CheckBox {
+            id: preventSleepCheck
+            Kirigami.FormData.label: i18n("While playing:")
+            text: i18n("Keep audio playing when the screen locks (requires KDE Frameworks 6.23)")
+
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: i18n("Blocks suspend and hibernation while audio plays, but allows the screen to lock. Lid-close behavior depends on your KDE power settings.")
         }
     }
 }
