@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Select whatever stands in the box, a digit just typed included.
+history:
+  45 typed into the recording length while the page was busy came out as 5, and
+  the box raised it to its floor of 30.
+target:
+  package/contents/ui/NumberBox.qml
+find:
+  if (field.activeFocus && field.text === shown) field.selectAll()
+replace:
+  if (field.activeFocus) field.selectAll()
+expect:
+  Killed by tests/test_minute_fields.py and tests/qml/tst_recordingpage.qml.

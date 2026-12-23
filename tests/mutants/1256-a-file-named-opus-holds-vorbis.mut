@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stream copy into .opus is not held to Opus.
+
+history:
+  ffmpeg's Opus muxer takes Vorbis and FLAC without a word, and the file's
+  name says otherwise.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+          if (ending === "opus") args += " -bsf:a opus_metadata"
+
+replace:
+          if (ending === "opus") args += ""
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_a_file_named_opus_holds_opus and
+  tests/test_recording_containers.py::test_a_recording_is_named_for_what_is_in_it.
+  Line-neutral.

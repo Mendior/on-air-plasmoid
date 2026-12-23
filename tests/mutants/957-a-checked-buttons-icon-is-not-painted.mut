@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A button filled by its checked state shows the theme's own colours.
+
+history:
+  A theme icon with a colour of its own ignores `color`. Breeze draws
+  edit-delete and media-record in red, so the armed trash can and the
+  running recorder were a plain red disc with nothing on it.
+
+target:
+  package/contents/ui/CircleButton.qml
+
+find:
+          isMask: (circleRoot.primary || circleRoot.checked) && !circleRoot.keepIconColors
+
+replace:
+          isMask: circleRoot.primary && !circleRoot.keepIconColors
+
+expect:
+  Killed by tests/qml/tst_circlebutton.qml::test_the_icon_on_a_filled_button_is_painted.

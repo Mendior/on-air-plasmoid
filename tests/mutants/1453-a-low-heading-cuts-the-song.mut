@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The song stays in a heading too low for two lines.
+
+history:
+  Two lines of a large font are taller than the heading of a low popup, and
+  both were cut.
+
+target:
+  package/contents/ui/Heading.qml
+
+find:
+              visible: text !== "" && (headingRoot.height >= Kirigami.Units.gridUnit * 4.5
+                       || primaryLabel.implicitHeight + implicitHeight + Kirigami.Units.smallSpacing * 2 <= headingRoot.height)
+
+replace:
+              visible: text !== ""
+
+expect:
+  Killed by
+  tests/test_popup_sizes.py::test_the_heading_makes_room_in_a_low_popup.

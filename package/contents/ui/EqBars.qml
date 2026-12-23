@@ -15,6 +15,7 @@
  */
 
 import QtQuick
+import org.kde.kirigami as Kirigami
 
 Row {
     id: eqRoot
@@ -43,7 +44,8 @@ Row {
     Timer {
         interval: 120
         repeat: true
-        running: eqRoot._moving
+        // Standing bars keep their shape. Animations switched off read as 1 ms, not 0.
+        running: eqRoot._moving && Kirigami.Units.longDuration > 1
         onTriggered: eqRoot._t += 0.12
     }
 

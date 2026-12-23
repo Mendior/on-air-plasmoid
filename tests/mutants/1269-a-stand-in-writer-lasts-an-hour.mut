@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  With the pause buffer off an HLS station changes its writer every hour.
+
+history:
+  Measured on 2026-12-22: the change is a break of up to 3.7 s in the sound,
+  which the direct player never had.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          var windowMin = forgets ? 12 * 60 : 
+
+replace:
+          var windowMin = 
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_stand_in_writer_lasts_half_a_day.

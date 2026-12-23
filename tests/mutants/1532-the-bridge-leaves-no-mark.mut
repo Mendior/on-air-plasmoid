@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The bridge writes a command down and tells nobody, so the widget sleeps on
+  beside it.
+
+history:
+  Until 2026.45 the widget learned of a key from inotifywait or, without it,
+  from asking every second and a half.
+
+target:
+  package/contents/ui/mpris.py
+
+find:
+                  os.write(self.wake_fd, b"\n")
+
+replace:
+                  pass
+
+expect:
+  Killed by tests/test_media_keys.py::test_media_keys: a key is never obeyed.

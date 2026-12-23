@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Try a backup address as though the listener had pressed Play for it.
+
+history:
+  A healed address played a muted radio out loud the moment it was found.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  "favicon": run.favicon, "active": true, "automated": true });
+
+replace:
+  "favicon": run.favicon, "active": true });
+
+expect:
+  Killed by tests/test_heal_lookup.py::test_station_lookup
+  (StationLookup::test_a_backup_address_starts_as_nobody_asked). Line-neutral.

@@ -74,6 +74,78 @@ TestCase {
         compare(SongSearchLogic.results({data:[c]}, "queen ga ga", Date.now()).length, 1)
         compare(SongSearchLogic.results({data:[c]}, "queenzzz", Date.now()).length, 0)
     }
+    function test_the_recent_broadcast_wins_over_a_higher_bitrate() {
+        const now = Date.now()
+        const late = track(1, "Late", "Modern Talking", "Cheri Cheri Lady", 320, 104)
+        const fresh = track(2, "Fresh", "Modern Talking", "Atlantis Is Calling", 128, 4)
+        const blocked = track(3, "Unavailable", "Modern Talking", "Brother Louie", 320, 2)
+        blocked.station.recordability = "stream_only"
+        const songs = [late, blocked, fresh]
+        const found = () => SongSearchLogic.results({data: songs}, "modern talking", now)
+        compare(found().map(x => x.station.name), ["Fresh", "Late", "Unavailable"])
+        late.confirmed_at = fresh.confirmed_at
+        late.started_at = new Date(now - 204000).toISOString()
+        fresh.started_at = new Date(now - 17000).toISOString()
+        compare(found()[0].station.name, "Fresh", "a newer song still has time to play")
+        fresh.started_at = late.started_at
+        compare(found()[0].station.name, "Late", "otherwise prefer better sound")
+    }
+    function test_same_stream_uses_the_latest_report_before_filtering_the_artist() {
+        const older = track(1, "Old", "Modern Talking", "Jet Airliner", 320, 116)
+        const newer = track(2, "New", "Modern Talking", "Brother Louie", 128, 3)
+        newer.station.stream_url = older.station.stream_url
+        const found = () => SongSearchLogic.results({data:[older, newer]}, "Modern Talking", Date.now())
+        compare(found().map(x => x.title), ["Brother Louie"])
+        older.confirmed_at = newer.confirmed_at
+        older.station.recordability = "stream_only"
+        compare(found()[0].station.name, "New")
+        older.confirmed_at = new Date(Date.now() - 115000).toISOString()
+        older.station.recordability = "recordable"
+        newer.artist = "Another band"
+        compare(found().length, 0)
+    }
+    function test_older_confirmation_does_not_start_or_record_a_station() {
+        const song = track(1, "Disco", "Modern Talking", "Brother Louie", 192, 2)
+        song.station.is_hls = false
+        for (const record of [false, true]) {
+            dialog.search("modern talking")
+            finish(requests[requests.length - 1], {data:[song]}, 200)
+            dialog.selectMatch(dialog.matches[0], record)
+            const cached = track(1, "Disco", "Modern Talking", "Brother Louie", 192, 87)
+            cached.station.is_hls = false
+            finish(requests[requests.length - 1], cached, 200)
+            compare(observed.length, 0)
+            compare(captures.length, 0)
+            compare(dialog.matches.length, 0)
+        }
+    }
+    function test_station_country_and_confirmation_are_visible() {
+        const row = track(1, "Disco", "Modern Talking", "You're My Heart, You're My Soul", 192, 31)
+        dialog.search("Modern Talking")
+        finish(requests[0], {data:[row]}, 200)
+        const list = findChild(dialog.contentItem, "liveSongList")
+        tryVerify(() => list.itemAtIndex(0) !== null)
+        const item = list.itemAtIndex(0)
+        const details = findChild(item, "liveSongDetails")
+        verify(details !== null, "Missing station details")
+        verify(details.text.includes("FI") && details.text.includes("MP3") && details.text.includes("192"))
+        const age = findChild(item, "liveSongAge")
+        verify(age.visible && /Confirmed 3[0-9] s ago/.test(age.text), age.text)
+    }
+    function test_the_scrollbar_does_not_cover_the_broadcast_time() {
+        const rows = []
+        for (let i = 1; i < 10; ++i)
+            rows.push(track(i, "Disco " + i, "Modern Talking", "Cheri Cheri Lady", 128, i))
+        dialog.search("Modern Talking")
+        finish(requests[0], {data:rows}, 200)
+        const list = findChild(dialog.contentItem, "liveSongList")
+        tryVerify(() => list.contentHeight > list.height && list.itemAtIndex(0) !== null)
+        const row = list.itemAtIndex(0)
+        const age = findChild(row, "liveSongAge")
+        const bar = list.ScrollBar.vertical
+        verify(row.width <= bar.x, "row overlaps scrollbar")
+        verify(age.mapToItem(list, age.width, 0).x <= bar.x, "age overlaps scrollbar")
+    }
     function test_punctuation_in_a_broadcast_title_does_not_hide_the_song_data() {
         return [
             {tag: "a full stop", query: "mr brightside", artist: "The Killers", title: "Mr. Brightside"},
@@ -85,7 +157,9 @@ TestCase {
              title: "(I Can't Get No) Satisfaction"},
             {tag: "an apostrophe left out", query: "dont stop me now", artist: "Queen", title: "Don't Stop Me Now"},
             {tag: "an apostrophe typed", query: "don't stop me now", artist: "Queen", title: "Dont Stop Me Now"},
-            {tag: "a typographic apostrophe", query: "don't stop me now", artist: "Queen", title: "Don\u2019t Stop Me Now"}
+            {tag: "a typographic apostrophe", query: "don't stop me now", artist: "Queen", title: "Don\u2019t Stop Me Now"},
+            {tag: "an acute accent", query: "you\u00b4re my heart", artist: "Modern Talking", title: "You’re My Heart"},
+            {tag: "a reversed quote", query: "you're my heart", artist: "Modern Talking", title: "You‘re My Heart"}
         ]
     }
     function test_punctuation_in_a_broadcast_title_does_not_hide_the_song(data) {
@@ -188,6 +262,7 @@ TestCase {
         const minute = 60000, day = 86400000
         return [
             {tag: "seconds", header: "10", wait: 10000},
+            {tag: "no wait", header: "0", wait: 0},
             {tag: "a whole day of seconds", header: "86400", wait: day},
             {tag: "a second past a day", header: "86401", wait: day},
             {tag: "an absurd number", header: "999999999", wait: day},

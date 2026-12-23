@@ -12,13 +12,13 @@ history:
   hunt waits for one that is not metered.
 
 target:
-  package/contents/ui/main.qml
+  package/contents/ui/LogoBackfill.qml
 
 find:
-              logoHunt.replacement("", fav, home, NetworkInformation.isMetered, done, st.name);
+                  hunt.replacement("", fav, home, backfill.metered, done, job.name);
 
 replace:
-              logoHunt.replacement("", fav, home, false, done, st.name);
+                  hunt.replacement("", fav, home, false, done, job.name);
 
 expect:
   Killed by tests/test_invariants.py::test_the_popup_reads_a_homepage_only_through_the_guarded_hunt.

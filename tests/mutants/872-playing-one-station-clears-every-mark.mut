@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Erase other stations' outages when one starts playing again.
+history:
+  Hearing another station proves nothing about the one that failed.
+target:
+  package/contents/ui/StationHealth.js
+find:
+  if (digest(key)) delete rows[key];
+replace:
+  if (digest(key)) return "{}";
+expect:
+  Killed by tests/qml/tst_stationhealth.qml::test_success_clears_only_the_station_that_played.

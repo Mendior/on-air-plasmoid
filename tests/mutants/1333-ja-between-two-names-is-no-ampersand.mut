@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "ja" between two names is a word of the name again, not an ampersand.
+
+history:
+  Elmari Kuld sends "Kalle Kukk & Astra" and iTunes files the song as
+  "Kalle Kukk ja Astra"; the lookup gave it no cover.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+          if (_AND[out[n].w] === true && isName(out[n - 1]) && isName(out[n + 1])) out[n].w = "and";
+
+replace:
+          if (_AND[out[n].w] === true && isName(out[n - 1]) && isName(out[n + 1])) out[n].w = out[n].w;
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml, in the case
+  test_a_conjunction_between_two_names_is_an_ampersand. Line-neutral.

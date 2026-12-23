@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Letting go of a row does not bring the list up to date.
+
+history:
+  Dropped where it was, a row writes nothing, so a logo saved mid-drag would
+  stay unseen.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  onDragActiveChanged: if (!dragActive) Qt.callLater(rebuildFilteredModel)
+
+replace:
+  onDragActiveChanged: {}
+
+expect:
+  Killed by tests/test_list_keeps_place.py, by its
+  test_what_came_mid_drag_shows_once_the_row_is_let_go.

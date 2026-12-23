@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The tap exits as soon as it has queued the last byte of the final part.
+
+history:
+  The process takes its socket with it, and a paused player is then in the same
+  place as at a song boundary: the kernel drops what it has not read.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+      while os.path.exists(buf_path) and not _heard_out(sock):
+          time.sleep(0.5)
+
+replace:
+      pass
+
+expect:
+  Killed by tests/test_relayserve_chains.py::test_the_last_song_is_held_until_the_player_has_it.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A speaker is raised once and never looked at again.
+
+history:
+  The sound server can bring a speaker back first and put its remembered level
+  on it a moment later, over the alarm's.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+  running: _ringing && _ringLooks > 0
+
+replace:
+  running: false
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_a_speaker_that_turns_up_under_the_alarm_is_raised_too.

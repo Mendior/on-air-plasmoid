@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The idle clock counts only the programs that play into the group itself.
+
+history:
+  The speakers the group leaves are turned down with it, and a call that played
+  straight into one of them fell from 35 % to 6 %.
+
+target:
+  package/contents/ui/ParkLogic.js
+
+find:
+  direct.indexOf(stream.Sink) >= 0
+
+replace:
+  false
+
+expect:
+  Killed by
+  tests/qml/tst_parklogic.qml::test_another_program_straight_in_a_speaker_is_company.

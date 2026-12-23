@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The station list loses its zero preferred height and, in the unsized window
+  the face is built in, stands as tall as all its rows and builds every one.
+
+history:
+  With 1000 stations the first click on the panel icon froze plasmashell for
+  10.6 to 12.3 s and added 770 MB that was not given back.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                  Layout.fillHeight: true; Layout.preferredHeight: 0
+
+replace:
+                  Layout.fillHeight: true
+
+expect:
+  Killed by tests/test_popup_list_rows.py::test_a_long_list_builds_rows_for_its_window.
+  Line-neutral.

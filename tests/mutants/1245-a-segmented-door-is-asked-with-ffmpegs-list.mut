@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A segmented door is asked through the list only ffmpeg reads.
+
+history:
+  curl cannot read an ffconcat list, so every segmented door would be taken
+  for a dead one and no programme would use it.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          _recAskFile = door && hls ? _recUrlBase + "-ask-" + _recToken : "";
+
+replace:
+          _recAskFile = "";
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_segmented_door_is_asked_through_a_curl_file_of_its_own
+  and tests/test_recording_door.py::test_a_good_segmented_door_is_recorded. Line-neutral.

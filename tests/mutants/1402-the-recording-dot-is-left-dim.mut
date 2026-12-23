@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recording dot that stops blinking while dim stays dim.
+
+history:
+  The mains cable comes out, animations are switched off or the recording
+  ends between two blinks. A dot left at a third of its colour hardly says
+  "recording".
+
+target:
+  package/contents/ui/CompactRepresentation.qml
+
+find:
+                  onRunningChanged: if (!running) recDot.opacity = 1.0
+
+replace:
+                  onRunningChanged: {}
+
+expect:
+  Killed by tests/test_panel_rec_dot.py::test_the_recording_dot_blinks_and_rests_full.

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Discard the station address before choosing the next replacement.
+history:
+  A failed relay only exposes a local URL. Recovery needs the original
+  address while it decides which candidate has failed.
+target:
+  package/contents/ui/TimeshiftEngine.qml
+find:
+  if (callerDisarms !== true) disarm();
+replace:
+  disarm();
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_watch_that_owns_teardown_can_still_identify_the_station.

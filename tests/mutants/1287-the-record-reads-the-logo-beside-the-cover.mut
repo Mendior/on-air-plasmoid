@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The record asks for the logo itself while the cover is showing that logo.
+
+history:
+  Cover and record ask at the same moment, so nothing either of them keeps
+  can help: two requests for one logo at every station change.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                                      source: fullRepresentation._artIsLogo ? artImage.displaySource : fullRepresentation._logoUrl
+                                      prepared: fullRepresentation._artIsLogo
+
+replace:
+                                      source: fullRepresentation._logoUrl
+                                      prepared: false
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_station_logo_is_asked_for_once.
+  Line-neutral.

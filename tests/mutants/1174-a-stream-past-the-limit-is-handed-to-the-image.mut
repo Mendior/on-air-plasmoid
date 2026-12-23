@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An answer past the limit goes to Image whether or not it says where it ends.
+history:
+  The large cover path gives Qt the address, and Qt reads to the end. For a
+  stream there is none, and the second download had nothing to stop it.
+target:
+  package/contents/ui/CoverBytes.qml
+find:
+                  if (declared > 0 && declared <= largestCover && !/^(audio|video)\//i.test(type))
+replace:
+                  if (true)
+expect:
+  Killed by tests/test_header_ask.py::test_a_playing_page_picture_that_never_ends_is_let_go.

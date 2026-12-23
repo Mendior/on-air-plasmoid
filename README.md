@@ -25,6 +25,9 @@ choose.
 
 ### Stations
 
+- **Simple view.** In Settings → Appearance, choose **Simple view** to keep
+  just Stations and Playing. Star a station to bring up the favourites filter.
+  Turn Simple view off to get your usual layout back.
 - **Worldwide search.** Type a country ("Finland") or a genre ("jazz") to
   browse the radio-browser.info directory of more than 60 000 stations. Click
   a result to preview it, star it to keep it.
@@ -32,8 +35,12 @@ choose.
   searched from the same box.
 - **Search by sound quality.** A search can name a bitrate or a codec:
   `jazz 320 kb/s`, `Finland 128 kb/s`, `6000+ kb/s` or `FLAC`.
-- **Find a song on the radio.** An optional search, off by default, that
-  lists the stations playing an artist or a title right now.
+- **Find a song on the radio.** In the regular view, turn on **Search for a
+  song on the radio** in Settings → Appearance. Type an artist such as
+  `Modern Talking` in the station search, click the magnifying glass and
+  press **Search**. You can also type a song title directly in the dialog.
+  Each result shows when the station last confirmed the song. Click a row
+  to check again and listen. A song can end before the stream opens.
 - **Stations that look after themselves.** When a saved stream moves to
   another server, the widget finds its current address in the directory. A
   move the directory can vouch for is saved to your list. Anything less plays
@@ -66,6 +73,11 @@ choose.
   measured from the audio. HLS stations play and can be recorded.
 - **Stations at the same loudness.** Optional: the widget measures how loud
   each saved station is and turns the loud ones down.
+- **Keep the computer awake during playback.** Turn this on in Settings →
+  Appearance → Behavior. The screen can still lock. On Air checks whether
+  your Cast or DLNA device is playing the stream even while you listen
+  locally. If only the TV is playing, pausing it with the remote lets the
+  computer sleep after the next check.
 - **The player in its own window.** One button moves the player out of the
   popup into an ordinary window, and back. It is the same player, so the
   music does not skip.
@@ -135,6 +147,11 @@ choose.
 
 ### On the desktop
 
+- To keep the station list or the Playing tab visible, place On Air on the
+  Plasma desktop. If you see only the radio icon, enter **Edit Mode** and
+  drag a corner to make the widget both wider and taller. The full player
+  appears as you resize it. To use your existing panel player in a separate
+  window, open it and choose **Open in its own window** in the header.
 - Media keys and the Plasma media controls (MPRIS), and a right-click menu on
   the panel icon with Play/Pause, Next station, Mute and a 30-minute sleep
   timer.
@@ -160,12 +177,12 @@ Optional. The widget works without them, minus the feature:
 
 | Package | Enables |
 |---|---|
+| KGuiAddons from KDE Frameworks 6.23 or later | Optional sleep prevention during playback (Appearance → Behavior) |
 | `python-requests` | Track titles on streams the Qt backend cannot read |
 | `python-dbus`, `python-gobject` | Media keys and media controls (MPRIS) |
 | `ffmpeg` | Recording, live and scheduled; skipping of silence and chapter menus in podcasts |
 | `yt-dlp` + `ffmpeg` | Track downloads with metadata and album art when the source provides a usable picture |
-| `curl` | Podcast episode downloads and station logo caching |
-| `inotify-tools` | The media-controller channel without polling |
+| `curl` | Podcast episode downloads and station logo caching. Checking stations, `.pls`/`.m3u` addresses and moved stations needs curl 8.4 or newer |
 | `python-pychromecast` | Casting to Chromecast and Nest devices (DLNA works without it) |
 | `bluez-utils` | The Bluetooth speaker list, connecting and pairing |
 | `claude` (Claude Code CLI) | Optional cleanup of messy radio titles before a download |
@@ -180,11 +197,12 @@ and temporary server errors leave the result available to try.
 
 Besides the streams you play, the widget talks to:
 
-- **radio-browser.info**: station search, finding the new address of a saved
-  station whose stream died, the optional bitrate upgrade, the choice of a
-  mirror at startup, and logos for saved stations that have none.
+- On Air selects a **radio-browser.info** mirror at startup. It uses the
+  directory to search for stations, look up missing logos and check for a
+  new address when a saved stream stops working. The optional bitrate
+  upgrade uses the same directory.
 - **More directories** downloads station lists from IPRD, the Icecast directory and laut.fm when you search them. Your search runs on this computer. Each list is cached for a day. If a directory is unavailable, its last usable list stays searchable. [IPRD data and MIT license](https://github.com/iprd-org/iprd), [Icecast directory](https://dir.xiph.org/), [laut.fm API](https://docs.api.laut.fm/)
-- **Search for a song on the radio** is off by default in Appearance. With it on, submitting an artist or song title sends that text to Tuneping. Selecting a result checks the station again. Exact artist matches come first, with higher reported bitrates first within each group. [Tuneping API](https://tuneping.com/docs/)
+- **Search for a song on the radio** is off by default in Appearance. Only submitting the song search sends the text to Tuneping. Selecting a result checks the station again. Among playable results, exact artists come first. Recent confirmations and songs that just started take precedence over bitrate. [Tuneping API](https://tuneping.com/docs/)
 - **Record next match**, the record button on a song result, waits on one selected MP3 station for up to an hour while the song search stays open. An exact artist search waits for the artist's next song. A title search waits for the selected artist and song. Recording starts and ends at title changes supplied by the stream. DJ speech, fades and late title changes can be audible in the saved file. Closing the search cancels the wait. Completed files appear in My Music.
 - **Trim spoken intros and outros** keeps the broadcast MP3. Turn it on in the song search and select **Download speech tools** once to install the local classifier. It checks up to 24 seconds at either end after recording. When it finds a spoken passage next to music, it saves an additional FLAC listening copy. A DJ talking over the music may remain audible. An intentional spoken intro can sound like an announcement. Setup downloads YAMNet from Google and LiteRT with its Python dependencies from PyPI. Recordings stay on the computer. [Google's audio classifier](https://developers.google.com/edge/mediapipe/solutions/audio/audio_classifier)
 - **Deezer and iTunes**: cover lookup for the playing track. It has its own switch in settings.
@@ -208,7 +226,7 @@ cd packaging/aur && makepkg -si
 
 **From the release file:**
 ```bash
-kpackagetool6 --type Plasma/Applet --install on-air-2026.45.plasmoid
+kpackagetool6 --type Plasma/Applet --install on-air-2026.46.plasmoid
 ```
 
 **From a clone:** build first, or you get an English-only widget. The
@@ -217,7 +235,7 @@ into the catalogs the package loads.
 
 ```bash
 scripts/dev.sh build
-kpackagetool6 --type Plasma/Applet --install on-air-2026.45.plasmoid
+kpackagetool6 --type Plasma/Applet --install on-air-2026.46.plasmoid
 ```
 
 ## Usage tips

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The writer is told that FLAC does not fit without counting what the outgoing
+  buffer gives back.
+
+history:
+  The buffer being replaced goes a second later. On a nearly full disk the new
+  one was refused for no reason, and an Ogg FLAC station plays nowhere else.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+              flacRoom = "if " + _tooTight(bufferNeedKiB(windowSec / 60, true), o.retiring)
+
+replace:
+              flacRoom = "if " + _tooTight(bufferNeedKiB(windowSec / 60, true))
+
+expect:
+  Killed by
+  tests/test_timeshift_disk.py::test_the_writer_is_told_when_there_is_no_room_for_flac.

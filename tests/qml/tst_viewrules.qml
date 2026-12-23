@@ -337,4 +337,104 @@ TestCase {
         compare(ev.accepted, false)
         compare(VL.pressRow(), false)
     }
+
+    // The Playing page: the rows under the cover keep their room.
+    function test_the_rows_take_their_heights_and_gaps() {
+        var rows = [{ visible: true, implicitHeight: 40 }, { visible: false, implicitHeight: 90 },
+                    { visible: true, implicitHeight: 60 }]
+        // Two rows with their gaps, the cover's gap and the breather's
+        compare(VL.rowsHeight(4, rows), 40 + 60 + 4 * 4)
+        compare(VL.rowsHeight(0, rows), 100)
+        compare(VL.rowsHeight(4, []), 8)
+    }
+
+    function test_the_cover_gives_way_to_the_rows_data() {
+        // fits, roomy, floor, smallest 54
+        return [
+            { tag: "plenty of room", fits: 200, roomy: 160, floor: 126, side: 160 },
+            { tag: "the floor over a tight page", fits: 140, roomy: 80, floor: 126, side: 126 },
+            { tag: "less than the floor is left", fits: 95, roomy: 60, floor: 126, side: 95 },
+            { tag: "an episode's smaller floor", fits: 85, roomy: 74, floor: 54, side: 74 },
+            { tag: "the smallest worth showing", fits: 54, roomy: 20, floor: 126, side: 54 },
+            { tag: "no room for a cover", fits: 53, roomy: 20, floor: 126, side: 0 },
+            { tag: "rows that fit only without it", fits: -4, roomy: -30, floor: 126, side: 0 },
+            { tag: "a page that scrolls anyway", fits: -90, roomy: -30, floor: 126, side: 0 }
+        ]
+    }
+    function test_the_cover_gives_way_to_the_rows(data) {
+        compare(VL.coverSide(data.fits, data.roomy, data.floor, 54), data.side)
+    }
+
+    function test_a_short_page_gives_the_title_one_line() {
+        compare(VL.titleLines(382, 22), 2)
+        compare(VL.titleLines(198, 22), 2)
+        compare(VL.titleLines(197, 22), 1)
+        compare(VL.titleLines(347, 44), 1)
+    }
+
+    // A list view as enterList sees one; tests/test_popup_keys.py drives a real one.
+    function fakeList(indexes) {
+        var rows = indexes.map(function(i) { return { originalIndex: i } })
+        return { count: rows.length, model: { get: function(i) { return rows[i] } },
+                 currentItem: {}, currentIndex: -1, webRows: null,
+                 positionViewAtIndex: function() {}, forceActiveFocus: function() {} }
+    }
+
+    function test_only_a_plain_arrow_enters_the_list_data() {
+        return [
+            { tag: "down", key: Qt.Key_Down, modifiers: Qt.NoModifier, takes: true },
+            { tag: "up", key: Qt.Key_Up, modifiers: Qt.NoModifier, takes: true },
+            { tag: "down on the number pad", key: Qt.Key_Down, modifiers: Qt.KeypadModifier, takes: true },
+            { tag: "a reorder chord", key: Qt.Key_Down, modifiers: Qt.ControlModifier, takes: false },
+            { tag: "with shift", key: Qt.Key_Up, modifiers: Qt.ShiftModifier, takes: false },
+            { tag: "return", key: Qt.Key_Return, modifiers: Qt.NoModifier, takes: false },
+            { tag: "left", key: Qt.Key_Left, modifiers: Qt.NoModifier, takes: false }
+        ]
+    }
+    function test_only_a_plain_arrow_enters_the_list(data) {
+        var event = { key: data.key, modifiers: data.modifiers, accepted: false }
+        var view = fakeList([0, 1])
+        compare(VL.enterList(event, view, -1, 0), data.takes)
+        compare(event.accepted, data.takes)
+        compare(view.currentIndex, data.takes ? 0 : -1)
+    }
+
+    function test_the_row_to_start_from_is_the_playing_station_data() {
+        return [
+            { tag: "playing, further down", rows: [4, 7, 9], playing: 9, row: 2 },
+            { tag: "nothing playing", rows: [4, 7, 9], playing: -1, row: 0 },
+            { tag: "playing station filtered out", rows: [4, 7, 9], playing: 5, row: 0 }
+        ]
+    }
+    function test_the_row_to_start_from_is_the_playing_station(data) {
+        var view = fakeList(data.rows)
+        verify(VL.enterList({ key: Qt.Key_Down, modifiers: 0 }, view, data.playing, 0))
+        compare(view.currentIndex, data.row)
+        compare(view.spaceIsPlay, true)
+    }
+
+    function test_an_empty_list_takes_no_arrow() {
+        var event = { key: Qt.Key_Down, modifiers: 0, accepted: false }
+        compare(VL.enterList(event, fakeList([]), -1, 0), false)
+        compare(event.accepted, false)
+    }
+
+    function test_enter_asks_for_a_short_word_only_when_there_is_nothing_to_land_on_data() {
+        return [
+            { tag: "nothing anywhere", typed: " u2 ", rows: 0, web: 0, searching: false, asks: true },
+            { tag: "a match in the list", typed: "u2", rows: 1, web: 0, searching: false, asks: false },
+            { tag: "web results", typed: "u2", rows: 0, web: 3, searching: false, asks: false },
+            { tag: "still searching", typed: "u2", rows: 0, web: 0, searching: true, asks: false },
+            { tag: "long enough to go by itself", typed: "abc", rows: 0, web: 0, searching: false, asks: false },
+            { tag: "blank", typed: "  ", rows: 0, web: 0, searching: false, asks: false }
+        ]
+    }
+    function test_enter_asks_for_a_short_word_only_when_there_is_nothing_to_land_on(data) {
+        var face = { _webEntered: "", webSearching: data.searching, asked: [],
+                     runWebSearch: function(q) { this.asked.push(q) } }
+        var view = { count: data.rows, webRows: { count: data.web } }
+        compare(VL.askShortWord(face, data.typed, view), data.asks)
+        compare(face.asked.length, data.asks ? 1 : 0)
+        compare(face._webEntered, data.asks ? "u2" : "")
+    }
 }

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stop with no alarm behind it puts the remembered speakers down too.
+
+history:
+  A speaker the listener has turned back up to the very level it had before the
+  group would drop to a third of it.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+  if (_ringing) { _ringing = false; _hush(); }
+
+replace:
+  { _ringing = false; _hush(); }
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_the_speakers_are_at_their_own_level_for_the_alarm_and_no_longer.

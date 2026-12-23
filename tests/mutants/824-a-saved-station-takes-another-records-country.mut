@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Match an unrelated saved row on the same stream.
+history:
+  A Colombian answer brought a Japanese station into the saved results.
+target:
+  package/contents/ui/SearchLogic.js
+find:
+              if (!sameMountStation(id, row.name, savedId, s.name)) continue;
+replace:
+              if (false) continue;
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_one_mount_can_carry_two_different_station_records.

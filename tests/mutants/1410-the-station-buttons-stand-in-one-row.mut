@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The buttons under the station list do not wrap.
+
+history:
+  In a narrow window, or with a wordy translation, the row ran past the edge
+  and Import and Export could not be reached.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+          Flow {
+              id: toolRow
+
+replace:
+          RowLayout {
+              id: toolRow
+
+expect:
+  Killed by tests/test_settings_pages.py::test_the_station_buttons_stay_in_a_narrow_window.

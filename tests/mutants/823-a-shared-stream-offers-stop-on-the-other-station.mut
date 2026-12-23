@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Stop the old preview when the listener selects another station sharing its stream.
+history:
+  ALR Jazz Radio and Abaco Libros y Cafe Jazz Radio had different directory IDs but
+  the same address. Opening the second search gave it the first preview's Stop button.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+  readonly property bool isPreviewing: root.bigFace !== "play" && root._isAuditionedStation(model.name, model.url, model.rbUuid)
+replace:
+  readonly property bool isPreviewing: root.bigFace !== "play" && root._previewUrl === model.url
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search. Line-neutral.

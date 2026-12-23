@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The room kept for the timed line counts as rows worth scrolling.
+
+history:
+  With a short page of results the empty room alone overflowed the list, the
+  "Show more results" button went, and scrolling gave nothing new.
+
+target:
+  package/contents/ui/config/configSearch.qml
+
+find:
+  (mainList.contentHeight - root._lineRoom <= mainList.height || pageError.visible)
+
+replace:
+  (mainList.contentHeight <= mainList.height || pageError.visible)
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_the_room_for_the_line_keeps_show_more_results_in_reach.

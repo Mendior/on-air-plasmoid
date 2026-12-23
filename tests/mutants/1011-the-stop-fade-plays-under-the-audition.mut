@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave a stop fade running while the audition starts.
+history:
+  A non-pausable station stops with a fade, and the fade would be heard
+  under the first seconds of the audition.
+target:
+  package/contents/ui/PreviewGate.qml
+find:
+  if (fade.running) fade.complete();
+replace:
+  // the stop fade is left running
+expect:
+  Killed by tests/qml/tst_previewgate.qml::test_a_playing_widget_is_paused_and_its_fade_is_not_left_under_the_audition.

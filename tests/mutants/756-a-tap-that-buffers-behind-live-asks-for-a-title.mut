@@ -11,14 +11,14 @@ history:
   after a resume on the tap and at each song boundary behind live.
 
 target:
-  package/contents/ui/main.qml
+  package/contents/ui/NamePoll.qml
 
 find:
-                  && (!timeshift.shifted || hitMixClock.tap) && playMusic.source.toString().indexOf("file://") !== 0
+          if (!app.isPlaying() || app.isError || app._qtMetaWorks || (engine.shifted && !clock.tap)) return;
 
 replace:
-                  && playMusic.source.toString().indexOf("file://") !== 0
+          if (!app.isPlaying() || app.isError || app._qtMetaWorks) return;
 
 expect:
-  Killed by tests/test_invariants.py::test_a_tap_that_buffers_behind_live_asks_for_no_title.
-  Line-neutral.
+  Killed by tests/test_name_roads.py::test_name_roads, in the case
+  test_no_question_where_none_is_asked_now(behind live). Line-neutral.

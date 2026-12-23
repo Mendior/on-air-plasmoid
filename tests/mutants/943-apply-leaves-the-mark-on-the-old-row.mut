@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A reordered list keeps the playing mark on the row number it had.
+
+history:
+  Play, the row's own stop click and the playing row all read lastPlay, so a
+  mark left on the old number belongs to another station.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                      lastPlay = kept.row;
+
+replace:
+                      // the mark stays on its old number
+
+expect:
+  Killed by tests/test_settings_apply.py::test_apply_keeps_the_station_on_the_air.
+  Line-neutral.

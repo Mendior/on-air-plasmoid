@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The podcast engine never learns that the connection is metered.
+
+history:
+  The engine takes the word from main.qml, which already asks it before a logo
+  is looked for.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          metered: NetworkInformation.isMetered
+
+replace:
+          metered: false
+
+expect:
+  Killed by
+  tests/test_invariants.py::test_the_podcast_refresh_hears_whether_the_line_is_metered.

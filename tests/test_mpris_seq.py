@@ -19,6 +19,7 @@ media keys off and on in that window starts this bridge from disk.
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 import time
 from pathlib import Path
@@ -125,7 +126,7 @@ def _launch(tmp_path: Path, *extra: str) -> list[str]:
     for f in stubs.iterdir():
         f.chmod(0o755)
     run = tmp_path / "run"
-    run.mkdir()
+    run.mkdir(exist_ok=True)
     env = dict(os.environ, PATH="%s:%s" % (stubs, os.environ.get("PATH", "")),
                RECORD=str(record))
     subprocess.run(["bash", str(LAUNCHER), str(run / "arp-mpris-state-7.json"),
@@ -150,3 +151,29 @@ def test_a_2026_39_launch_gets_the_counter(tmp_path):
 def test_the_launcher_passes_nothing_else_through(tmp_path):
     args = _launch(tmp_path, "--something")
     assert "--something" not in args and "--ms-seq" not in args, args
+
+
+def test_the_launcher_makes_the_pipe_the_widget_waits_on(tmp_path):
+    _launch(tmp_path, "--ms-seq")
+    made = os.lstat(tmp_path / "run" / "arp-mpris-cmd-7.txt.wake")
+    assert stat.S_ISFIFO(made.st_mode), oct(made.st_mode)
+    assert stat.S_IMODE(made.st_mode) == 0o600, oct(made.st_mode)
+
+
+def test_a_plain_file_in_the_pipes_place_gives_way(tmp_path):
+    (tmp_path / "run").mkdir()
+    pipe = tmp_path / "run" / "arp-mpris-cmd-7.txt.wake"
+    pipe.write_text("left by something else")
+    _launch(tmp_path, "--ms-seq")
+    assert stat.S_ISFIFO(os.lstat(pipe).st_mode)
+
+
+def test_a_widget_already_waiting_keeps_its_pipe(tmp_path):
+    """After a bridge crash the widget waits on the pipe it knows. A new one
+    under the same name would leave it waiting on the old for fifteen minutes."""
+    (tmp_path / "run").mkdir()
+    pipe = tmp_path / "run" / "arp-mpris-cmd-7.txt.wake"
+    os.mkfifo(pipe, 0o600)
+    before = os.lstat(pipe).st_ino
+    _launch(tmp_path, "--ms-seq")
+    assert os.lstat(pipe).st_ino == before

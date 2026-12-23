@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The default volume slider has no accessible name.
+
+history:
+  The label beside a control is not its name: a screen reader came to a bare
+  slider on the Appearance page.
+
+target:
+  package/contents/ui/config/configAppearance.qml
+
+find:
+                  Accessible.name: i18n("Default volume")
+
+replace:
+                  Accessible.name: ""
+
+expect:
+  Killed by tests/qml/tst_appearancepage.qml::test_the_sliders_and_number_boxes_are_named_for_a_screen_reader.

@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The recording dot fades in and out instead of blinking.
+
+history:
+  The fade changed the dot's opacity on every frame, so the panel was
+  repainted sixty times a second for as long as a recording ran, popup shut
+  or not: 5.5 % of a core.
+
+target:
+  package/contents/ui/CompactRepresentation.qml
+
+find:
+              Timer {
+                  interval: 900
+                  repeat: true
+
+replace:
+              NumberAnimation on opacity {
+                  loops: Animation.Infinite
+                  from: 1.0; to: 0.35; duration: 900
+                  running: recDot.visible && Kirigami.Units.longDuration > 0 && !root.thrifty
+                  onStopped: recDot.opacity = 1.0
+              }
+              Timer {
+                  interval: 900000
+                  repeat: true
+
+expect:
+  Killed by tests/test_panel_rec_dot.py::test_the_recording_dot_blinks_and_rests_full.

@@ -12,8 +12,11 @@ import "HostGuard.js" as HostGuard
 // for both roads that do it: the settings page's Fetch missing logos and the
 // popup's backfill, which runs with no click at all. Every request here has
 // passed the private-host gate before it is sent, has its answer thrown away
-// when Qt's own redirects ended on a private host, is cut off at a size and
-// aborted by a timer. What to ask and what to keep is FaviconLogic's.
+// when its redirects ended on a private host, and is given up at a size or by
+// a timer. An address is looked at first (headers), so a stream is never
+// read, and the reads go through headers.bounded(), which closes the
+// connection at the limit: a page or picture that never ends looks like any
+// other by its headers. What to ask and what to keep is FaviconLogic's.
 QtObject {
     id: hunt
 
@@ -22,6 +25,9 @@ QtObject {
     required property var app
     // Tests hand in a stand-in request here; null sends real ones.
     property var makeRequest: null
+    // A HeaderAsk for the first look and the bounded reads; null reads every
+    // address straight away.
+    property var headers: null
 
     // Read-only, so neither road can loosen them. Icons live in <head>, and
     // the head of a page is in its first 96 KiB.
@@ -31,21 +37,45 @@ QtObject {
     readonly property int channelPngCap: 1048576
     readonly property int pageTimeoutMs: 12000
     readonly property int probeTimeoutMs: 6000
+    readonly property string pageAgent: "Mozilla/5.0 (compatible; OnAir/2026.46)"
 
-    function _request() {
-        return hunt.makeRequest ? hunt.makeRequest() : new XMLHttpRequest();
+    // keepHead: over the limit, hand over the part that fitted.
+    function _request(limit, keepHead, ms) {
+        if (hunt.makeRequest) return hunt.makeRequest();
+        return hunt.headers ? hunt.headers.bounded(limit, keepHead, ms) : new XMLHttpRequest();
     }
 
-    // What a homepage names as its logo: onDone([{url, kind}], from), its
-    // icon links and og:image, and the address the answer came from after
+    // Every answer is handed over a turn later, outside its request's own
+    // handler, and the settings page can be closed within that turn.
+    function _later(run) {
+        Qt.callLater(function() { if (hunt) run(); });
+    }
+
+    // What a homepage names as its logo: onDone([{url, kind}], from, silent),
+    // its icon links and og:image, and the address the answer came from after
     // Qt's own redirects. [] and "" when the address is not public, nobody
-    // answered, the answer came from a private host or was no page.
+    // answered, the answer came from a private host or was no page. silent is
+    // true when nobody answered at all: refused, no such name or no word in
+    // time.
     // Both roads call in from inside a directory request's own handler, and
     // the page is asked only once that handler has returned. strict: an
     // answer counts only where Qt names a public host as its end
     // (HostGuard.answerKnownPublic), for the road nobody clicked.
     function readPage(homepage, onDone, strict) {
-        Qt.callLater(function() { hunt._readPageNow(homepage, onDone, strict === true); });
+        _later(function() { hunt._lookAtPage(homepage, onDone, strict === true); });
+    }
+
+    // A directory's homepage is sometimes the stream itself.
+    function _lookAtPage(homepage, onDone, strict) {
+        var page = FaviconLogic.webUrlOrEmpty(homepage);
+        var read = function() { hunt._readPageNow(homepage, onDone, strict); };
+        if (!hunt.headers || page === "") {
+            read();
+            return;
+        }
+        hunt.headers.look(page, hunt.pageAgent, hunt.pageTimeoutMs, function(worth, silent) {
+            if (worth) read(); else onDone([], "", silent === true);
+        });
     }
 
     function _fromPublicHost(xhr, strict) {
@@ -55,20 +85,20 @@ QtObject {
     function _readPageNow(homepage, onDone, strict) {
         var page = FaviconLogic.webUrlOrEmpty(homepage);
         var xhr = null, guard = null, settled = false;
-        var finish = function(body, from) {
+        var finish = function(body, from, silent) {
             var images = [];
-            if (from !== "" && body.length > 200 && body.indexOf("<") !== -1)
+            if (from !== "" && body.indexOf("<") !== -1)
                 images = FaviconLogic.extractIconLinks(body.substring(0, hunt.pageKept), from);
-            Qt.callLater(function() { onDone(images, from); });
+            hunt._later(function() { onDone(images, from, silent === true); });
         };
         if (page === "") {
             finish("", "");
             return;
         }
         try {
-            xhr = _request();
+            xhr = _request(hunt.pageCap, true, hunt.pageTimeoutMs);
             xhr.open("GET", page);
-            xhr.setRequestHeader("User-Agent", "Mozilla/5.0 (compatible; OnAir/2026.45)");
+            xhr.setRequestHeader("User-Agent", hunt.pageAgent);
             xhr.setRequestHeader("Accept", "text/html,application/xhtml+xml,*/*");
         } catch (e) {
             finish("", "");
@@ -90,11 +120,11 @@ QtObject {
             // (measured on Qt 6.12).
             if (hunt._fromPublicHost(xhr, strict))
                 from = String(xhr.responseURL || "") || page;
-            // A body still streaming past the cap is cut. Never abort from
+            // A body streaming past the cap is given up. Never abort from
             // inside this handler: that has crashed plasmashell.
             if (xhr.readyState === xhr.LOADING)
                 Qt.callLater(function() { try { xhr.abort(); } catch (e) {} });
-            finish(text, from);
+            finish(text, from, xhr.readyState === xhr.DONE && xhr.status === 0);
         };
         guard = app._armXhrTimeout(xhr, hunt.pageTimeoutMs);
         try {
@@ -110,7 +140,8 @@ QtObject {
     // FaviconLogic.huntSettled says it has asked enough, and hands the best
     // real picture to onDone({url, size}), or null. A candidate on a
     // private host is skipped unasked, on both roads; strict as readPage's.
-    function probe(candidates, onDone, strict) {
+    // accepts(size), when given, says which pictures count at all.
+    function probe(candidates, onDone, strict, accepts) {
         var order = FaviconLogic.probeOrder(candidates);
         var found = [], asked = 0, next = 0;
         var step = function() {
@@ -118,20 +149,26 @@ QtObject {
             while (target === "" && next < order.length && !FaviconLogic.huntSettled(found, asked))
                 target = FaviconLogic.webUrlOrEmpty(order[next++]);
             if (target === "") {
-                Qt.callLater(function() { onDone(FaviconLogic.bestLogo(found)); });
+                hunt._later(function() { onDone(FaviconLogic.bestLogo(found)); });
                 return;
             }
             asked++;
             var channelPng = FaviconLogic.skyStationImage(target) && /\.png$/i.test(target)
                 && candidates.some(c => c?.kind === "station" && c.url === target);
-            _fetchImage(target, function(size, isImage) {
-                if (isImage) found.push({ url: target, size: size });
+            var got = function(size, isImage) {
+                if (isImage && (!accepts || accepts(size))) found.push({ url: target, size: size });
                 step();
-            }, strict === true, channelPng);
+            };
+            var take = function(worth) {
+                if (worth) _fetchImage(target, got, strict === true, channelPng);
+                else got(null, false);
+            };
+            if (hunt.headers) hunt.headers.look(target, "OnAir/2026.46", hunt.probeTimeoutMs, take);
+            else take(true);
         };
         // The settings page calls this from inside a directory request's
         // handler; the first picture is asked after it has returned.
-        Qt.callLater(step);
+        _later(step);
     }
 
     // The popup's whole hunt: what the page names and the well-known paths
@@ -143,13 +180,29 @@ QtObject {
     function huntHomepage(homepage, onDone, stationName, channelOnly) {
         // A station's own address that forwards to a landlord's page is read
         // as that page.
-        readPage(homepage, function(images, from) {
+        readPage(homepage, function(images, from, silent) {
+            // A server that answered nothing has no icons to hand out either:
+            // its well-known paths cost a wait each, 54 s for one dead station.
+            if (silent) { onDone(""); return; }
             var candidates = FaviconLogic.homepageCandidates(images, from || homepage, stationName);
             if (channelOnly) candidates = candidates.filter(c => c.kind === "station");
             probe(candidates, function(best) {
                 var tiny = best && FaviconLogic.logoRank(best.url, best.size) >= 4;
                 onDone(best && !tiny ? best.url : "");
             }, true);
+        }, true);
+    }
+
+    // For a logo that is there but poor, a tab icon or a strip: onDone(url)
+    // with a square icon of FaviconLogic.BETTER_SIDE or more that the
+    // homepage names and that opens at that size, "" for none. Icons only, a
+    // sharing picture is as often a photograph. Nobody clicked, so strict.
+    function squareIcon(homepage, onDone, stationName) {
+        readPage(homepage, function(images, from, silent) {
+            if (silent) { onDone(""); return; }
+            var candidates = FaviconLogic.homepageCandidates(images, from || homepage, stationName)
+                .filter(c => c.kind !== "share" && !FaviconLogic.tinyLogoUrl(c.url));
+            probe(candidates, function(best) { onDone(best ? best.url : ""); }, true, FaviconLogic.fillsSquare);
         }, true);
     }
 
@@ -169,13 +222,13 @@ QtObject {
     function _fetchImage(url, onDone, strict, channelPng) {
         var xhr = null, guard = null, settled = false;
         var finish = function(size, isImage) {
-            Qt.callLater(function() { onDone(size, isImage); });
+            hunt._later(function() { onDone(size, isImage); });
         };
         try {
-            xhr = _request();
+            xhr = _request(channelPng ? hunt.channelPngCap : hunt.imageCap, false, hunt.probeTimeoutMs);
             xhr.open("GET", url);
             xhr.responseType = "arraybuffer";
-            xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+            xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         } catch (e) {
             finish(null, false);
             return;

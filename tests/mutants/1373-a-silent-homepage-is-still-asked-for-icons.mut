@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A homepage that answered nothing is still asked for the well-known icon paths.
+
+history:
+  Six icon paths on a server that says nothing cost 7 s each on top of the
+  page's 12: 54 s for one dead station, and the rows behind it waited.
+
+target:
+  package/contents/ui/LogoHunt.qml
+
+find:
+              // its well-known paths cost a wait each, 54 s for one dead station.
+              if (silent) { onDone(""); return; }
+
+replace:
+              // its well-known paths cost a wait each, 54 s for one dead station.
+
+expect:
+  Killed by tests/qml/tst_logohunt.qml::test_a_silent_host_is_given_up_on_by_its_timer.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  With its entry deleted a running capture has no end the schedule tick would
+  hold it to.
+
+history:
+  Deleting the last programme while it records stopped the tick altogether,
+  and a stalled stream was recorded for as long as the line held.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          running: recSchedules.length > 0 || (engine.recording && engine._recScheduled)
+
+replace:
+          running: recSchedules.length > 0
+
+expect:
+  Killed by
+  tests/qml/tst_recordingengine.qml::test_a_capture_whose_entry_is_deleted_still_ends_at_its_time.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The level bars stay white over the ground that replaces a cover.
+
+history:
+  White bars were chosen against a picture darkened under them. The ground
+  behind a small logo is pale on a light theme, and they vanish into it.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  barColor: artImage.framed ? root.accentBrightText : artImage.status === Image.Ready ? "white" : root.accentBright
+
+replace:
+  barColor: artImage.status === Image.Ready ? "white" : root.accentBright
+
+expect:
+  Killed by tests/test_playing_logo.py::test_the_level_bars_stay_readable_over_a_framed_logo.
+  Line-neutral.

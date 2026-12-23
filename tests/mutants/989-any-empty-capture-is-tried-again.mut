@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every capture that left no file is taken for a refused container.
+
+history:
+  A dead station or a lapsed certificate leaves no file either, and another
+  container cures none of it. Only ffmpeg's own "Could not write header"
+  asks for the second go.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+             && /Could not write header|incorrect codec parameters|[Bb]itstream filter/.test(String(errors || ""))
+
+replace:
+             && true
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_an_empty_capture_nothing_refused_is_not_tried_again
+  and tests/qml/tst_reclogic.qml::test_a_container_that_refused_is_read_from_ffmpegs_words.
+  Line-neutral.

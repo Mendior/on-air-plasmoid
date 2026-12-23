@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The buffer a listener can go back in is taken off the disk as well.
+
+history:
+  The tap is the same for both, and only its first word says whether anybody
+  can come back for what was heard.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+      gone = KEPT_START if forgets else -1
+
+replace:
+      gone = KEPT_START
+
+expect:
+  Killed by
+  tests/test_relayserve.py::test_a_station_nobody_can_wind_back_leaves_the_disk_as_it_is_heard.

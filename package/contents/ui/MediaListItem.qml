@@ -30,7 +30,8 @@ PlasmaComponents3.ItemDelegate {
     // The row's editing furniture at all — off in Appearance gives the
     // width back to the station name. Settings can always reorder and
     // remove, so nothing becomes unreachable.
-    readonly property bool rowEditing: Plasmoid.configuration.showReorderHandles !== false
+    readonly property bool rowEditing: Plasmoid.configuration.simpleView !== true
+                                       && Plasmoid.configuration.showReorderHandles !== false
     // Three-quarter height on request (a Discuss ask, measured against the
     // asker's own words: "about 3/4 of the current height would be enough").
     // Most of the air in a row is padding, so the logo gives up less than
@@ -45,6 +46,11 @@ PlasmaComponents3.ItemDelegate {
     readonly property bool isLoading: listItem.isCurrent && !listItem.isBuffered
     readonly property bool isFav: root.isFavorite(model.name)
     readonly property bool isKeyboardCurrent: ListView.isCurrentItem && ListView.view && ListView.view.activeFocus
+    readonly property var list: ListView.view   // var: the station list has members a ListView does not
+    // Buttons that come and go take room only while the row is looked at, so
+    // at rest the name has it. Under 290 px it showed 4 to 7 letters.
+    readonly property bool revealed: hovered || isKeyboardCurrent || activeFocus || Kirigami.Settings.tabletMode
+                                     || removeButton.activeFocus || favButton.activeFocus || grabButton.activeFocus
 
     width: ListView.view
            ? ListView.view.width - ListView.view.leftMargin - ListView.view.rightMargin
@@ -56,6 +62,7 @@ PlasmaComponents3.ItemDelegate {
     // NOT text: — AbstractButton would parse '&' in station names ("R&B FM")
     // into stray Alt-mnemonic shortcuts; Accessible.name has no side effects.
     Accessible.name: model.name
+    Accessible.description: unavailable.visible ? i18n("Repeatedly unavailable") : ""
     Accessible.role: Accessible.Button
 
     // Play THIS row. The pointer reaches it through the TapHandler below;
@@ -70,8 +77,13 @@ PlasmaComponents3.ItemDelegate {
         refreshServer(listItem.targetIndex)
     }
     Keys.onPressed: (event) => {
-        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-            || event.key === Qt.Key_Space) {
+        // A row chosen with the arrows from the popup's header leaves Space as
+        // play and stop; on a row reached with Tab it presses the row.
+        if (event.key === Qt.Key_Space && listItem.list?.spaceIsPlay && !listItem.visualFocus) {
+            if (!event.isAutoRepeat) root.transport("PlayPause")
+            event.accepted = true
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                   || event.key === Qt.Key_Space) {
             listItem._activate()
             event.accepted = true
         }
@@ -152,8 +164,10 @@ PlasmaComponents3.ItemDelegate {
                 // deterministic tint instead of the neutral gray.
                 readonly property bool monogrammed: !listItem.isCurrent && mono !== ""
                                                     && faviconImage.status !== Image.Ready
+                // A see-through logo the colour of the theme gets a tray it can be read on.
                 color: listItem.isCurrent
                        ? root.accent
+                       : logoInk.plate !== "" ? logoInk.plate
                        : avatar.monogrammed
                          ? Qt.hsla(root.monogramHue(model.name) / 360, 0.45,
                                    avatar.darkTheme ? 0.28 : 0.85, 1)
@@ -168,18 +182,18 @@ PlasmaComponents3.ItemDelegate {
                 Behavior on color { ColorAnimation { duration: Kirigami.Units.shortDuration } }
                 Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutQuad } }
 
-                Image {
+                LogoImage {
                     id: faviconImage
                     anchors.fill: parent
                     anchors.margins: 1
                     // Decode at display size: a station's 512-pixel logo
                     // otherwise keeps a full-size texture per visible row.
-                    sourceSize.width: 64
-                    sourceSize.height: 64
+                    // At 300% it is drawn on 102 pixels, and 64 made a blur of it.
+                    sourceSize.width: 64 * Math.max(1, Screen.devicePixelRatio / 2)
+                    sourceSize.height: 64 * Math.max(1, Screen.devicePixelRatio / 2)
                     // Disk-cached copy when available (instant, offline-proof)
                     source: root.faviconSrc(model.favicon)
                     fillMode: Image.PreserveAspectFit
-                    asynchronous: true
                     smooth: true
                     // The logo STAYS under the pointer now — asked for in
                     // Discussions: the old hover state swapped the artwork
@@ -193,18 +207,22 @@ PlasmaComponents3.ItemDelegate {
                     // `source =` here would DESTROY the binding and pin this
                     // delegate off the disk cache for good. A REMOTE that
                     // errors too (dead host, moved file, a format nothing
-                    // decodes) asks the directory for the station's current
-                    // logo by identity, once per session.
+                    // decodes) rests in the logo book and asks the directory
+                    // for the station's current logo, once per session.
                     onStatusChanged: {
                         if (status !== Image.Error) return
                         if (model.favicon
                             && source.toString().indexOf("file://") === 0) {
                             root.faviconCacheBroken(model.favicon)
                         } else if (source.toString().indexOf("http") === 0) {
-                            root.faviconSelfHeal(model.hostname)
+                            logoBook.failed(root.faviconSrc(model.favicon))
+                            root.faviconSelfHeal(model.hostname, listItem.targetIndex, model.name, model.favicon)
                         }
                     }
+                    onGaveUp: logoBook.failed(root.faviconSrc(model.favicon))
                 }
+
+                LogoInk { id: logoInk; picture: faviconImage }
 
                 // The empty-state face: the station's initials in its own
                 // deterministic tint. The row number this replaced only ever
@@ -284,7 +302,7 @@ PlasmaComponents3.ItemDelegate {
                     width: parent.width * 0.55
                     height: parent.height * 0.55
                     source: {
-                        if (listItem.isCurrent && listItem.hovered)
+                        if (listItem.isCurrent && listItem.hovered && !root.fadeStopInProgress)
                             return "media-playback-stop"
                         return "media-playback-start"
                     }
@@ -318,6 +336,21 @@ PlasmaComponents3.ItemDelegate {
                     running: visible
                     visible: listItem.isLoading && !listItem.hovered
                 }
+            }
+        }
+
+        Kirigami.Icon {
+            id: unavailable
+            visible: !listItem.isCurrent && root.care.recurring(model.name, model.hostname)
+            source: "network-disconnect"
+            isMask: true
+            color: Kirigami.Theme.neutralTextColor
+            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+            Layout.preferredHeight: Layout.preferredWidth
+            HoverHandler { id: warningHover }
+            PlasmaComponents3.ToolTip {
+                text: i18n("Repeatedly unavailable")
+                visible: warningHover.hovered
             }
         }
 
@@ -370,9 +403,11 @@ PlasmaComponents3.ItemDelegate {
                         // longDuration is 0 when animations are disabled system-wide
                         running: trackName.passing
                         loops: 1
+                        // Comes when the pass is called off as well, and
+                        // the pointer may still be on a row that has grown.
                         onFinished: {
                             from = trackRect.width
-                            if (listItem.hovered) start()
+                            if (trackName.passing) start()
                         }
                         onStopped: {
                             from = 0
@@ -383,18 +418,100 @@ PlasmaComponents3.ItemDelegate {
             }
         }
 
+        // The reorder arrows retired: the live drag handle (and Ctrl+Up/Down
+        // for the keyboard) do the job.
+
+        // Trash button: remove station — two-step confirmation (red = "are you sure?")
+        ConfirmButton {
+            id: removeButton
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
+            Layout.alignment: Qt.AlignVCenter
+            // Keyboard-current row (or own focus) reveals the button too —
+            // visible:false items are skipped by Tab and screen readers
+            opacity: armed ? 1.0 : (listItem.revealed ? 0.6 : 0.0)
+            // Travels with the drag handle under one Appearance switch: the
+            // Discussions ask (2026-08) was "no reorder AND no delete in
+            // the widget, Settings does both" — the row's whole editing
+            // furniture, or none of it. A question already asked stays.
+            visible: listItem.rowEditing && (armed || listItem.revealed)
+            enabledState: opacity > 0
+            restingTip: i18n("Remove station from list")
+            // targetIndex (= originalIndex), NOT the delegate's filtered-list
+            // index — with a search filter active they point at different rows
+            onConfirmed: root.removeStation(listItem.targetIndex, model.name, model.hostname)
+
+            Behavior on opacity {
+                NumberAnimation { duration: Kirigami.Units.shortDuration }
+            }
+        }
+
+        CircleButton {
+            id: favButton
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
+            Layout.alignment: Qt.AlignVCenter
+            iconName: listItem.isFav ? "favorite" : "non-starred-symbolic"
+            iconScale: 0.55
+            checkable: true
+            checked: listItem.isFav
+            opacity: listItem.isFav ? 1.0
+                     : listItem.revealed ? 0.85 : (Plasmoid.configuration.simpleView === true ? 0.6 : 0.0)
+            // Shown on a favourite whatever the pointer does, at the same
+            // place: everything to its right is always there too.
+            visible: listItem.isFav || listItem.revealed || Plasmoid.configuration.simpleView === true
+            enabledState: opacity > 0
+            tooltipText: listItem.isFav ? i18n("Remove from favorites") : i18n("Add to favorites")
+            onClicked: root.toggleFavorite(model.name)
+
+            Behavior on opacity {
+                NumberAnimation { duration: Kirigami.Units.shortDuration }
+            }
+        }
+
+        // Grab the current track — only on the row that is actually playing,
+        // where "the song that's on" exists. It saves a trip to the Playing
+        // tab: hear something you like in the list, download it right here.
+        // The other rows give its room to the name; the avatar's bars already
+        // show which row is live.
+        CircleButton {
+            id: grabButton
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
+            Layout.alignment: Qt.AlignVCenter
+            readonly property bool hasTrack: root.trackTitle !== ""
+                || (root.title !== Plasmoid.title && root.title !== "")
+            iconName: root.downloading ? "view-refresh" : "download"
+            iconScale: 0.55
+            checked: root.downloading
+            checkedColor: root.accent
+            checkedIconColor: root.accentTextOn
+            opacity: (listItem.isCurrent && listItem.isBuffered) ? 0.9 : 0.0
+            visible: Plasmoid.configuration.simpleView !== true && listItem.isCurrent && listItem.isBuffered
+            enabledState: visible && opacity > 0 && !root.downloading && grabButton.hasTrack
+            tooltipText: root.downloading
+                         ? i18n("Downloading…")
+                         : grabButton.hasTrack
+                           ? i18n("Find and download this track (for offline listening)")
+                           : i18n("Waiting for track info…")
+            onClicked: root.downloadCurrentTrack()
+
+            Behavior on opacity {
+                NumberAnimation { duration: Kirigami.Units.shortDuration }
+            }
+        }
+
         // Drag handle: grab and drop the station anywhere in the list — one
         // config write per journey, where the arrows charged one per step.
-        // The arrows stay right next to it: they are the keyboard's and the
-        // screen reader's road, and some hands simply prefer them.
+        // Ctrl+Up and Ctrl+Down stay the keyboard's and the screen reader's
+        // road. It sits at the very end: the buttons that appear beside it
+        // would otherwise push it out from under the pointer.
         Item {
             id: dragHandle
             Layout.preferredWidth: Kirigami.Units.gridUnit * 1.6
             Layout.preferredHeight: Kirigami.Units.gridUnit * 1.6
             Layout.alignment: Qt.AlignVCenter
-            // Always in the layout while reorderable (opacity alone hides):
-            // popping in and out of existence shifted the row's content the
-            // moment the pointer arrived, so the target moved under it.
+            // Always in the layout while reorderable (opacity alone hides).
             // Tablet mode has no hover — the controls stay revealed there.
             // At rest the handle stays FAINTLY visible (the settings page
             // taught this): an affordance at opacity 0 is a feature nobody
@@ -424,12 +541,14 @@ PlasmaComponents3.ItemDelegate {
                 property string startName: ""
                 property string startHostname: ""
                 property int startVis: -1
+                property bool startFavorites: false
                 onPressed: {
                     const view = listItem.ListView.view
                     if (!view) return
                     startName = model.name
                     startHostname = model.hostname
                     startVis = model.index
+                    startFavorites = root.favoritesOnly
                     view.dragActive = true
                 }
                 onPositionChanged: (mouse) => {
@@ -477,7 +596,10 @@ PlasmaComponents3.ItemDelegate {
                     if (from < 0 || landing === from) return
                     var ok = false
                     if (commit) {
-                        ok = root.favoritesOnly
+                        // The list stands still under a held row, so the drop
+                        // is in the one it was taken from, whichever has been
+                        // asked for since.
+                        ok = startFavorites
                              ? root.moveFavoriteTo(startName,
                                                    ReorderLogic.commitSlot(from, landing))
                              : root.moveStationTo(from, startName, startHostname,
@@ -485,118 +607,6 @@ PlasmaComponents3.ItemDelegate {
                     }
                     if (!ok) view.model.move(landing, from, 1)
                 }
-            }
-        }
-
-        // The reorder arrows retired: the live drag handle (and Ctrl+Up/Down
-        // for the keyboard) do the job, and the two extra hover-slots were
-        // exactly what knocked the row's controls out of column alignment.
-
-        // Trash button: remove station — two-step confirmation (red = "are you sure?")
-        CircleButton {
-            id: removeButton
-            property bool armed: false
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
-            Layout.alignment: Qt.AlignVCenter
-            iconName: "edit-delete"
-            iconScale: 0.55
-            // Not checkable: two-step confirm button; armed is a visual state,
-            // not checkbox semantics.
-            checked: armed
-            checkedColor: "#E0463C"
-            checkedIconColor: "#FFFFFF"
-            // Keyboard-current row (or own focus) reveals the button too —
-            // visible:false items are skipped by Tab and screen readers
-            opacity: armed ? 1.0 : ((listItem.hovered || listItem.isKeyboardCurrent || activeFocus
-                                     || Kirigami.Settings.tabletMode) ? 0.6 : 0.0)
-            // Travels with the drag handle under one Appearance switch: the
-            // Discussions ask (2026-08) was "no reorder AND no delete in
-            // the widget, Settings does both" — the row's whole editing
-            // furniture, or none of it.
-            visible: listItem.rowEditing
-            enabledState: opacity > 0
-            tooltipText: armed
-                         ? i18n("Click again to confirm removal")
-                         : i18n("Remove station from list")
-            onClicked: {
-                if (!armed) {
-                    armed = true
-                    disarmTimer.restart()
-                } else {
-                    armed = false
-                    // targetIndex (= originalIndex), NOT the delegate's filtered-list
-                    // index — with a search filter active they point at different rows
-                    root.removeStation(listItem.targetIndex, model.name, model.hostname)
-                }
-            }
-
-            Timer {
-                id: disarmTimer
-                interval: 2500
-                repeat: false
-                onTriggered: removeButton.armed = false
-            }
-
-            Behavior on opacity {
-                NumberAnimation { duration: Kirigami.Units.shortDuration }
-            }
-        }
-
-        CircleButton {
-            id: favButton
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
-            Layout.alignment: Qt.AlignVCenter
-            iconName: listItem.isFav ? "favorite" : "non-starred-symbolic"
-            iconScale: 0.55
-            checkable: true
-            checked: listItem.isFav
-            opacity: listItem.isFav ? 1.0 : ((listItem.hovered || listItem.isKeyboardCurrent || activeFocus
-                                              || Kirigami.Settings.tabletMode) ? 0.85 : 0.0)
-            // Slot ALWAYS reserved (opacity hides, not visibility) — a
-            // collapsing star column was what left the drag handle and the
-            // buttons at different x on favourite vs plain rows.
-            visible: true
-            enabledState: opacity > 0
-            tooltipText: listItem.isFav ? i18n("Remove from favorites") : i18n("Add to favorites")
-            onClicked: root.toggleFavorite(model.name)
-
-            Behavior on opacity {
-                NumberAnimation { duration: Kirigami.Units.shortDuration }
-            }
-        }
-
-        // Grab the current track — only on the row that is actually playing,
-        // where "the song that's on" exists. It saves a trip to the Playing
-        // tab: hear something you like in the list, download it right here.
-        // The slot is reserved on every row (opacity gates it) so the columns
-        // stay aligned; it took the old always-collapsing speaker icon's place
-        // (the avatar's bars already show which row is live).
-        CircleButton {
-            id: grabButton
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
-            Layout.alignment: Qt.AlignVCenter
-            readonly property bool hasTrack: root.trackTitle !== ""
-                || (root.title !== Plasmoid.title && root.title !== "")
-            iconName: root.downloading ? "view-refresh" : "download"
-            iconScale: 0.55
-            checked: root.downloading
-            checkedColor: root.accent
-            checkedIconColor: root.accentTextOn
-            opacity: (listItem.isCurrent && listItem.isBuffered) ? 0.9 : 0.0
-            visible: true
-            enabledState: opacity > 0 && !root.downloading && grabButton.hasTrack
-            tooltipText: root.downloading
-                         ? i18n("Downloading…")
-                         : grabButton.hasTrack
-                           ? i18n("Find and download this track (for offline listening)")
-                           : i18n("Waiting for track info…")
-            onClicked: root.downloadCurrentTrack()
-
-            Behavior on opacity {
-                NumberAnimation { duration: Kirigami.Units.shortDuration }
             }
         }
     }

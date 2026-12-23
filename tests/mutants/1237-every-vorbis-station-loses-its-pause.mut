@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Take the pause from the Vorbis stations that were on the relay before.
+
+history:
+  A station at an .ogg address was on the relay and had a Pause long before the others
+  moved there.
+
+target:
+  package/contents/ui/KindLogic.js
+
+find:
+      return known === "ogg" && probeable(url) && !_vorbisMount(url) && roadBefore(url, brought) === "plain";
+
+replace:
+      return known === "ogg" && probeable(url);
+
+expect:
+  Killed by tests/qml/tst_kindlogic.qml test_only_the_known_kind_puts_a_station_on_the_relay
+  and tests/test_relay_roads.py::test_relay_roads. Line-neutral.

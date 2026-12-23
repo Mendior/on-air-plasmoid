@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The export carries on after a piece failed to write.
+
+history:
+  A piece lost to a full disk would leave a list with a hole in it, moved over
+  the listener's last good backup.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+                  if (exitCode === 0 && root._export.left.length > 0) {
+
+replace:
+                  if (root._export.left.length > 0) {
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_a_failed_piece_stops_the_export.

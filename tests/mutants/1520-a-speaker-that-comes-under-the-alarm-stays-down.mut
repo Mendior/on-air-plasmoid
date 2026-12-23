@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A speaker that turns up while the alarm rings is not raised.
+
+history:
+  A Bluetooth speaker switched on in the morning woke nobody at 6 %.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+          _giveBack();   // a speaker that was away when the group came up may be back
+          _ringSoon();
+
+replace:
+          _giveBack();   // a speaker that was away when the group came up may be back
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_a_speaker_that_turns_up_under_the_alarm_is_raised_too.

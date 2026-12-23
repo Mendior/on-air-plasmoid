@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave the pause out when a tap ends in an error.
+
+history:
+  The engine could not know that the listener had paused, so the tap it built in its place
+  was told to play.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  && playMusic.source.toString() === timeshift.relayUrl) {
+                  if (timeshift.relayPlaybackFell(Date.now(), playMusic.position, false, playMusic.playbackState === MediaPlayer.PausedState)) return;
+
+replace:
+                  && playMusic.source.toString() === timeshift.relayUrl) {
+                  if (timeshift.relayPlaybackFell(Date.now(), playMusic.position)) return;
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, which runs main.qml's own call and
+  wants both ends of the tap to say the same. Line-neutral.

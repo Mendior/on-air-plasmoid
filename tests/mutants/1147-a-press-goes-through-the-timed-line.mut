@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A press on the timed line reaches the row under it.
+
+history:
+  Laid over the list, the message let the press through: one meant for the
+  line hid a station or opened it, and on the Search page added one.
+
+target:
+  package/contents/ui/PressStop.qml
+
+find:
+      z: -1
+
+replace:
+      z: -1; enabled: false
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_a_press_on_the_timed_line_reaches_no_station_row
+  and tst_stationspage.qml::test_a_press_on_the_timed_line_adds_no_search_result.

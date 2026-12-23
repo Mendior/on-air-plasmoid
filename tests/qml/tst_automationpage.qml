@@ -202,4 +202,14 @@ TestCase {
         verify(retry.enabled)
         verify(timeshift.enabled)
     }
+
+
+    function test_the_buffer_box_is_named_for_a_screen_reader() {
+        open(false, false)
+        var buffer = find(page, function(it) {
+            return it.from === 5 && it.to === 240 && it.hasOwnProperty("valueFromText")
+        })
+        verify(buffer !== null, "the Buffer up to box was not found on the page")
+        compare(buffer.Accessible.name, "Buffer up to")
+    }
 }

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The larger view starts from the size that would cut the logo to fill.
+
+history:
+  The view grows out of the picture on the page. With the logo shown whole
+  there, a start at the filling size made it jump 12% before growing.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                          whole: fullRepresentation._artIsLogo
+
+replace:
+                          whole: false
+
+expect:
+  Killed by tests/test_playing_logo.py::test_the_larger_view_opens_from_the_picture_as_the_page_shows_it.
+  Line-neutral.

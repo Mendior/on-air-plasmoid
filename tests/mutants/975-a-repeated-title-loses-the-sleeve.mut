@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Qt's repeat of a padded title throws away the sleeve's address.
+
+history:
+  Qt reports an ICY title again without the StreamUrl that came with it.
+  The fuller record is kept only while the repeat equals the shown title,
+  so both have to lose their stray spaces the same way.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              var cleaned = TrackLogic.tidyTitle(t);
+
+replace:
+              var cleaned = String(t).replace(/\t/g, " ").trim();
+
+expect:
+  Killed by tests/test_station_title.py::test_a_title_is_shown_and_parsed_without_stray_spaces.

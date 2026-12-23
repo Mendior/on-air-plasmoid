@@ -5,6 +5,7 @@
 // remembered where.
 import QtQuick
 import QtTest
+import QtMultimedia
 
 import "../../package/contents/ui" as Ui
 import "../../package/contents/ui/KindLogic.js" as KL
@@ -31,7 +32,10 @@ TestCase {
             }
             function nextSeq() { return ++seqN; }
             property string _icyUrlFile: "/run/user/1000/arp-icy-src-7"
+            property int _icyUrlGen: 1
+            property bool fadeStopInProgress: false
             property string _previewUrl: ""
+            property int _previewSeq: 0
             property bool _wantsPlaying: true
             property bool _tsPaused: false
             property bool lapsed: false
@@ -47,13 +51,30 @@ TestCase {
             property string currentStationFavicon: "https://logo.example/l.png"
             property var started: []
             property var engine: null
+            property var player: null
+            property int releases: 0
+            function tsReleaseDirect() { releases++; player.source = ""; }
             // Whether the relay was still armed when the start was made.
-            function startWithFade(station) { started.push({ hostname: station.hostname, name: station.name, favicon: station.favicon, armed: engine.relay }); }
+            function startWithFade(station) { started.push({ hostname: station.hostname, name: station.name, favicon: station.favicon, armed: engine.relay, unasked: station.automated === true }); }
         }
     }
 
     Component { id: cfgComp; QtObject { property string servers: "[]"; property string streamKinds: "{}" } }
-    Component { id: playerComp; QtObject { property url source; signal playbackStateChanged() } }
+    Component {
+        id: playerComp
+        QtObject {
+            property url source
+            property var metaData
+            property real position: 0
+            signal playbackStateChanged()
+            function decoded(container, codec) {
+                metaData = { value: function(key) {
+                    if (key === MediaMetaData.FileFormat) return container;
+                    if (key === MediaMetaData.AudioCodec) return codec;
+                } };
+            }
+        }
+    }
 
     Component {
         id: engineComp
@@ -63,9 +84,15 @@ TestCase {
             property string streamUrl: ""
             property var armed: []
             property bool refuse: false
-            function armRelay(url, name, nowMs, ogg) {
+            property bool firstPlayer: false
+            property double blockedUntil: 0
+            property var sounded: []
+            function tapSounded(source) { sounded.push(source); }
+            function relayRetryAt(url) { return blockedUntil; }
+            function armRelay(url, name, nowMs, ogg, first) {
                 armed.push({ url: url, name: name, ogg: ogg });
                 if (refuse) return false;
+                firstPlayer = first === true;
                 relay = true; active = true; streamUrl = url;
                 return true;
             }
@@ -85,6 +112,7 @@ TestCase {
         r.cfg.servers = JSON.stringify([row]);
         r.player.source = flac;
         r.app.engine = r.engine;
+        r.app.player = r.player;
         r.k = kindComp.createObject(tc, { app: r.app, cfg: r.cfg, engine: r.engine, player: r.player });
         return r;
     }
@@ -119,6 +147,18 @@ TestCase {
         compare(r.app.execLog.length, n + 1)
         verify(r.app.execLog[n].indexOf(": SK_RUN;") === 0)
         verify(r.k.handleExec(r.app.execLog[n], word))
+    }
+
+    // The engine keeps a relay that has sounded from being given up for a
+    // drop in its first minute. The position moves only while sound does.
+    function test_sound_is_reported_to_the_engine() {
+        var r = rig("ogg");
+        r.player.source = "http://127.0.0.1:34567/";
+        compare(r.engine.sounded.length, 0, "a source alone is not sound")
+        r.player.position = 400;
+        compare(r.engine.sounded, ["http://127.0.0.1:34567/"])
+        r.player.position = 0;
+        compare(r.engine.sounded.length, 1, "a player back at zero has not sounded again")
     }
 
     function test_it_says_so_while_its_question_stands() {
@@ -170,7 +210,7 @@ TestCase {
         r.k.start(flac, "Rock", "");
         answer(r, "ogg-flac\n");
         var n = r.app.execLog.length;
-        // Ogg FLAC: the relay at once. Any other kind: plain. No question.
+        // Anything in Ogg: the relay at once. Any other kind: plain. No question.
         compare(r.k.start(flac, "Rock", ""), true)
         compare(r.app.execLog.length, n)
         compare(r.k.known(flac), "ogg-flac")
@@ -181,10 +221,10 @@ TestCase {
             compare(r.app.execLog.length, n)
             compare(r.k.known(flac), kinds[i])
         }
-        // Vorbis or Opus: the road it had, plain for a saved row at a bare
-        // address and the relay for an audition with a label.
+        // Vorbis or Opus: the relay too, for a saved row at a bare address
+        // as for an audition with a label.
         r.cfg.streamKinds = KL.mapWith("{}", flac, "ogg");
-        compare(r.k.start(flac, "Rock", ""), false)
+        compare(r.k.start(flac, "Rock", ""), true)
         compare(r.k.start(flac, "Rock", "OGG"), true)
         compare(r.app.execLog.length, n)
     }
@@ -215,6 +255,377 @@ TestCase {
         compare(r.app.execLog.length, 2)
         r.k._waitOver();
         compare(r.app.execLog.length, 2, "one wait asked twice")
+    }
+
+    function test_unlabelled_ogg_flac_is_confirmed_once() {
+        var r = rig();
+        compare(r.k.start(flac, "Rock", ""), false)
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.app.execLog.length, 0)
+        plays(r);
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.app.execLog.length, 1)
+        answer(r, "ogg-flac");
+        compare(r.engine.armed, [{ url: flac, name: "Rock", ogg: true }])
+        compare(r.k.start(flac, "Rock", ""), true)
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.app.execLog.length, 2)
+    }
+
+    function test_the_player_normalises_the_host_but_the_relay_gets_the_original_url_data() {
+        return ["confirmed", "one listener", "blocked", "different path", "different query"]
+            .map(function(tag) { return { tag: tag }; });
+    }
+
+    function test_the_player_normalises_the_host_but_the_relay_gets_the_original_url(data) {
+        var r = rig();
+        var url = "https://StReAm.example.org:8443/Live?key=AbC%2fD";
+        if (data.tag === "blocked") r.engine.blockedUntil = Date.now() + 20000;
+        compare(audition(r, url, ""), false)
+        plays(r);
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.app.execLog.length, 1)
+        verify(r.app.execLog[0].includes(url))
+        compare(r.k.holdDirectAudio, data.tag !== "blocked")
+        if (data.tag === "different path") r.player.source = url.replace("Live", "live");
+        if (data.tag === "different query") r.player.source = url.replace("AbC", "abc");
+        answer(r, data.tag === "one listener" ? "" : "ogg-flac");
+        if (data.tag === "blocked") {
+            compare(r.engine.armed.length, 0)
+            verify(r.k.retryStalledPreview(r.engine.blockedUntil))
+        }
+        var moved = data.tag !== "different path" && data.tag !== "different query";
+        compare(r.app.releases, moved ? 1 : 0)
+        compare(r.engine.armed.map(function(a) { return a.url; }), moved ? [url] : [])
+        verify(!r.k.holdDirectAudio)
+    }
+
+    function test_only_the_relay_is_heard_on_the_first_ogg_flac_start_data() {
+        return ["confirmed", "one connection", "refused arm", "other format", "bad answer",
+                "write failed", "missing helper path", "stale source", "stale generation",
+                "decoder corrected"].map(function(tag) { return { tag: tag }; });
+    }
+
+    function test_only_the_relay_is_heard_on_the_first_ogg_flac_start(data) {
+        var r = rig();
+        r.k.start(flac, "Rock", "");
+        compare(r.k.holdDirectAudio, false)
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.k.holdDirectAudio, true)
+        if (data.tag === "missing helper path") r.app._icyUrlFile = "";
+        plays(r);
+        if (data.tag === "missing helper path") {
+            compare(r.k.holdDirectAudio, false)
+            return;
+        }
+        if (data.tag === "refused arm") r.engine.refuse = true;
+        if (data.tag === "stale source") r.player.source = other;
+        if (data.tag === "stale generation") r.app._icyUrlGen++;
+        if (data.tag === "decoder corrected") r.player.decoded(MediaFormat.MP3, MediaFormat.AudioCodec.MP3);
+        var current = !["stale source", "stale generation", "decoder corrected"].includes(data.tag);
+        compare(r.k.holdDirectAudio, current)
+        var responses = { "confirmed": "ogg-flac", "refused arm": "ogg-flac", "other format": "other", "bad answer": "invalid" };
+        if (data.tag === "write failed") r.k.handleExec(r.app.execLog[0], "");
+        else answer(r, responses[data.tag] || "");
+        var switched = ["confirmed", "one connection"].includes(data.tag);
+        compare(r.app.releases, switched ? 1 : 0)
+        compare(r.engine.firstPlayer, switched)
+        compare(r.k.holdDirectAudio, false, "direct playback must be available after a failed handoff")
+    }
+
+    // Off the socket such a station stood silent for 28 to 39 s at every new song.
+    function test_an_unlabelled_vorbis_or_opus_station_moves_to_the_relay_data() {
+        var rows = [];
+        for (const codec of [["vorbis", MediaFormat.AudioCodec.Vorbis], ["opus", MediaFormat.AudioCodec.Opus]]) {
+            for (const tag of ["confirmed", "one connection", "refused arm", "other format", "bad answer", "write failed"])
+                rows.push({ tag: codec[0] + " / " + tag, codec: codec[1], how: tag });
+        }
+        return rows;
+    }
+
+    function test_an_unlabelled_vorbis_or_opus_station_moves_to_the_relay(data) {
+        var r = rig();
+        compare(r.k.start(flac, "Rock", ""), false)
+        r.player.decoded(MediaFormat.Ogg, data.codec);
+        verify(r.k.holdDirectAudio, "the direct player is silent until it is known where the start goes")
+        plays(r);
+        compare(r.app.execLog.length, 1)
+        if (data.how === "refused arm") r.engine.refuse = true;
+        if (data.how === "write failed") r.k.handleExec(r.app.execLog[0], "");
+        else answer(r, { "confirmed": "ogg", "refused arm": "ogg", "other format": "other", "bad answer": "invalid" }[data.how] || "");
+        var moved = data.how === "confirmed" || data.how === "one connection";
+        verify(!r.k.holdDirectAudio)
+        compare(r.app.releases, moved ? 1 : 0, "the start moves once, with the direct player let go")
+        compare(r.engine.armed.length, moved || data.how === "refused arm" ? 1 : 0)
+        compare(r.engine.firstPlayer, moved)
+        if (moved) {
+            compare(r.engine.armed[0], { url: flac, name: "Rock", ogg: true })
+            compare(r.k.known(flac), "ogg")
+            var asked = r.app.execLog.length;
+            compare(r.k.start(flac, "Rock", ""), true, "the next start goes to the relay at once")
+            compare(r.app.execLog.length, asked, "and asks nothing")
+        }
+    }
+
+    // A relay that died at birth is not tried again for ten minutes. These two
+    // play right off the socket until the song changes, so nothing mutes them.
+    function test_a_vorbis_station_is_not_muted_while_its_relay_cools_down() {
+        var r = rig();
+        r.engine.blockedUntil = Date.now() + 20000;
+        r.k.start(flac, "Rock", "")
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.Vorbis);
+        verify(!r.k.holdDirectAudio)
+        plays(r);
+        compare(r.app.execLog.length, 0)
+    }
+
+    function test_unlabelled_plain_streams_make_no_extra_connection() {
+        var r = rig();
+        plays(r);
+        var formats = [[MediaFormat.FLAC, MediaFormat.AudioCodec.FLAC],
+                       [MediaFormat.MP3, MediaFormat.AudioCodec.MP3],
+                       [MediaFormat.AAC, MediaFormat.AudioCodec.AAC],
+                       [MediaFormat.Ogg, MediaFormat.AudioCodec.Unspecified],
+                       [undefined, undefined]];
+        for (const pair of formats) {
+            compare(r.k.start(flac, "Rock", ""), false)
+            r.player.decoded(pair[0], pair[1]);
+            compare(r.k.holdDirectAudio, false)
+        }
+        for (const source of ["https://example.org/hls.m3u8", "https://example.org/list.pls", "file:///test.ogg", ""]) {
+            r.player.source = source;
+            compare(r.k.start(source, "Rock", ""), false)
+            r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        }
+        compare(r.app.execLog.length, 0)
+        compare(r.engine.armed.length, 0)
+    }
+
+    function test_stalled_preview_retries_its_own_blocked_relay_data() {
+        return ["current", "known", "single", "early", "stopped", "same URL chosen again",
+                "new source", "new generation", "changed codec", "fading", "parked", "other format"]
+                .map(function(tag) { return { tag: tag }; });
+    }
+
+    function test_blocked_format_hints_wait_for_decoder_probe_and_stall_data() {
+        var rows = [];
+        for (const hint of ["label", "suffix"]) {
+            for (const order of ["decoder first", "probe first"]) {
+                for (const result of ["ogg-flac", "", "flac", "ogg", "other", "malformed"]) {
+                    rows.push({ tag: [hint, order, result || "single"].join(" / "), hint: hint, order: order, result: result });
+                }
+            }
+        }
+        return rows;
+    }
+
+    function test_blocked_format_hints_wait_for_decoder_probe_and_stall(data) {
+        var r = rig();
+        var url = data.hint === "suffix" ? flac + ".flac" : flac;
+        r.engine.blockedUntil = Date.now() + 20000;
+        r.engine.refuse = true;
+        verify(audition(r, url, data.hint === "label" ? "FLAC" : ""))
+        verify(!r.engine.armRelay(url, "Heard", Date.now(), true, true))
+        plays(r);
+        if (data.order === "decoder first") r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        verify(!r.k.blockedPreview)
+        verify(!r.k.holdDirectAudio, "the usable direct decoder must play during the cooldown")
+        answer(r, data.result);
+        if (data.order === "probe first") {
+            verify(!r.k.blockedPreview, "the directory label and probe alone cannot speak for the direct decoder")
+            r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        }
+        var eligible = data.result === "ogg-flac" || data.result === "";
+        compare(r.k.blockedPreview, eligible)
+        compare(r.engine.armed.length, 1, "a probe must not re-arm a cooling relay")
+        compare(r.app.execLog.length, 2, "one lookup per start")
+        verify(!r.k.retryStalledPreview(r.engine.blockedUntil - 1))
+        r.engine.refuse = false;
+        compare(r.k.retryStalledPreview(r.engine.blockedUntil), eligible)
+        compare(r.app.releases, eligible ? 1 : 0)
+    }
+
+    function test_a_late_decoder_cannot_revive_a_stopped_or_replaced_hinted_preview_data() {
+        var rows = [];
+        for (const change of ["stopped", "same address picked again", "new source", "decoder changed"]) {
+            for (const order of ["decoder first", "probe first"]) {
+                rows.push({ tag: change + " / " + order, change: change, order: order });
+            }
+        }
+        return rows;
+    }
+
+    function test_a_late_decoder_cannot_revive_a_stopped_or_replaced_hinted_preview(data) {
+        var r = rig();
+        r.engine.blockedUntil = Date.now() + 20000;
+        r.engine.refuse = true;
+        verify(audition(r, flac, "FLAC"))
+        verify(!r.engine.armRelay(flac, "Heard", Date.now(), true, true))
+        plays(r);
+        r.k._waitOver();
+        if (data.order === "decoder first") r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        else answer(r, "");
+        if (data.change === "stopped") r.app._previewUrl = "";
+        if (data.change === "same address picked again") r.app._previewSeq++;
+        if (data.change === "new source") r.player.source = other;
+        if (data.change === "decoder changed") r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.Opus);
+        else if (data.order === "probe first") r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        if (data.order === "decoder first") answer(r, "ogg-flac");
+        r.engine.refuse = false;
+        verify(!r.k.retryStalledPreview(r.engine.blockedUntil))
+        compare(r.app.releases, 0)
+        compare(r.engine.armed.length, 1)
+    }
+
+    function test_a_cooldown_ending_during_the_probe_does_not_interrupt_the_playing_preview() {
+        var r = rig();
+        r.engine.blockedUntil = Date.now() + 20000;
+        r.engine.refuse = true;
+        verify(audition(r, flac, "FLAC"))
+        verify(!r.engine.armRelay(flac, "Heard", Date.now(), true, true))
+        plays(r);
+        r.engine.blockedUntil = r.k._startAt + 1;
+        wait(10);
+        r.engine.refuse = false;
+        answer(r, "ogg-flac");
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.engine.armed.length, 1)
+        verify(r.k.blockedPreview)
+        verify(r.k.retryStalledPreview(Date.now()))
+        compare(r.app.releases, 1)
+    }
+
+    function test_a_blocked_ogg_address_checks_the_direct_decoder_only_once() {
+        var r = rig(), url = flac + ".ogg";
+        r.engine.blockedUntil = Date.now() + 20000;
+        r.engine.refuse = true;
+        verify(audition(r, url, ""))
+        verify(!r.engine.armRelay(url, "Heard", Date.now(), true, true))
+        plays(r);
+        compare(r.app.execLog.length, 0)
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        answer(r, "");
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        verify(r.k.blockedPreview)
+        compare(r.engine.armed.length, 1)
+        compare(r.app.execLog.length, 2)
+    }
+
+    function test_preview_remembers_its_confirmed_format_after_its_own_writer_fails() {
+        var r = rig();
+        audition(r, flac, "");
+        plays(r);
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        answer(r, "ogg-flac");
+        compare(r.app.releases, 1)
+        r.engine.blockedUntil = Date.now() + 20000;
+        r.engine._relayBirthDeathUrl = flac;
+        r.engine._relayBirthDeathAt = Date.now();
+        r.engine.disarm();
+        r.app._icyUrlGen++;
+        r.player.source = flac;
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.k.known(flac), "")
+        verify(r.k.blockedPreview)
+        verify(r.k.retryStalledPreview(r.engine.blockedUntil))
+        compare(r.app.releases, 2)
+    }
+
+    function test_stalled_preview_retries_its_own_blocked_relay(data) {
+        var r = rig();
+        if (data.tag === "known") r.cfg.streamKinds = KL.mapWith("{}", flac, "ogg-flac");
+        r.engine.blockedUntil = Date.now() + 20000;
+        r.engine.refuse = true;
+        audition(r, flac, "");
+        plays(r);
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        if (data.tag !== "known") answer(r, data.tag === "single" ? "" : data.tag === "other format" ? "other" : "ogg-flac");
+        compare(r.k.blockedPreview, data.tag !== "other format")
+        var before = r.engine.armed.length;
+        switch (data.tag) {
+        case "stopped": r.app._previewUrl = ""; break;
+        case "same URL chosen again": r.app._previewSeq++; break;
+        case "new source": r.player.source = other; break;
+        case "new generation": r.app._icyUrlGen++; break;
+        case "changed codec": r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.Opus); break;
+        case "fading": r.app.fadeStopInProgress = true; break;
+        case "parked": r.app._tsPaused = true; break;
+        }
+        r.engine.refuse = false;
+        var now = r.engine.blockedUntil - (data.tag === "early" ? 1 : 0);
+        var expected = ["current", "known", "single"].includes(data.tag);
+        compare(r.k.retryStalledPreview(now), expected)
+        compare(r.engine.armed.length, before + (expected ? 1 : 0))
+        compare(r.app.releases, expected ? 1 : 0)
+        if (expected) verify(!r.k.retryStalledPreview(now + 60000))
+    }
+
+    function test_only_the_same_live_decoder_may_yield_its_connection_data() {
+        return ["one listener", "relay refused", "another source", "new generation",
+                "paused", "stopped", "lapsed", "fading", "lost codec", "invalid answer"]
+                .map(function(tag) { return { tag: tag }; });
+    }
+
+    function test_a_saved_codec_hint_reuses_its_pending_probe_on_a_single_listener_stream() {
+        var r = rig("FLAC");
+        compare(r.k.start(flac, "Rock", ""), false)
+        plays(r);
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.app.execLog.length, 1)
+        answer(r, "");
+        compare(r.app.releases, 1)
+        compare(r.engine.firstPlayer, true)
+        compare(r.cfg.streamKinds, "{}")
+    }
+
+    function test_only_the_same_live_decoder_may_yield_its_connection(data) {
+        var r = rig();
+        r.k.start(flac, "Rock", "");
+        plays(r);
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        var word = "";
+        switch (data.tag) {
+        case "relay refused": r.engine.refuse = true; break;
+        case "another source": r.player.source = other; break;
+        case "new generation": r.app._icyUrlGen++; break;
+        case "paused": r.app._tsPaused = true; break;
+        case "stopped": r.app._wantsPlaying = false; break;
+        case "lapsed": r.app.lapsed = true; break;
+        case "fading": r.app.fadeStopInProgress = true; break;
+        case "lost codec": r.player.decoded(MediaFormat.MP3, MediaFormat.AudioCodec.MP3); break;
+        case "invalid answer": word = "bad header"; break;
+        }
+        answer(r, word);
+        var moves = data.tag === "one listener";
+        compare(r.app.releases, moves ? 1 : 0)
+        compare(r.engine.firstPlayer, moves)
+        compare(r.engine.armed.length, moves || r.engine.refuse ? 1 : 0)
+        compare(r.k.start(flac, "Rock", ""), moves)
+        compare(r.cfg.streamKinds, "{}", "unconfirmed headers must stay out of saved settings")
+    }
+
+    function test_decoder_notifications_during_station_change() {
+        var r = rig();
+        plays(r);
+        r.k.start(flac, "Rock", "");
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.app.execLog.length, 1)
+        r.k.handleExec(r.app.execLog[0], "__SK_URL_OK__");
+        var old = r.app.execLog[1];
+        r.k.start(other, "Other", "");
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.app.execLog.length, 2, "metadata still belongs to the old source")
+        verify(r.k.handleExec(old, "ogg-flac"))
+        compare(r.k.known(flac), "")
+        r.player.source = other;
+        // Even a late signal attributed to the new source cannot move it
+        // when the new station's actual header identifies plain audio.
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.app.execLog.length, 3)
+        answer(r, "other");
+        r.player.decoded(MediaFormat.Ogg, MediaFormat.AudioCodec.FLAC);
+        compare(r.app.execLog.length, 4)
+        compare(r.engine.armed.length, 0)
     }
 
     function test_a_question_that_waits_is_asked_only_of_the_start_still_standing() {
@@ -311,9 +722,10 @@ TestCase {
         var w = rig("ogg");
         w.k.start(flac, "Rock", ""); plays(w);
         verify(w.k.handleExec(w.app.execLog[0], "__SK_URL_FAIL__\n"))
-        compare(w.app.execLog.length, 1)
+        verify(!w.k.busy, "a failed write blocks loudness measurement")
+        verify(w.app.execLog[1].indexOf(": SK_RM;") === 0)
         verify(w.k.handleExec(w.app.execLog[0], "__SK_URL_OK__\n"))
-        compare(w.app.execLog.length, 1, "a question that failed was taken up again")
+        verify(w.app.execLog[2].indexOf(": SK_RM;") === 0, "a question that failed was taken up again")
         // The write's answer delivered twice runs one helper, and the
         // helper's answer delivered twice moves the player once.
         w = rig("ogg");
@@ -542,6 +954,7 @@ TestCase {
             compare(r.app.started[0].hostname, other)
             compare(r.app.started[0].name, "Heard")
             compare(r.app.started[0].favicon, "https://logo.example/l.png")
+            verify(r.app.started[0].unasked, "going back to the plain start would lift a mute")
             // The relay is down before the plain start is made, or that
             // start would keep the arm and the tap would take the player back.
             compare(r.engine.disarmed, 1)
@@ -590,7 +1003,7 @@ TestCase {
         compare(r.k.start(other, "Heard", "FLAC"), false)
     }
 
-    function test_vorbis_and_opus_are_never_moved() {
+    function test_vorbis_and_opus_are_never_moved_while_they_play() {
         // An audition the directory files as OGG: on the relay, and it stays.
         var r = rig();
         compare(audition(r, other, "OGG"), true)
@@ -603,14 +1016,15 @@ TestCase {
         var n = r.app.execLog.length;
         compare(r.k.start(other, "Heard", "OGG"), true)
         compare(r.app.execLog.length, n)
-        // The same stream as a saved row at a bare address: plain, as it was.
+        // The same stream as a saved row at a bare address: the start that
+        // asked stays plain, and the next one is on the relay.
         r = rig("ogg");
         compare(r.k.start(flac, "Rock", ""), false)
         answer(r, "ogg\n");
         compare(r.engine.armed.length, 0)
         compare(r.app.started.length, 0)
         n = r.app.execLog.length;
-        compare(r.k.start(flac, "Rock", ""), false)
+        compare(r.k.start(flac, "Rock", ""), true)
         compare(r.app.execLog.length, n)
         // Ogg FLAC on the relay already: nothing to do but remember.
         r = rig();

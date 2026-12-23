@@ -132,12 +132,16 @@ function commitVerdict(byUuid, oldBase, newBase, exactName) {
     return exactName === true ? "permanent" : "stopgap";
 }
 
-// Two spellings of one address. The scheme, a trailing slash, letter case
-// and blanks around a pasted address are noise; the click and vote lookup
-// folds an address the same way.
+// A name search may turn up two broadcasters in the same country. Before
+// playing a result automatically, require the same evidence as for saving it.
+function verifiedStation(savedUrl, row) {
+    return commitVerdict(false, stationHome(savedUrl), stationHome(row.url), row.exact) === "permanent";
+}
+
+// Settings and directory searches identify a station by the same address.
+// A mount or query can distinguish two channels by letter case.
 function addrKey(u) {
-    return (u || "").toString().trim()
-           .replace(/^https?:\/\//i, "").replace(/\/$/, "").toLowerCase();
+    return SearchLogic.urlKey(u);
 }
 
 // Does a row edited by hand in the settings still name the station its
@@ -422,6 +426,10 @@ function uuidRung(reply, orig, firstOnly, logoGate, profile) {
     try { rows = JSON.parse(reply.responseText); } catch (e) { return null; }
     if (!Array.isArray(rows)) return null;
     var row = rows[0];
+    if (profile?.uuid && rows.length) {
+        if (rows.length !== 1 || typeof row?.stationuuid !== "string") return null;
+        if (row.stationuuid.toLowerCase() !== String(profile.uuid).toLowerCase()) return null;
+    }
     if (!row || String(row.lastcheckok) !== "1") return [];
     if (!firstOnly && otherCodec(row) && SearchLogic.audioMatches(profile, {codec: "FLAC"})) return [];
     var fav = logoGate(row.favicon);
@@ -444,28 +452,29 @@ function uuidCountry(reply) {
 // can be reloaded while the listener's chosen country and codec are needed.
 function repairRun(seq, orig, name, station) {
     return {seq: seq, orig: orig, name: name, cc: "", favicon: station.favicon || "",
-            profile: {name: name, hostname: orig, codec: station.codec || "", country: station.country || ""},
-            answered: false, candidates: [], nameSearched: false, rows: [], kin: 0};
+            profile: {name: name, hostname: orig, uuid: station.uuid || "",
+                      codec: station.codec || "", country: station.country || ""},
+            uuidAnswered: !station.uuid, nameAnswered: false, unverified: false, tried: false,
+            candidates: [], nameSearched: false, rows: [], kin: 0, kinUnavailable: false};
 }
 
-// The ladder ran empty and no rung ever heard from the directory: every
-// mirror down, or a login portal's page where the list should be. That is
-// not the directory saying the station is gone, and the ten-minute lookup
-// lock must not stand on it: with the default three knocks (30 + 60 + 120 s,
-// all inside the lock) a play pressed before the Wi-Fi was up bounced every
-// one off the lock and the order ended with the new address one question
-// away. The lock was also the only thing holding the telling to one in ten
-// minutes where a stream buffers and dies, because every buffer resets the
-// backoff count. So the stamp remembers the telling instead: above zero a
-// moment that holds the lock, below zero minus the moment the listener was
-// told the directory is out of reach, zero asked in silence.
-// Contract: null when the directory did answer (today's road), else
-// { stamp, say }. Only the first give-up of an outage speaks.
+// Called only after all the candidates failed. An empty UUID reply says
+// nothing about the name lookup and vice versa. A timeout on either makes
+// the result inconclusive, so the next retry can still find a new address.
+function lookupFailure(run) {
+    if (run.kinUnavailable) return "directory";
+    if (!run.uuidAnswered || !run.nameAnswered) return "directory";
+    if (run.tried) return "failed";
+    return run.unverified ? "unverified" : "missing";
+}
+
+// A negative stamp remembers the last warning without blocking a lookup.
+// Only the first failure speaks, even if a brief play reset the retry count.
 function unheard(answered, attempts, prior, nowMs) {
     if (answered === true) return null;
     var first = (attempts | 0) === 0;
     var ago = prior < 0 ? nowMs + prior : -1;
-    if (ago >= 0 && ago < 600000) return { stamp: first ? -prior : prior, say: false };
+    if (ago >= 0 && ago < 600000) return { stamp: prior, say: false };
     return first ? { stamp: -nowMs, say: true } : { stamp: 0, say: false };
 }
 
@@ -480,8 +489,8 @@ function lockHolds(stamp, nowMs) {
 // letter case, a trailing slash and blanks around a pasted address are
 // noise. The scheme is not: a TLS port that closed leaves the plain one,
 // and that is a move the list has to learn. Nor is the path's case, which
-// an Icecast mount means. addrKey folds both, for the questions where a
-// person retyped an address; this is the one for "did the station move".
+// an Icecast mount means. addrKey groups HTTP and HTTPS renditions for
+// station identity. A successful move between them still changes the door.
 // Contract: false for anything that is not an http(s) address, so two
 // empty addresses are never the same door.
 function sameDoor(a, b) {

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Ask whether the failed address is the upgraded one in the player's spelling only.
+
+history:
+  An upgrade with %3d or %20 in its address that would not open was never traded back for the
+  saved address: the station went on to the heal road with the dead upgrade still cached.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  StreamLogic.savedSpelling(src, root._currentResolvedUrl) !== root._currentResolvedUrl
+
+replace:
+  src !== root._currentResolvedUrl
+
+expect:
+  Killed by tests/test_address_spelling.py::test_address_spelling
+  (a_better_bitrate_that_will_not_open, the respelled upgrades). Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A homepage's sharing picture may replace a poor logo.
+
+history:
+  og:image is as often a photograph of the studio as a logo. A small logo that
+  names the station is not swapped for a photo.
+
+target:
+  package/contents/ui/LogoHunt.qml
+
+find:
+                  .filter(c => c.kind !== "share" && !FaviconLogic.tinyLogoUrl(c.url));
+
+replace:
+                  .filter(c => !FaviconLogic.tinyLogoUrl(c.url));
+
+expect:
+  Killed by tests/qml/tst_logohunt.qml::test_nothing_less_than_a_square_icon_is_taken.

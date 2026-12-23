@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Ignore the port if the writer has already finished.
+history:
+  An HTTP server sent 45 seconds of audio before the player got its port.
+  The file held the whole programme but the station stayed silent.
+target:
+  package/contents/ui/TimeshiftEngine.qml
+find:
+  const canServe = relay && !shifted && (active || bufferedStart);
+replace:
+  const canServe = relay && !shifted && active;
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_fast_stream_finishes_before_the_player_gets_its_port.
+  Line-neutral.

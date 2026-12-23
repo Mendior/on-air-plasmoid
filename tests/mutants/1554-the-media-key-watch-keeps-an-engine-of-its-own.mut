@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  One engine lives as long as the widget, and keeps every name sent after it.
+
+history:
+  Plasma adds the name of every finished command to every executable DataSource
+  that is alive and never takes it out.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+      CommandRunner {
+          id: mprisCmdReader
+
+replace:
+      P5Support.DataSource {
+          id: mprisCmdReader; engine: "executable"; connectedSources: []
+
+expect:
+  Killed by tests/test_command_runner.py::test_only_the_runner_makes_a_command_engine.

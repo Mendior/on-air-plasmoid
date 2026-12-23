@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station that was looked up and then overtaken still counts as the one on.
+
+history:
+  Play on a playlist station, Stop before its sound, the alarm starts another:
+  the old address stayed behind, and Apply on the settings page moved the mark
+  and the name back to it, or silenced the alarm when its row was gone.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  on_ResolveCallSeqChanged: _lookingUp = ""   // overtaken by a newer start, a stop or a park
+
+replace:
+  on_ResolveCallSeqChanged: {}
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads. Line-neutral.

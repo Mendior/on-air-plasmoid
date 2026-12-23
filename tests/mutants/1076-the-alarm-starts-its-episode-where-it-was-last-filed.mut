@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The second the episode stood at is not saved before the wake-up starts it again.
+
+history:
+  The start reads its bookmark before it hands the old one over, so the episode
+  went back to where it was last saved.
+
+target:
+  package/contents/ui/AlarmEngine.qml
+
+find:
+                  app._podHandoff();
+                  app.playPodcastEpisode(furl,
+
+replace:
+                  app.playPodcastEpisode(furl,
+
+expect:
+  Killed by tests/qml/tst_alarmengine.qml, in test_the_alarm_starts_its_episode_over_the_same_one.

@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Egon Greenberg
 // SPDX-License-Identifier: LGPL-2.0-or-later
 import QtQuick
-import org.kde.plasma.plasma5support as P5Support
 import "PodcastLogic.js" as PodcastLogic
 
-P5Support.DataSource {
+CommandRunner {
     id: directory
-    engine: "executable"
-    connectedSources: []
 
     property string scriptPath: decodeURIComponent(Qt.resolvedUrl("directorysearch.py").toString().substring(7))
     property int generation: 0

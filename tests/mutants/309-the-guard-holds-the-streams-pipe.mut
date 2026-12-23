@@ -14,10 +14,10 @@ target:
   package/contents/ui/SlideLogic.js
 
 find:
-  "bash " + q(a.guardPath) + " watch \"$$\" \"$PPID\" \"$fp\" </dev/null >/dev/null 2>&1 3<&- & "
+  + " </dev/null >/dev/null 2>&1 3<&- & " : "")
 
 replace:
-  "bash " + q(a.guardPath) + " watch \"$$\" \"$PPID\" \"$fp\" >/dev/null 2>&1 3<&- & "
+  + " >/dev/null 2>&1 3<&- & " : "")
 
 expect:
   Killed by tests/qml/tst_slidelogic.qml::test_the_writer_looks_before_it_cuts_and_never_names_the_address.

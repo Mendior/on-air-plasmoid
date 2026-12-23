@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The Add dialog is not asked again after the popup wrote the list.
+
+history:
+  A station the popup had just moved to the address being typed could be added
+  a second time.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+              ReorderLogic.reconcileModel(stationsModel, rows.map(DoorLogic.normalize), top, current));
+          _rebuilt(was);
+
+replace:
+              ReorderLogic.reconcileModel(stationsModel, rows.map(DoorLogic.normalize), top, current));
+          void was;
+
+expect:
+  Killed by
+  tests/qml/tst_stationspage.qml::test_a_station_moved_to_the_address_being_typed_is_seen.

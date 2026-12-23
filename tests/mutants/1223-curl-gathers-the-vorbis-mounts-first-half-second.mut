@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let curl buffer what it passes to the Vorbis mount's FFmpeg.
+
+history:
+  curl hands a pipe whole buffers, which is half a second and more of a 128 kbps stream.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+              writer += " --no-buffer" + once;
+
+replace:
+              writer += once;
+
+expect:
+  Killed by tests/test_intense_clock.py::test_the_first_half_second_of_vorbis_or_opus_is_in_the_buffer_as_it_arrives.
+  Line-neutral.

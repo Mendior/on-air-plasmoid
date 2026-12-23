@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The song title takes two lines however short the page is.
+
+history:
+  With fonts at 200% an episode with chapters did not fit the default popup,
+  even with the cover gone.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+    return pageHeight >= lineHeight * 9 ? 2 : 1;
+
+replace:
+    return 2;
+
+expect:
+  Killed by tests/test_playing_page_fits.py::test_the_playing_page_fits_the_default_popup.

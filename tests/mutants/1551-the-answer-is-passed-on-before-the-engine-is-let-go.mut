@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A handler that sends the same command again is told it is still out, and the run is lost.
+
+history:
+  Plasma adds the name of every finished command to every executable DataSource
+  that is alive and never takes it out.
+
+target:
+  package/contents/ui/CommandRunner.qml
+
+find:
+          disconnectSource(sourceName)
+          newData(sourceName, data)
+
+replace:
+          newData(sourceName, data)
+          disconnectSource(sourceName)
+
+expect:
+  Killed by tests/test_command_runner.py::test_the_runner_keeps_its_contract, in
+  test_the_same_command_asked_again_from_the_handler.

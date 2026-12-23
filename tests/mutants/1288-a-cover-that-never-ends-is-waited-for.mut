@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The picture on the Playing page has no time limit, so a cover address that
+  is really a stream is downloaded for as long as the song stands.
+
+history:
+  The rows of the lists had the limit and the page's own picture did not: the
+  station's stream came in twice, once as sound and once as its own logo.
+
+target:
+  package/contents/ui/CoverImage.qml
+
+find:
+          running: cover.status === Image.Loading
+
+replace:
+          running: false
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_logo_that_never_ends_is_let_go and
+  tests/test_playing_logo.py::test_a_song_cover_that_never_ends_gives_way_to_the_logo.
+  Line-neutral.

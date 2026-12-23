@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A list from the popup is taken while rows of the old one still come in.
+
+history:
+  The page fills a long list a piece at a time, and the pieces still waiting
+  would be appended after the popup's list, doubling its stations.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+              // Rows still to come in would land after the popup's list.
+              stationFill.finish();
+
+replace:
+              // Rows still to come in would land after the popup's list.
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_a_popup_write_while_the_list_fills_brings_no_row_twice.

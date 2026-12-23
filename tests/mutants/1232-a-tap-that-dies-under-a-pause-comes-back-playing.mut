@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Build the tap again under a listener's pause instead of parking there.
+
+history:
+  A listener paused behind the live edge and the tap died. The relay came back with a new
+  tap that was told to play, and the radio started on its own.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (paused === true && shifted) {
+
+replace:
+          if (paused === true && shifted && !shifted) {
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml
+  test_a_tap_that_dies_under_a_pause_behind_live_leaves_a_park and
+  tests/test_relay_roads.py::test_relay_roads. Line-neutral.

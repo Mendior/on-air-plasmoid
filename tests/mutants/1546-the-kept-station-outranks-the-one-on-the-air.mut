@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The setting names the row even while another station is on.
+
+history:
+  A station that moved keeps its old address in the setting until the next
+  Play, and its name may be on another row too.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (_currentOrigUrl === "" && lastPlay >= 0) lastPlay = TransportLogic
+
+replace:
+          if (lastPlay >= 0) lastPlay = TransportLogic
+
+expect:
+  Killed by tests/test_last_station.py::test_last_station, in
+  test_the_one_on_the_air_is_not_mistaken_for_its_namesake.

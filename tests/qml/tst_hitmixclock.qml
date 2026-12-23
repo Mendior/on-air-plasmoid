@@ -73,6 +73,20 @@ TestCase {
         compare(clock.options(20000, opened + 60250), "");
     }
 
+    // The title read carries this range in its name. Two reads of one playback differ by
+    // milliseconds, and each difference was one more name for the panel's engines to keep.
+    function test_one_playback_is_asked_about_in_the_same_words() {
+        clock.open(station, "/tmp/buffer-9.mka", opened);
+        verify(clock.accept(host.last, "1700000021.625 1700000021.625", opened + 800));
+        var first = clock.options(20000, opened + 20250);
+        compare(clock.options(25000, opened + 25262), first);
+        compare(clock.options(30000, opened + 30180), first);
+        verify(clock.options(30000, opened + 31250) !== first, "a stall of a second is news");
+        clock.open(station, "/tmp/buffer-10.mka", opened);
+        verify(clock.accept(host.last, "1700000021.625 1700000021.625", opened + 800));
+        compare(clock.options(20000, opened + 20200), " --air-delay 19.575 21.575");
+    }
+
     function test_redirected_station_and_one_unavailable_anchor() {
         clock.open(station.replace("https:", "http:"), "", opened);
         verify(host.last.indexOf(": HLS_CLOCK;") === 0);

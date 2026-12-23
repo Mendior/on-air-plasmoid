@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Selecting a playlist leaves the muted decoder of the previous station open.
+
+history:
+  While loading the new playlist, a probe of the old Ogg FLAC station
+  finished and started the old relay under the new selection.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (streamKind.holdDirectAudio) tsReleaseDirect();
+          var home = (station.hostname || "").toString();
+
+replace:
+          var home = (station.hostname || "").toString();
+
+expect:
+  Killed by test_invariants::test_selecting_a_playlist_retires_a_held_direct_decoder_before_the_lookup.

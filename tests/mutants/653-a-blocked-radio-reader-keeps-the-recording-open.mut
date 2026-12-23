@@ -11,10 +11,10 @@ target:
   package/contents/ui/RecordingEngine.qml
 
 find:
-          var stopSignal = StreamLogic.streamFormat(_recUrl, true) === "hls" ? " kill -KILL \"$p\";"
+          var stopSignal = _recIsHls(_recUrl) ? " kill -KILL \"$p\";"
 
 replace:
-          var stopSignal = StreamLogic.streamFormat(_recUrl, true) === "hls" ? " kill -TERM \"$p\";"
+          var stopSignal = _recIsHls(_recUrl) ? " kill -TERM \"$p\";"
 
 expect:
   Killed by tests/test_hls_capture.py::test_stop_while_the_next_segment_is_blocked[original]. Line-neutral.

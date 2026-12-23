@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A redirect into private space is followed.
+history:
+  A directory row's homepage could point the question at the listener's router.
+target:
+  package/contents/ui/HeaderLogic.js
+find:
+      if (HostGuard.isPrivateHost(host) && host !== HostGuard.hostOf(asked)) {
+replace:
+      if (host === "") {
+expect:
+  Killed by tests/qml/tst_headerlogic.qml::test_private_space_is_entered_only_where_the_question_already_was and
+  tests/test_header_ask.py::test_a_header_question_reaches_no_private_address.

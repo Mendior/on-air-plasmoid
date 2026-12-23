@@ -32,6 +32,7 @@
 // 600, which is 157 MB.
 
 import QtQuick
+import org.kde.kirigami as Kirigami
 import org.kde.ksvg as KSvg
 
 import "CoverLogic.js" as CoverLogic
@@ -42,6 +43,19 @@ Item {
     // The picture covers this item in its own shape and is cut by it. An
     // item given the picture's shape, as the larger view's is, shows it whole.
     property url source
+    // A station's logo is not a cover: it is shown whole in its own shape, at
+    // most twice its own pixels, with LogoFrame around it.
+    property bool logo: false
+    property color accent: Kirigami.Theme.highlightColor
+    // How many of the screen's pixels one unit here is. The tests give their own.
+    property real ratio: Screen.devicePixelRatio
+    // For a picture drawn far below the pixels it was read at.
+    property bool mipmap: false
+    // The logo leaves part of this item empty.
+    readonly property bool framed: logo && img.status === Image.Ready
+        && CoverLogic.framed(img.implicitWidth, img.implicitHeight, width, height, ratio)
+    // A station's own picture is read once and kept.
+    property bool keeps: logo
     property bool prepared: false
     property bool preparedDrawing: false
     readonly property CoverBytes _reader: unknown.item as CoverBytes
@@ -55,6 +69,7 @@ Item {
     readonly property size natural: Qt.size(img.implicitWidth, img.implicitHeight)
     // The tests' way to what is drawn.
     readonly property alias _image: img
+    readonly property alias _frame: frame
 
     readonly property string _address: source.toString()
     // The shape of a drawing, 0 by 0 for a raster or while it is not known.
@@ -66,7 +81,13 @@ Item {
     readonly property var _box: CoverLogic.box(_shape.width, _shape.height, 600)
     readonly property url _next: _networkDrawing && (sketch.status === Image.Null || sketch.status === Image.Loading)
         ? "" : displaySource
+    // An address can turn out to be a stream, which Qt reads for as long as the
+    // server plays it. Clearing the source is what closes the connection, so
+    // after a minute the owner is told to let the address rest (LogoImage).
+    property int patienceMs: 60000
+    signal gaveUp()
     onSourceChanged: img.source = ""
+    on_AddressChanged: if (patience.running) patience.restart()
     on_NextChanged: Qt.callLater(loadPicture)
     on_MeasuredChanged: Qt.callLater(loadPicture)
 
@@ -80,10 +101,16 @@ Item {
     }
     clip: true
 
+    Timer {
+        id: patience
+        interval: cover.patienceMs
+        running: cover.status === Image.Loading
+        onTriggered: cover.gaveUp()
+    }
     Loader {
         id: unknown
         active: !cover.prepared && CoverLogic.unknownRemote(cover._address)
-        sourceComponent: CoverBytes { address: cover._address }
+        sourceComponent: CoverBytes { address: cover._address; keep: cover.keeps }
     }
 
     KSvg.Svg {
@@ -98,9 +125,18 @@ Item {
         sourceSize: Qt.size(16, 16)
         asynchronous: true
     }
+    Loader {
+        id: frame
+        anchors.fill: parent
+        active: cover.logo && img.status === Image.Ready
+        sourceComponent: LogoFrame { picture: img; accent: cover.accent; ground: cover.framed }
+    }
     Image {
         id: img
-        readonly property real k: CoverLogic.coverScale(implicitWidth, implicitHeight, cover.width, cover.height)
+        readonly property real k: cover.logo
+            ? CoverLogic.largerScale(implicitWidth, implicitHeight, cover.width, cover.height, cover.ratio)
+            : CoverLogic.coverScale(implicitWidth, implicitHeight, cover.width, cover.height)
+        mipmap: cover.mipmap
         anchors.centerIn: parent
         width: implicitWidth * k
         height: implicitHeight * k

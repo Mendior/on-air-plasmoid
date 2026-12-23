@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A read that stopped at the limit is handed on as a whole answer.
+history:
+  The first 256 KiB of an endless stream parsed as a playlist name a
+  nonsense address to play.
+target:
+  package/contents/ui/HeaderAsk.qml
+find:
+              if (said.status === 0 || said.failed || (said.cut && !keepHead)) {
+replace:
+              if (said.status === 0 || said.failed) {
+expect:
+  Killed by tests/test_header_ask.py::test_an_endless_page_picture_or_list_is_let_go.

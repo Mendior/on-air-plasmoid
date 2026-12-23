@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station's own name at the end of its titles is shown as part of the song.
+
+history:
+  Estonian stations send "Artist - Title - Station"; the station is no part
+  of the song.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+          shown = [t].concat(parts.slice(edition ? 3 : 2).filter(part => !_stationTag(part, station))).join(" - ");
+
+replace:
+          shown = [t].concat(parts.slice(edition ? 3 : 2)).join(" - ");
+
+expect:
+  Killed by tests/qml/tst_tracklogic.qml, in the case
+  test_the_song_line_loses_no_part. Line-neutral.

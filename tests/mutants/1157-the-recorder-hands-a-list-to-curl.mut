@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The recorder no longer opens a .pls or .m3u, and curl records the list.
+
+history:
+  A remembered move onto a list played, because the player opens lists, and
+  the programme set for that station was never recorded.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          if (!PlaylistLogic.isWrapper(address)) {
+
+replace:
+          if (true) {
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_station_saved_as_a_list_can_be_scheduled.

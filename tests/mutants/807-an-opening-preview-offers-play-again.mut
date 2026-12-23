@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Offer Play on a search result that is waiting for its playlist.
+history:
+  A second press on a slow playlist requested the same address twice and
+  started the player after the listener tried to stop it.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+  readonly property bool isPreviewing: root.bigFace !== "play" && root._isAuditionedStation(model.name, model.url, model.rbUuid)
+replace:
+  readonly property bool isPreviewing: (isPlaying() || root._casting) && root._isAuditionedStation(model.name, model.url, model.rbUuid)
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search. Line-neutral.

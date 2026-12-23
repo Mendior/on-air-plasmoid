@@ -10,6 +10,66 @@ import "../../package/contents/ui/FaviconLogic.js" as FL
 TestCase {
     name: "FaviconLogic"
 
+    function test_network_icons_follow_verified_station_streams() {
+        const sky = "https://sky.ee/favicon-96x96.png"
+        const duo = "https://raadioduo.pleier.ee/favicons/duo/apple-touch-icon.png"
+        const retro = "https://sky.ee/storage/radio-stations/2026/03/Station-Icon-1024x1024-1.png"
+        const relax = "https://sky.ee/storage/radio-stations/2025/12/Relax-FM-1.png"
+        const gold = "https://assets.radioplayer.org/233/233132/600/600/mbhluvhd.png"
+        const hitmix = "https://assets.radioplayer.org/233/233133/600/600/mbhlw4al.png"
+        const atma = "https://atma.fm/static/img/logo-new.png"
+        const edge = "https://edge02.cdn.bitflip.ee:8888/RETRO"
+        const ticket = "https://le03.euddn.net/" + "a".repeat(352) + "/"
+        const own = "https://art.example/custom.png"
+        const rows = [
+            ["Retro FM Estonia", edge + "?_i=123", sky, retro],
+            ["Retro FM", "https://stream.skymedia.ee/live/RETRO", sky, retro],
+            ["Retro FM Estonia", "https://stream.skymedia.ee/live/RETRO_AAC", "https://sky.ee/favicon.ico", retro],
+            ["Retro FM - Jõulud", "https://stream.skymedia.ee/live/RetroJ6ulud", "https://sky.ee/favicon.ico", "https://sky.ee/favicon.ico"],
+            ["Relax FM Eesti", "https://stream.relaxfm.ee/relax", sky, relax],
+            ["Duo Gold (Estonia)", ticket + "kuld.aac", duo, gold],
+            ["Duo GreatestHits (Estonia)", ticket + "hitmix.aac", duo, hitmix],
+            ["Duo Hitmix", ticket + "DHM_hitmix.aac", "", hitmix],
+            ["Atma FM 1", "https://atma.fm/channel1", "", atma],
+            ["Atma FM 2", "https://atma.fm/channel2", "", atma],
+            ["REYFM - #original", "https://listen.reyfm.de/original_192kbps.mp3",
+             "https://www.reyfm.de/_nuxt/icons/icon_64x64.88ab9f.png", "https://rey.fm/icons/apple-touch-icon.png"],
+            ["REYFM - #original", "https://listen.reyfm.de/original_192kbps.mp3",
+             "", "https://rey.fm/icons/apple-touch-icon.png"],
+            [".977 Country", "https://playerservices.streamtheworld.com/api/livestream-redirect/977_COUNTRY_SC",
+             "", "https://hitsradio.com/assets/public/images/open_logo.png"],
+            [".977 Country", "https://playerservices.streamtheworld.com/api/livestream-redirect/977_OTHER_SC", "", ""],
+            ["Ретро FM", "http://retroserver.streamr.ru:8043/retro256.mp3",
+             "https://play.google.com/favicon.ico", "https://retrofm.ru/favicon.ico"],
+            ["Ретро FM", "http://retroserver.streamr.ru:8043/retro256.mp3", "", "https://retrofm.ru/favicon.ico"],
+            ["DFM Дискач 90-х", "https://dfm-disc90.hostingradio.ru/disc9096.aacp", "", "https://dfm.ru/icon.png"],
+            ["Other tenant", edge, sky, sky],
+            ["Retro FM Estonia", edge + "?channel=other", sky, sky],
+            ["Duo Gold", ticket + "hitmix.aac", duo, duo],
+            ["Other", "https://atma.fm/channel10", "", ""]
+        ]
+        for (const [name, stream, old, expected] of rows) {
+            compare(FL.stationLogo(name, stream, old), expected, stream)
+            compare(FL.stationLogo(name, stream, own), own, "custom logo for " + stream)
+        }
+        const saved = [{name: "Retro FM Estonia", hostname: edge, favicon: sky}]
+        compare(FL.cacheLogoUrls(saved).sort(), [retro, sky].sort())
+        verify(!FL.useCachedStationLogos(saved, {}, {}))
+        compare(saved[0].favicon, sky)
+        const cached = {}; cached[retro] = true
+        verify(FL.useCachedStationLogos(saved, cached, {}))
+        compare(saved[0].favicon, retro)
+        verify(!FL.useCachedStationLogos(saved, cached, {}))
+    }
+
+    function test_logo_donor_keeps_mount_and_query_case() {
+        const logo = "https://a.example/channel.png"
+        const row = {name: "B", url: "http://RADIO.example/Music?ch=Live", favicon: logo}
+        compare(FL.pickFavicon([row], "a", norm, "https://radio.example/music?ch=Live", 30), "")
+        compare(FL.pickFavicon([row], "a", norm, "https://radio.example/Music?ch=live", 30), "")
+        compare(FL.pickFavicon([row], "a", norm, "https://radio.example/Music?ch=Live", 30), logo)
+    }
+
     readonly property string clubRoot: "https://radioclub80.cl/logo.php?file="
     readonly property string clubHost: "https://stream.radioclub80.cl:"
     readonly property string clubIcon: "https://www.radioclub80.cl/brand/radioclub80-icon.png"
@@ -1681,5 +1741,135 @@ TestCase {
         var b = FL.monogramHue("Sky Plus")
         var c = FL.monogramHue("Raadio Kuku")
         verify(!(a === b && b === c))
+    }
+
+    // ── cacheCommands: the logo cache's shell work ────────────────────────
+
+    function addresses(count, tail) {
+        const map = {}
+        for (let i = 0; i < count; i++)
+            map[("00000000000000000000000000000000" + i).slice(-32)] = "https://logos.example/" + i + tail
+        return map
+    }
+
+    function sizeInBytes(s) { return encodeURIComponent(s).replace(/%[0-9A-F]{2}/g, "x").length }
+
+    function test_a_short_list_is_one_command_each() {
+        const both = FL.cacheCommands(addresses(3, "/logo.png"))
+        compare(both[0].length, 1)
+        compare(both[1].length, 1)
+        verify(both[0][0].startsWith(": FAV_LIST;"))
+        verify(both[1][0].startsWith(": FAV_SYNC;"))
+        verify(both[1][0].endsWith("true"))
+    }
+
+    function test_every_command_fits_in_one_sh_argument() {
+        // A Cyrillic path is two bytes a letter: counted in characters these
+        // commands would look half their size.
+        const map = addresses(4000, "/эмблема-радиостанции.png")
+        const both = FL.cacheCommands(map)
+        verify(both[1].length > 1)
+        for (const command of both[0].concat(both[1]))
+            verify(sizeInBytes(command) < 100000, "a command of " + sizeInBytes(command) + " bytes")
+        const listed = both[0].join("").match(/\b0{20}\d{12}(?= )/g)
+        compare(listed.length, 4000)
+        const fetched = both[1].join("").match(/fetch \d{32} /g)
+        compare(fetched.length, 4000)
+        compare(new Set(fetched).size, 4000)
+    }
+
+    function test_an_address_is_quoted_for_the_shell() {
+        const both = FL.cacheCommands({"abc": "https://a.example/o'neil.png"})
+        verify(both[1][0].indexOf("fetch abc 'https://a.example/o'\\''neil.png'; ") >= 0)
+    }
+
+    function test_an_address_no_command_could_carry_is_left_out() {
+        const map = addresses(2, "/logo.png")
+        map["ffffffffffffffffffffffffffffffff"] = "https://a.example/" + "x".repeat(200000)
+        const both = FL.cacheCommands(map)
+        compare(both[1].length, 1)
+        verify(sizeInBytes(both[1][0]) < 100000)
+        compare(both[1][0].match(/fetch \d{32} /g).length, 2)
+    }
+
+    function test_a_failed_logo_rests_for_ten_minutes() {
+        const url = "http://logo.example/a.png"
+        const book = FL.logoFailures({}, [url], 1000000)
+        compare(FL.logoToAsk(book, url, 1000000), "")
+        compare(FL.logoToAsk(book, url, 1000000 + 10 * 60 * 1000 - 1), "")
+        compare(FL.logoToAsk(book, url, 1000000 + 10 * 60 * 1000), url)
+        compare(FL.logoToAsk(book, "http://logo.example/b.png", 1000000), "http://logo.example/b.png")
+    }
+
+    function test_only_a_network_address_rests() {
+        const book = FL.logoFailures({}, ["file:///tmp/a.png", "", "view-media-track"], 1000)
+        compare(Object.keys(book).length, 0)
+    }
+
+    function test_the_logo_book_keeps_the_newest_failures_only() {
+        const urls = []
+        for (let i = 0; i < 1000; i++) urls.push("http://logo.example/" + i)
+        const book = FL.logoFailures({}, urls, 1000)
+        compare(Object.keys(book).length, 256)
+        compare(FL.logoToAsk(book, "http://logo.example/999", 1001), "")
+        compare(FL.logoToAsk(book, "http://logo.example/0", 1001), "http://logo.example/0")
+    }
+
+    function test_a_forgiven_logo_is_asked_again() {
+        const book = FL.logoFailures({}, ["http://a.example/x", "http://b.example/y"], 1000)
+        const after = FL.logoForgiven(book, "http://a.example/x")
+        compare(FL.logoToAsk(after, "http://a.example/x", 1001), "http://a.example/x")
+        compare(FL.logoToAsk(after, "http://b.example/y", 1001), "")
+    }
+
+    function test_which_logo_is_worth_bettering_data() {
+        return [
+            { tag: "tab icon", w: 32, h: 32, thin: true },
+            { tag: "just under", w: 63, h: 63, thin: true },
+            { tag: "64 px", w: 64, h: 64, thin: false },
+            { tag: "strip", w: 125, h: 36, thin: true },
+            { tag: "over two to one", w: 201, h: 100, thin: true },
+            { tag: "two to one", w: 128, h: 64, thin: false },
+            { tag: "tall", w: 100, h: 300, thin: true },
+            { tag: "sharing banner", w: 1200, h: 630, thin: false }
+        ]
+    }
+    function test_which_logo_is_worth_bettering(data) {
+        compare(FL.isThin({ width: data.w, height: data.h }), data.thin)
+    }
+
+    function test_a_logo_that_tells_no_size_is_left_alone() {
+        compare(FL.isThin(null), false)
+        compare(FL.fillsSquare(null), false)
+    }
+
+    function test_what_may_take_its_place_data() {
+        return [
+            { tag: "180 square", w: 180, h: 180, fits: true },
+            { tag: "128 square", w: 128, h: 128, fits: true },
+            { tag: "127", w: 127, h: 127, fits: false },
+            { tag: "square enough", w: 160, h: 140, fits: true },
+            { tag: "banner", w: 1200, h: 630, fits: false },
+            { tag: "tall", w: 200, h: 400, fits: false }
+        ]
+    }
+    function test_what_may_take_its_place(data) {
+        compare(FL.fillsSquare({ width: data.w, height: data.h }), data.fits)
+    }
+
+    // After a page that answered nothing: no guessed path on that server,
+    // whatever the port or the spelling; what someone named is still asked.
+    function test_a_silent_server_is_not_asked_for_guessed_icons() {
+        const c = (url, kind) => ({ url: url, kind: kind })
+        const all = [c("https://home.example/listed.png", "page"),
+                     c("https://home.example/apple-touch-icon.png", "guess"),
+                     c("http://HOME.example:8000/favicon.ico", "host"),
+                     c("http://stream.example/favicon.ico", "host"),
+                     c("https://www.google.com/s2/favicons?domain=home.example&sz=128", "guess"),
+                     c("https://cdn.example/logo.png", "current")]
+        compare(FL.offSilentHost(all, "https://home.example/about").map(x => x.url),
+                ["https://home.example/listed.png", "http://stream.example/favicon.ico",
+                 "https://www.google.com/s2/favicons?domain=home.example&sz=128",
+                 "https://cdn.example/logo.png"])
     }
 }

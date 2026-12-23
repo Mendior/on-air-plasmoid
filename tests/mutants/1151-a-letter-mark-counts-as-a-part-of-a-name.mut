@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A word read from a mark counts as a part of a longer name, so "P!nk" passes
+  for Pink Floyd when the song titles agree.
+
+history:
+  Once "P!nk" read as "Pink", the rule that lets a part of a name through with
+  the song would have put a Pink Floyd sleeve on her "Time". "pnk" never met
+  "pink floyd" before, and it must not now.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+          if (!respelled) part = 1;
+
+replace:
+          part = 1;
+
+expect:
+  Killed by tests/qml/tst_artpick.qml::test_a_letter_mark_does_not_make_two_songs_one.

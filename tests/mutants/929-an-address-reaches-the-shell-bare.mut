@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The shell expands the address on its way to curl.
+history:
+  Directory addresses are written by strangers: $(...) in one would run.
+target:
+  package/contents/ui/HeaderLogic.js
+find:
+  " 4<<'ONAIR_URL'"
+replace:
+  " 4<<ONAIR_URL"
+expect:
+  Killed by tests/qml/tst_headerlogic.qml::test_no_word_from_outside_can_run and
+  tests/test_header_ask.py::test_the_address_reaches_curl_whole_and_runs_nothing.

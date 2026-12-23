@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A question asked about one show's alarm is answered on the next show.
+
+history:
+  The clock button stays on screen when the show changes. A click on it there took
+  away an alarm nobody had been asked about.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  onAlarmIdxChanged: armed = false
+
+replace:
+  onAlarmIdxChanged: {}
+
+expect:
+  Killed by tests/test_confirm_delete.py, in test_an_alarm_or_a_schedule_is_removed_on_the_second_click.

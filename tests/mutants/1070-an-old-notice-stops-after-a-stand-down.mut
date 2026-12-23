@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The Stop on a ringing notice outlives the ring it was sent for.
+
+history:
+  The notice stays in the history. Pressed after the listener has stopped the
+  alarm and put on a station of their own, it stops that station.
+
+target:
+  package/contents/ui/AlarmEngine.qml
+
+find:
+          _ring++;
+          _alarmFallbackArmed = false;
+
+replace:
+          _alarmFallbackArmed = false;
+
+expect:
+  Killed by tests/qml/tst_alarmengine.qml, in test_an_old_notice_stops_nothing_started_later.

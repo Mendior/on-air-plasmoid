@@ -61,9 +61,9 @@ def original(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-def _commands(tmp_path: Path, url: str, output: Path, window: int = 60) -> tuple[str, str]:
+def _commands(tmp_path: Path, url: str, output: Path, window: int = 60, once: bool = False) -> tuple[str, str]:
     options = {"url": url, "dirPath": str(tmp_path), "cfgPath": str(tmp_path / "stream.cfg"), "outPath": str(output),
-               "pidPath": str(tmp_path / "writer.pid"), "needKiB": 1, "windowSec": window, "seq": 1}
+               "pidPath": str(tmp_path / "writer.pid"), "needKiB": 1, "windowSec": window, "seq": 1, "once": once}
     harness = tmp_path / "tst_clock.qml"
     harness.write_text(f'''import QtQuick
 import QtTest
@@ -283,6 +283,41 @@ def test_stop_during_listener_limit_cancels_the_retry(tmp_path: Path, original: 
         assert not output.exists()
 
 
+@pytest.mark.parametrize(("code", "reason"), [(503, "Service Unavailable"), (404, "Not Found")])
+def test_the_first_writer_asks_a_refusing_station_once(tmp_path: Path, original: Path, code: int, reason: str) -> None:
+    # curl asked again after every two seconds of a 503 and the tap held the
+    # player all the while: sixty requests and two minutes before the direct road.
+    output = tmp_path / "buffer.ogg"
+    with _limited_station([(code, reason)], original.read_bytes()) as (url, calls):
+        (tmp_path / "stream.cfg").write_text(f'url = "{url}"')
+        cmd, stop = _commands(tmp_path, url, output, once=True)
+        with subprocess.Popen(["sh", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as writer:
+            try:
+                answer, _ = writer.communicate(timeout=6)
+            except subprocess.TimeoutExpired:
+                _run("sh", "-c", stop)
+                answer, _ = writer.communicate(timeout=5)
+    assert len(calls) == 1
+    assert answer.splitlines().count("__TS_NO_ANSWER__") == 1
+    assert "bytes=0" in answer
+
+
+@needs_writer
+def test_the_vorbis_mounts_first_writer_asks_a_refusing_station_once(tmp_path: Path, original: Path) -> None:
+    output = tmp_path / "buffer.ogg"
+    with _limited_station([(503, "Service Unavailable")], original.read_bytes()) as (url, calls):
+        (tmp_path / "stream.cfg").write_text(f'url = "{url}"')
+        cmd, stop = _commands(tmp_path, "https://ogg.theradio.cc/", output, once=True)
+        with subprocess.Popen(["sh", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as writer:
+            try:
+                answer, _ = writer.communicate(timeout=6)
+            except subprocess.TimeoutExpired:
+                _run("sh", "-c", stop)
+                answer, _ = writer.communicate(timeout=5)
+    assert len(calls) == 1
+    assert "bytes=0" in answer
+
+
 @needs_writer
 def test_flac_window_counts_samples_across_two_clocks(tmp_path: Path) -> None:
     intro, music = tmp_path / "intro.ogg", tmp_path / "music.ogg"
@@ -486,3 +521,73 @@ def test_full_flac_window_closes_a_silent_station(tmp_path: Path, container: str
     output = _fill_window_and_hold_connection(tmp_path, "https://example.test/live", source.read_bytes())
     pcm = subprocess.check_output(["ffmpeg", "-v", "error", "-xerror", "-i", output, "-f", "s16le", "-"], timeout=5)
     assert 60 * 44100 <= len(pcm) // 2 < 60 * 44100 + 4608
+
+
+def _audio_seconds(data: bytes) -> float:
+    """How much audio the whole pages of a Vorbis or Opus buffer hold."""
+    rate = 48_000 if b"OpusHead" in data[:64] else 44_100
+    pos = latest = 0
+    while pos + 27 <= len(data) and pos + 27 + data[pos + 26] <= len(data):
+        end = pos + 27 + data[pos + 26] + sum(data[pos + 27:pos + 27 + data[pos + 26]])
+        if end > len(data):
+            break
+        latest = max(latest, int.from_bytes(data[pos + 6:pos + 14], "little", signed=True))
+        pos = end
+    return latest / rate
+
+
+@needs_writer
+@pytest.mark.parametrize(("codec", "url"), [
+    ("libopus", "https://example.test/live"),
+    ("libvorbis", "https://example.test/live"),
+    ("libvorbis", "https://ogg.theradio.cc/"),
+])
+def test_the_first_half_second_of_vorbis_or_opus_is_in_the_buffer_as_it_arrives(
+    tmp_path: Path, codec: str, url: str,
+) -> None:
+    """One-second pages, each held until the next, put a station's first audio
+    two seconds behind the broadcast. 100 ms pages still held a tenth back."""
+    source = tmp_path / "station.ogg"
+    _run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=0.7", "-c:a", codec,
+         "-page_duration", "100000", str(source))
+    output = tmp_path / "buffer.ogg"
+    cfg = tmp_path / "stream.cfg"
+    writer, stop = _commands(tmp_path, url, output)
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        server.settimeout(5)
+        cfg.write_text(f'url = "http://127.0.0.1:{server.getsockname()[1]}/"')
+        with subprocess.Popen(["sh", "-c", writer], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as capture:
+            try:
+                conn, _ = server.accept()
+                with conn:
+                    conn.recv(4096)
+                    conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Type: audio/ogg\r\n\r\n" + source.read_bytes())
+                    deadline = time.monotonic() + 1.5
+                    held = 0.0
+                    while held < 0.62 and time.monotonic() < deadline:
+                        time.sleep(0.02)
+                        held = _audio_seconds(output.read_bytes()) if output.exists() else 0.0
+                    assert held >= 0.62, f"{held:.2f} s of 0.7 s reached the buffer while the station held on"
+            finally:
+                _run("sh", "-c", stop)
+                capture.communicate(timeout=5)
+
+
+@needs_writer
+@pytest.mark.parametrize(("name", "codec", "written"), [
+    ("station.ogg", "flac", False), ("station.flac", "flac", False),
+    ("station.ogg", "libvorbis", True), ("station.ogg", "libopus", True),
+])
+def test_only_flac_asks_the_writer_for_eight_mib_a_minute(tmp_path: Path, name: str, codec: str, written: bool) -> None:
+    """The shell's check before the start allows for a compressed stream. A
+    window of a billion seconds is more than any disk holds as FLAC."""
+    source = tmp_path / name
+    _run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1", "-c:a", codec, str(source))
+    output = tmp_path / "buffer.ogg"
+    (tmp_path / "stream.cfg").write_text(f'url = "{source.as_uri()}"')
+    writer, _ = _commands(tmp_path, "https://example.test/live", output, window=10**9)
+    answer = _run("sh", "-c", writer)
+    assert ("__TS_NOSPACE__" in answer) is not written
+    assert output.exists() is written

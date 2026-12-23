@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  One label spells it "color" beside a section headed "Colours".
+
+history:
+  The Appearance page used both spellings on the same screen.
+
+target:
+  package/contents/ui/config/configAppearance.qml
+
+find:
+              Kirigami.FormData.label: i18n("Accent colour:")
+
+replace:
+              Kirigami.FormData.label: i18n("Accent color:")
+
+expect:
+  Killed by tests/test_invariants.py::test_the_words_a_listener_reads_spell_colour_one_way.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stream copy goes into whatever the address ends in, refused or not.
+
+history:
+  Ten real stations were tried whose ending and codec disagree (AAC behind
+  .mp3, MP3 behind .aac, HE-AAC behind .ogg). All ten ended in "Recording
+  failed" with no file, while each of them played.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+      } else if (!again && /^(mp3|aac|ogg|opus|flac)$/.test(ending)) {
+
+replace:
+      } else if (/^(mp3|aac|ogg|opus|flac)$/.test(ending)) {
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_the_first_go_trusts_the_ending
+  and tests/test_recording_containers.py. Line-neutral.

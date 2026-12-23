@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station added by itself waits for one of the three lookups to end.
+
+history:
+  With three dead homepages out, that is up to 13 s before the row the
+  listener just added is even asked about.
+
+target:
+  package/contents/ui/LogoQueue.js
+
+find:
+      if (!job || (holding && !job.added) || (running >= ROWS_AT_ONCE && !job.express)) return null;
+
+replace:
+      if (!job || (holding && !job.added) || running >= ROWS_AT_ONCE) return null;
+
+expect:
+  Killed by tests/qml/tst_logobackfill.qml::test_a_station_just_added_is_looked_up_at_once.

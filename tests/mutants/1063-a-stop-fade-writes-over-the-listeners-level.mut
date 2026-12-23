@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A level named while a stop fades out is written over by the fade.
+
+history:
+  The stop's fade went on from where it was, over a mute or a new level, and put the
+  old level back when it ended.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          fadeInAnimation.stop(); fadeOutAnimation.complete(); if (fromStep !== true || vol <= 0) _abortSleepFade();
+
+replace:
+          fadeInAnimation.stop(); if (fromStep !== true || vol <= 0) _abortSleepFade();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_a_level_named_during_the_stop_fade_stands.

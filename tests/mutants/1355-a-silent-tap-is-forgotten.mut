@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A tap that brought nothing is not remembered.
+
+history:
+  A writer that neither ends nor delivers, where the direct player could, was armed again at every
+  start of that station.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  _silentTapUrl = streamUrl;
+
+replace:
+  _silentTapUrl = "";
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_the_start_after_a_silent_hls_tap_is_direct.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Look for the tap's port file every 0.25 s again.
+
+history:
+  Python wrote the port within a tenth of a second and the widget noticed a quarter
+  second after that, on every relayed start.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+          + "i=$((i+1)); sleep 0.05; done; "
+
+replace:
+          + "i=$((i+1)); sleep 0.25; done; "
+
+expect:
+  Killed by tests/qml/tst_timeshiftlogic.qml
+  test_the_tap_port_is_looked_for_every_50_ms_for_ten_seconds. Line-neutral.

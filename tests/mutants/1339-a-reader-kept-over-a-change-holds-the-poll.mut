@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A reader kept over a change of road comes back of no use and the flag stays
+  up, so no name is asked for again until another station is chosen.
+
+history:
+  A dropped answer lifts no guard of its own; the one kept for it must.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (root._icyRouteFrom >= 0 && parseInt(gm[1], 10) >= root._icyRouteFrom) root._icyInFlight = false;
+
+replace:
+              // if (root._icyRouteFrom >= 0 && parseInt(gm[1], 10) >= root._icyRouteFrom) root._icyInFlight = false;
+
+expect:
+  Killed by tests/test_name_roads.py::test_name_roads.

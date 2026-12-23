@@ -11,6 +11,40 @@ import "../../package/contents/ui/SearchLogic.js" as SL
 TestCase {
     name: "SearchLogic"
 
+    function test_similar_uses_a_genre_before_the_station_brand() {
+        compare(SL.similarQuery("Deep House Lounge"), "deep house")
+        compare(SL.similarQuery("Classic Rock FM (320k)"), "classic rock")
+        compare(SL.similarQuery("Radio Club 80 Trance FLAC"), "trance")
+        compare(SL.similarQuery("A Nice Station", "smooth jazz,dance"), "smooth jazz")
+        compare(SL.similarQuery("City FM", "nonstandard, heavy metal"), "heavy metal")
+        compare(SL.similarQuery("Radio Helsinki FM"), "Helsinki")
+        compare(SL.similarQuery("FM", "", "Finland"), "Finland")
+        compare(SL.similarQuery("deephouse.com"), "")
+        compare(SL.similarQuery("https://example.org/user?token=x"), "")
+        compare(SL.similarQuery("Radio"), "")
+    }
+
+    function test_directory_lookup_respects_the_mount_and_prefers_an_exact_name() {
+        const url = "https://radio.example/Live";
+        const station = {hostname:url, name:"Tokyo"};
+        const other = {url:url, name:"Tokyo FM", stationuuid:"fm"};
+        const exact = {url_resolved:"http://RADIO.example/Live", name:"TOKYO", stationuuid:"jp"};
+        compare(SL.directoryUuid([other, exact], station), "jp");
+        compare(SL.directoryUuid([other], station), "fm");
+        compare(SL.directoryUuid([other, {url:url, name:"Tokyo Rock", stationuuid:"rock"}], station), "");
+        compare(SL.directoryUuid([{url:url.toLowerCase(), name:"Tokyo", stationuuid:"wrong"}], station), "");
+        compare(SL.directoryUuid([null, {}, exact], station), "jp");
+    }
+
+    function test_directory_keys_follow_the_record_across_stream_changes() {
+        const a = {hostname:"https://radio.example/live", name:"A"};
+        const b = {hostname:a.hostname, name:"B"};
+        verify(SL.directoryKey(a) !== SL.directoryKey(b));
+        a.uuid = "id"; b.uuid = "id"; b.hostname += "/new";
+        compare(SL.directoryKey(a), SL.directoryKey(b));
+        compare(SL.directoryKey(null), "");
+    }
+
     function test_fold_is_case_and_accent_blind() {
         compare(SL.fold("Järviradio"), "jarviradio");
         compare(SL.fold("  Radio   NOVA  "), "radio nova");
@@ -522,6 +556,18 @@ TestCase {
         // A fresh one that says neither alive nor dead is a remembered shrug.
         compare(pass.known, [])
         compare(pass.spent.length, 3)
+    }
+
+    function test_a_failed_preview_marks_only_that_station_on_a_shared_stream() {
+        const url = _probeUrl("shared")
+        fillOrderModel([{name:"Tokyo", url:url, rbUuid:"jp", alive:1},
+                        {name:"Bogota", url:url, rbUuid:"co", alive:1},
+                        {name:"Other", url:_probeUrl("other"), rbUuid:"co", alive:1}])
+        SL.markAlive(orderModel, [{url:url, v:0}], "co")
+        compare(aliveByName(), ["Tokyo:1", "Other:1", "Bogota:0"])
+        orderModel.remove(2)
+        SL.markAlive(orderModel, [{url:url, v:0}], "co")
+        compare(aliveByName(), ["Tokyo:1", "Other:1"])
     }
 
     function test_marking_lands_by_address_and_sinks_once() {
@@ -1579,6 +1625,42 @@ TestCase {
         compare(SL.artPick("A", "B", []), -1)
     }
 
+    function test_a_conjunction_between_two_names_is_an_ampersand() {
+        // Elmari Kuld sends "Kalle Kukk & Astra", iTunes files the song as
+        // "Kalle Kukk ja Astra", and the lookup gave it no cover.
+        compare(SL.artPick("Kalle Kukk & Astra", "Armumise lugu",
+                           [{ artist: "Kalle Kukk ja Astra", title: "Armumise Lugu (Raadio versioon)" }]), 0)
+        var same = [["Kalle Kukk & Astra", "Kalle Kukk ja Astra"],
+                    ["Ich & Ich", "Ich und Ich"],
+                    ["Lars Winnerbäck & Miss Li", "Lars Winnerbäck och Miss Li"],
+                    ["Marit Larsen & Marion Raven", "Marit Larsen og Marion Raven"],
+                    ["Serge Gainsbourg & Brigitte Bardot", "Serge Gainsbourg et Brigitte Bardot"],
+                    ["Sonia & Selena", "Sonia y Selena"]]
+        for (var i = 0; i < same.length; i++) {
+            compare(SL.artArtistScore(same[i][0], same[i][1]), 2, same[i][1])
+            compare(SL.artArtistScore(same[i][1], same[i][0]), 2, same[i][1])
+        }
+        // The first name alone is the artist with a guest, as with "&".
+        compare(SL.artArtistScore("Kalle Kukk", "Kalle Kukk ja Astra"), 2)
+    }
+
+    function test_a_name_made_with_such_a_word_stays_its_own() {
+        // At an edge or alone the word belongs to the artist, so a part of
+        // the name is still no performer of its own.
+        var parts = [["Rule", "Ja Rule"], ["Maco", "OG Maco"], ["Generation", "Generation Y"],
+                     ["Voila", "Et Voilà"], ["Panik", "Ja Panik"]]
+        for (var i = 0; i < parts.length; i++)
+            compare(SL.artArtistScore(parts[i][0], parts[i][1]), 1, parts[i][1])
+        compare(SL.artArtistScore("Ashanti & Ja Rule", "Ashanti and Rule"), 0)
+        compare(SL.artArtistScore("Ja Ja Ja", "Ja & Ja"), 0)
+        compare(SL.artArtistScore("Y&T", "Y & T"), 2)
+        // Titles are compared as written: two songs stay two songs.
+        compare(SL.artPick("Anne & Mart", "Sina ja mina",
+                           [{ artist: "Anne ja Mart", title: "Sina & tema" }], true), -1)
+        compare(SL.artPick("Anne", "Sina ja mina",
+                           [{ artist: "Anne", title: "Sina & mina" }], true), -1)
+    }
+
     function test_name_akin_needs_more_than_a_letter() {
         verify(SL.nameAkin("anaconda", "anaconda"))
         verify(SL.nameAkin("anaconda", "anaconda feat. x"))
@@ -1905,6 +1987,21 @@ TestCase {
                       stationuuid: "11111111-0601-11e8-ae97-52543be04c81" }
         verify(!SL.knownStation(saved, other))
         compare(SL.knownStationAt(saved, other), -1)
+    }
+
+    function test_one_mount_can_carry_two_different_station_records() {
+        const url = "https://radio.example/live"
+        const saved = [{name:"Jazz Tokyo", uuid:"japan", hostname:url}]
+        const other = {name:"Jazz Bogota", stationuuid:"colombia", url_resolved:url}
+        compare(SL.knownStationAt(saved, other), -1)
+        const twin = {name:" jazz  TOKYO ", stationuuid:"mirror", url:"http://radio.example/live/"}
+        compare(SL.knownStationAt(saved, twin), 0)
+        saved.push({name:"Renamed", uuid:"colombia", hostname:"https://cdn.example/other"})
+        compare(SL.knownStationAt(saved, other), 1)
+        const held = []
+        verify(SL.knownStation(saved,other,held))
+        saved.pop()
+        compare(SL.knownStationAt(saved,held[0]), -1)
     }
 
     function test_a_saved_station_is_known_by_either_address_of_the_row() {
@@ -2407,5 +2504,49 @@ TestCase {
         compare(_empty({ count: NaN, own: 0 }), "stems")
         compare(_empty({ count: "1", own: "1", inCountry: true }), "incountry")
         compare(_empty({ count: "1", own: "2", inCountry: true }), "done")
+    }
+
+    function test_a_short_word_goes_out_when_entered_or_in_east_asian_writing_data() {
+        return [
+            { tag: "latin", word: "u2", goes: false },
+            { tag: "latin, entered", word: "u2", entered: true, goes: true },
+            { tag: "an empty field", word: "", entered: true, goes: false },
+            { tag: "one han character", word: "東", goes: false },
+            { tag: "two han characters", word: "東京", goes: true },
+            { tag: "hiragana", word: "らじ", goes: true },
+            { tag: "katakana", word: "ラジ", goes: true },
+            { tag: "half-width katakana", word: "ﾗｼ", goes: true },
+            { tag: "hangul", word: "서울", goes: true },
+            { tag: "rare han, outside the basic plane", word: "𠮷野", goes: true },
+            { tag: "one han beside a letter", word: "a東", goes: false },
+            { tag: "cyrillic", word: "фм", goes: false },
+            { tag: "emoji", word: "🎵🎵", goes: false }
+        ]
+    }
+    function test_a_short_word_goes_out_when_entered_or_in_east_asian_writing(data) {
+        compare(SL.shortWordGoes(data.word, data.entered === true), data.goes)
+    }
+
+    function test_the_chips_are_the_biggest_eight_genres() {
+        var tags = [{ name: "Rock ", stationcount: 900 }, { name: "bbc", stationcount: 800 },
+                    { name: "rock", stationcount: 700 }, { name: "pop", stationcount: 99 },
+                    { name: "Hip  Hop", stationcount: 100 }]
+        compare(SL.topGenres(JSON.stringify(tags)), ["rock", "hip hop"])
+        var many = ["rock", "pop", "jazz", "dance", "classical", "news", "80s", "oldies", "house"]
+        compare(SL.topGenres(JSON.stringify(many.map(n => ({ name: n, stationcount: 500 })))).length, 8)
+        compare(SL.topGenres("{}"), [])
+    }
+
+    function test_saved_chips_are_read_as_strictly_as_fetched_ones_data() {
+        return [
+            { tag: "kept", text: '["jazz", "news"]', chips: ["jazz", "news"] },
+            { tag: "edited by hand", text: '["<b>jazz</b>", 5, "constructor", "rock"]', chips: ["rock"] },
+            { tag: "not a list", text: '{"jazz": 1}', chips: [] },
+            { tag: "not JSON", text: "jazz", chips: [] },
+            { tag: "nothing yet", text: "", chips: [] }
+        ]
+    }
+    function test_saved_chips_are_read_as_strictly_as_fetched_ones(data) {
+        compare(SL.savedGenres(data.text), data.chips)
     }
 }

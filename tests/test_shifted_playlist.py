@@ -70,6 +70,7 @@ TestCase {
     Timer { id: infoTimer }
     Timer { id: fastRetryTimer }
     QtObject { id: timeshift; property bool shifted: false }
+    QtObject { id: podcastEngine; function upNextHeard(source) {} }
     QtObject { id: playMusic; property double position: 0; property string source: "relay"
 """
         + position

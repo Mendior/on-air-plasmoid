@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep an outage after thirty days have elapsed.
+history:
+  Reading the station list must retire old observations even when no
+  later search has rewritten the history.
+target:
+  package/contents/ui/StationHealth.js
+find:
+  nowMs - t >= WINDOW
+replace:
+  nowMs - t > WINDOW
+expect:
+  Killed by tests/qml/tst_stationhealth.qml::test_old_failures_expire_even_without_more_requests.

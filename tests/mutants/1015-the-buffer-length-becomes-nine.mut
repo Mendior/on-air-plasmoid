@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Read the timeshift buffer's length with parseInt again.
+history:
+  The same half-rewritten "9 min0" on the settings page.
+target:
+  package/contents/ui/config/configAutomation.qml
+find:
+  valueFromText: function(t) { return RecLogic.typedMinutes(t, 60) }
+replace:
+  valueFromText: function(t) { return parseInt(t) || 60 }
+expect:
+  Killed by tests/test_minute_fields.py.

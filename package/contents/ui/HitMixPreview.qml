@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
 import QtQuick
 import QtMultimedia
-import org.kde.plasma.plasma5support as P5Support
 import "PodcastLogic.js" as PodcastLogic
 
-P5Support.DataSource {
+CommandRunner {
     id: clock
     required property var player
     property var requestOffset: function(command) { connectSource(command) }
@@ -14,8 +13,6 @@ P5Support.DataSource {
     property int offset: 0
     property int sequence: 0
     property double expires: 0
-    engine: "executable"
-    connectedSources: []
 
     function cancel() {
         const old = request;

@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "package" / "contents" / "ui"
 REG = json.loads((Path(__file__).parent / "exec_branches.json").read_text())
 
-_FILES = ["main.qml", "SyncEngine.qml", "TimeshiftEngine.qml", "PodcastEngine.qml", "RecordingEngine.qml", "AlarmEngine.qml"]
+_FILES = ["main.qml", "SyncEngine.qml", "TimeshiftEngine.qml", "PodcastEngine.qml", "RecordingEngine.qml", "AlarmEngine.qml",
+          "HeaderAsk.qml"]
 
 
 def _handled():

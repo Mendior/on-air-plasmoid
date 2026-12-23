@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Never tell the queue that an episode sounded.
+
+history:
+  Every pick that had been listened to came back into Up next after the next outage.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (playMusic.position > 0) podcastEngine.upNextHeard(playMusic.source);
+
+replace:
+  if (false) podcastEngine.upNextHeard(playMusic.source);
+
+expect:
+  Killed by tests/test_up_next.py::test_up_next
+  (UpNext::test_an_outage_puts_back_only_what_never_sounded). Line-neutral.

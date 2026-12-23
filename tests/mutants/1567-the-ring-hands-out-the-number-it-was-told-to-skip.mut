@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The number a cancel is waiting on is given to the next command.
+
+history:
+  Every engine on the panel keeps every command name it is handed, so a command
+  the widget repeats on its own takes its names from a ring.
+
+target:
+  package/contents/ui/SeqLogic.js
+
+find:
+      return n === skip ? n % SIZE + 1 : n;
+
+replace:
+      return n;
+
+expect:
+  Killed by tests/qml/tst_seqlogic.qml.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stopped shift leaves the note of where the newest song starts on the disk.
+
+history:
+  The note sits beside the buffer it describes and describes nothing once the
+  buffer is gone.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+          + q(outPath + ".head") + " " + q(outPath + ".head.tmp") + "; true # " + seq;
+
+replace:
+          + "; true # " + seq;
+
+expect:
+  Killed by tests/qml/tst_timeshiftlogic.qml::test_a_relay_stop_reaps_the_tap_too.
+  Line-neutral.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A scheduled recording opens its front door without asking it first.
+
+history:
+  With the permanent address down and the saved one working, a 3-minute
+  programme kept 0 to 2 minutes of itself: the capture's own retries and
+  timeouts ran inside the window.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          var door = scheduled && _recViaDoor;
+
+replace:
+          var door = false;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_door_go_asks_for_a_byte_before_it_records
+  and tests/test_recording_door.py. Line-neutral.

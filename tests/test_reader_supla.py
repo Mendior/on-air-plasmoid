@@ -65,6 +65,10 @@ def read(monkeypatch, capsys):
             calls.append((url, kwargs.get("params", {})))
             return Answer(raw)
 
+        def with_http_client(url, headers, context):
+            calls.append((url, {}))
+            return response_status, {}, iter([raw])
+
         def with_urllib(_opener, request, **opts):
             parts = urlsplit(request.full_url)
             calls.append((parts.netloc + parts.path, parse_qs(parts.query)))
@@ -74,6 +78,7 @@ def read(monkeypatch, capsys):
 
         monkeypatch.setattr(urllib.request.OpenerDirector, "open", with_urllib)
         monkeypatch.setattr(requests.Session, "get", with_requests)
+        monkeypatch.setattr(importlib.import_module("icyhttp"), "get", with_http_client)
         monkeypatch.setattr(sys, "argv", [str(READER), stream, "", *args])
         runpy.run_path(str(READER), run_name="__main__")
         return capsys.readouterr().out, calls
@@ -147,7 +152,9 @@ def test_christmas_blank_or_stale_latest_entry_is_final(read, change):
 def test_other_streams_keep_their_own_metadata(read, stream):
     out, calls = read(stream, {})
     assert out == "__NO_ICY__\n"
-    assert calls[0][0] == stream
+    # An .m3u8 is looked at as an HLS playlist first; no broadcaster is asked.
+    own = urlsplit(stream).netloc + urlsplit(stream).path
+    assert calls[-1][0] == stream and all(asked in (stream, own) for asked, _ in calls)
 
 
 @pytest.mark.parametrize(("status", "payload"), [

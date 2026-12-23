@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Closing the Search page lets its requests run on.
+
+history:
+  Leaving the page quickly logged "ReferenceError: _clearXhrTimeout is not
+  defined" from an answer that arrived after the page was gone.
+
+target:
+  package/contents/ui/config/configSearch.qml
+
+find:
+          OpenRequests.close(_openRequests)
+
+replace:
+          _openRequests = []
+
+expect:
+  Killed by tests/qml/tst_pageclose.qml and tests/test_page_close.py.

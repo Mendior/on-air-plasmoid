@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The REC counter adds one for each tick instead of reading the clock.
+
+history:
+  Ticks stand still while the machine sleeps and come late when the shell is
+  busy, so the counter read less than the time that had passed.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          onTriggered: engine._countCaptured(Date.now())
+
+replace:
+          onTriggered: engine.recCapturedSec += 1
+
+expect:
+  Killed by
+  tests/qml/tst_recordingengine.qml::test_the_counter_reads_the_clock_and_not_the_ticks.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A front door that failed earns the programme the failure backoff.
+
+history:
+  The saved address worked, and waited its turn: the programme lost the
+  30 seconds or more before it was asked.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+                  } else if (recDoorFailed) {
+
+replace:
+                  } else if (recDoorFailed && false) {
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_door_that_failed_hands_over_at_once_and_without_a_word
+  and tests/test_recording_door.py. Line-neutral.

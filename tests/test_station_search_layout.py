@@ -45,10 +45,12 @@ Item {
         "Classical Radio Finland", "Radio Swiss Classic", "BBC Radio Scotland", "Deutschlandfunk Kultur", "HitMix Suomi"]
     function i18n(s, value) { return value === undefined ? s : s.arg(value) }
     QtObject { id: root; property string searchFilter: filterField.text }
-    QtObject { id: settings; property bool showDiscoveryRow: true }
+    QtObject { id: recovery; property bool requested: false }
+    QtObject { id: settings; property bool showDiscoveryRow: true; property bool simpleView: false }
 
     ColumnLayout {
         id: listPage
+        property bool recoverySearch: false
         anchors.fill: parent
         spacing: 0
         TextInput { id: filterField; Layout.preferredHeight: 44; Layout.fillWidth: true }
@@ -85,6 +87,10 @@ Item {
             }, 1000, "Focusing a history button must scroll it into view")
             mouseClick(last, last.width / 2, last.height / 2)
             compare(filterField.text, "HitMix Suomi")
+            settings.simpleView = true
+            tryVerify(() => stations.height >= listPage.height - filterField.height)
+            settings.simpleView = false
+            tryVerify(() => stations.height < listPage.height - filterField.height)
             settings.showDiscoveryRow = false
             tryVerify(() => stations.height >= listPage.height - filterField.height)
         }

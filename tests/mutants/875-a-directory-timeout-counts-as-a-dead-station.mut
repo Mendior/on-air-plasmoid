@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A directory timeout counts as a dead station.
+history:
+  A mirror outage says nothing about the health of the broadcast.
+target:
+  package/contents/ui/StationCare.qml
+find:
+  if (connected && reason !== "directory" && index >= 0)
+replace:
+  if (connected && index >= 0)
+expect:
+  Killed by tests/qml/tst_stationcare.qml::test_network_trouble_is_not_a_station_history.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "Fetch missing logos" asks a dead homepage for the well-known icon paths.
+
+history:
+  The popup stops at a homepage that answered nothing. The button would still
+  wait out every guessed path on the same dead server.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+              _probeCandidates(job, silent ? FaviconLogic.offSilentHost(ladder, homepage) : ladder);
+
+replace:
+              _probeCandidates(job, ladder);
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_a_homepage_nobody_answers_is_not_asked_for_icons.

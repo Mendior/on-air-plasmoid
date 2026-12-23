@@ -17,8 +17,11 @@ import org.kde.kcmutils as KCM
 import ".." as ARP
 import "../DoorLogic.js" as DoorLogic
 import "../FaviconLogic.js" as FaviconLogic
+import "../OpenRequests.js" as OpenRequests
 import "../ReorderLogic.js" as ReorderLogic
 import "../SearchLogic.js" as SearchLogic
+import "../StandLogic.js" as StandLogic
+import "../StreamLogic.js" as StreamLogic
 
 KCM.ScrollViewKCM {
     id: root
@@ -72,6 +75,9 @@ KCM.ScrollViewKCM {
     // load, promising a clear with nothing to clear.
     property bool isNoSearch: true
     property int _retryCount: 0
+    // Room under the last row for the timed line, so it covers no row. It only
+    // grows: taking room away at the end of the list would move the rows.
+    property real _lineRoom: Kirigami.Units.gridUnit * 3
     // Counts every request for a first page; a retry that waited a turn runs
     // only if this has not moved meanwhile.
     property int _asked: 0
@@ -151,11 +157,14 @@ KCM.ScrollViewKCM {
         onCountChanged: Qt.callLater(stationChecks.check)
     }
 
+    ARP.HeaderAsk { id: headerAsk }
+    // The checks' requests, which end at the headers. Tests stand in here.
+    property var makeCheckRequest: headerAsk.request
     ARP.StationAvailability {
         id: stationChecks
         model: searchModel
         timerOwner: root
-        makeRequest: root.makeRequest
+        makeRequest: root.makeCheckRequest
         addressRole: "url_resolved"
         fallbackRole: "url"
         active: root.visible && !root.isNoSearch
@@ -198,6 +207,9 @@ KCM.ScrollViewKCM {
         Timer { repeat: false }
     }
 
+    // Every request out, so that closing the page can give them up.
+    property var _openRequests: []
+
     function _armXhrTimeout(xhr, ms) {
         const t = xhrTimeoutGuard.createObject(root, { "interval": ms })
         t.triggered.connect(() => {
@@ -205,11 +217,13 @@ KCM.ScrollViewKCM {
             try { t.destroy() } catch(e) {}
         })
         t.start()
+        OpenRequests.add(_openRequests, xhr, t)
         return t
     }
 
     function _clearXhrTimeout(t) {
         if (!t) return
+        OpenRequests.drop(_openRequests, t)
         try { t.stop(); t.destroy() } catch(e) {}
     }
 
@@ -263,7 +277,7 @@ KCM.ScrollViewKCM {
     }
 
     function setHeaders(xhr) {
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45")
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46")
     }
 
     function getStations(by, val, extra) {
@@ -554,7 +568,7 @@ KCM.ScrollViewKCM {
         try { servers = JSON.parse(_servers) || [] }
         catch (e) { console.warn("[ARP] settings: stored station list is not valid JSON —", e) }
         if (!Array.isArray(servers)) servers = []
-        for (const srv of servers) {
+        stationFill.fill(servers, function(srv) {
             // The model's role set locks on the FIRST append: a list whose
             // first station predates saved codecs would drop the codec,
             // bitrate and uuid of every station added from this page.
@@ -562,14 +576,18 @@ KCM.ScrollViewKCM {
             if (srv.bitrate === undefined) srv.bitrate = 0
             if (srv.uuid === undefined) srv.uuid = ""
             stationsModel.append(DoorLogic.normalize(srv))
-        }
+        })
         _lastSynced = _servers
         stat = 0
         discoverServers()
     }
 
-    // The settings window can be torn down with a preview still sounding.
-    Component.onDestruction: testPlay.stop()
+    // The settings window can be torn down with a preview still sounding, or
+    // with answers still on the way.
+    Component.onDestruction: {
+        testPlay.stop()
+        OpenRequests.close(_openRequests)
+    }
 
     Connections {
         target: plasmoid.configuration
@@ -579,6 +597,8 @@ KCM.ScrollViewKCM {
                 root._lastSynced = external
                 return
             }
+            // Rows still to come in would land after the popup's list.
+            stationFill.finish()
             if (root._servers === root._lastSynced) {
                 // Nothing edited here: take it over without announcing it.
                 try {
@@ -854,6 +874,7 @@ KCM.ScrollViewKCM {
                             // of the record, where a heal moved the row from,
                             // and the uuid.
                             const held = []
+                            stationFill.finish()
                             for (var di = 0; di < stationsModel.count; di++) held.push(stationsModel.get(di))
                             const dupAt = SearchLogic.knownStationAt(held, src)
                             const hidden = dupAt >= 0 && stationsModel.get(dupAt).active === false
@@ -910,9 +931,12 @@ KCM.ScrollViewKCM {
                                 testPlay.stop()
                                 testPlay.source = ""
                             } else {
+                                // The widget goes quiet before this is heard.
+                                if (root._gate) root._gate.trigger()
                                 testPlay.stop()
                                 testPlay.source = currentUrl
                                 previewClock.open(currentUrl)
+                                root._released = false
                                 testPlay.play()
                             }
                         }
@@ -939,6 +963,31 @@ KCM.ScrollViewKCM {
         }
         reuseItems: true
         delegate: delegateComponent
+        footer: Item { height: root._lineRoom }
+
+        // Over the list and not under it in the page's footer, where the list
+        // shrank and grew with it and its rows moved under the pointer.
+        Kirigami.InlineMessage {
+            id: message
+
+            property bool positive
+
+            parent: mainList
+            anchors {
+                left: parent.left
+                right: parent.right
+                bottom: parent.bottom
+                margins: Kirigami.Units.largeSpacing
+            }
+            z: 2
+            visible: false
+            showCloseButton: true
+            type: positive ? Kirigami.MessageType.Positive : Kirigami.MessageType.Error
+            onHeightChanged: {
+                if (visible) root._lineRoom = Math.max(root._lineRoom, height + 2 * Kirigami.Units.largeSpacing)
+            }
+            ARP.PressStop {}
+        }
 
         ColumnLayout {
             Layout.fillWidth: true
@@ -948,6 +997,9 @@ KCM.ScrollViewKCM {
             QQC2.BusyIndicator {
                 id: busy
                 running: false
+                // It takes its room even while hidden by not running, and the
+                // line below it would sit under the middle.
+                visible: false
                 enabled: true
                 implicitWidth: Kirigami.Units.iconSizes.enormous
                 implicitHeight: Kirigami.Units.iconSizes.enormous
@@ -961,6 +1013,17 @@ KCM.ScrollViewKCM {
                 enabled: true
                 horizontalAlignment: Text.AlignHCenter
                 Layout.alignment: Qt.AlignHCenter
+            }
+
+            // Until the popular stations arrive the page would be blank.
+            QQC2.Label {
+                visible: root.isNoSearch && searchModel.count === 0 && (busy.running || !gettext.visible)
+                text: i18n("Search radio stations from around the world by name, country, language or tags.")
+                opacity: 0.7
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+                Layout.alignment: Qt.AlignHCenter
+                Layout.maximumWidth: mainList.width - Kirigami.Units.gridUnit * 4
             }
         }
     }
@@ -1000,18 +1063,6 @@ KCM.ScrollViewKCM {
             type: Kirigami.MessageType.Error
             text: i18n("Error: Could not connect to API servers")
         }
-        Kirigami.InlineMessage {
-            id: message
-
-            property bool positive
-            Layout.fillWidth: true
-            Layout.leftMargin: Kirigami.Units.largeSpacing
-            Layout.rightMargin: Kirigami.Units.largeSpacing
-            Layout.topMargin: Kirigami.Units.largeSpacing
-            visible: false
-            showCloseButton: true
-            type: positive ? Kirigami.MessageType.Positive : Kirigami.MessageType.Error
-        }
         RowLayout {
             Layout.leftMargin: Kirigami.Units.smallSpacing
             Layout.rightMargin: Kirigami.Units.smallSpacing
@@ -1028,7 +1079,8 @@ KCM.ScrollViewKCM {
             QQC2.Button {
                 objectName: "moreAudioResults"
                 text: root._directorySpec && root._pageFailures ? i18n("Try again") : i18n("Show more results")
-                visible: root._audioMore && (mainList.contentHeight <= mainList.height || pageError.visible)
+                // The room kept for the timed line is no reason to scroll for more.
+                visible: root._audioMore && (mainList.contentHeight - root._lineRoom <= mainList.height || pageError.visible)
                 enabled: !root._activeXhr && !root._activeLoadMoreXhr && (!root._directorySpec || root.stat === 1)
                 onClicked: root.loadMore(true)
             }
@@ -1238,8 +1290,38 @@ KCM.ScrollViewKCM {
     // }
     ARP.HitMixPreview { id: previewClock; player: testPlay }
 
+    // PreviewGate.qml, on the applet's internal actions. Play pressed in the
+    // widget during an audition ends the audition.
+    readonly property var _gate: plasmoid.internalAction ? plasmoid.internalAction("onair-audition") : null
+    Connections {
+        target: root._gate
+        ignoreUnknownSignals: true
+        function onSoundingChanged() {
+            if (!root._gate.sounding) return
+            testPlay.stop()
+            testPlay.source = ""
+        }
+    }
+
+    // Qt holds a live HLS audition in silence (StandLogic.heldAtStart), so its
+    // position is set to zero once per Play. HitMix has a place of its own to
+    // be set to, from its preview clock.
+    property bool _released: false
+    function _releaseHeld() {
+        if (_released || previewClock.station !== "" || !isPlaying()
+                || !StandLogic.heldAtStart(StreamLogic.streamFormat(testPlay.source, true) === "hls",
+                                           testPlay.mediaStatus === MediaPlayer.BufferedMedia, testPlay.seekable,
+                                           testPlay.position, testPlay.duration))
+            return
+        _released = true
+        testPlay.setPosition(0)
+    }
+
     MediaPlayer {
         id: testPlay
+        objectName: "auditionPlayer"
+        // Once the status change has run its course, as StandWatch does.
+        onMediaStatusChanged: Qt.callLater(root._releaseHeld)
         audioOutput: AudioOutput {
             // The preview obeys the widget's configured volume — the
             // default is full blast.
@@ -1258,7 +1340,11 @@ KCM.ScrollViewKCM {
         return testPlay.playbackState === MediaPlayer.PlayingState
     }
 
+    // The whole saved list: what is still filling in goes in first.
     function getServersArray() {
+        stationFill.finish()
         return ReorderLogic.savedRows(stationsModel)
     }
+
+    ARP.RowFill { id: stationFill }
 }

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Once a number has been refused the field no longer follows the box.
+
+history:
+  The buttons moved the minute and the dial went on showing the old one.
+
+target:
+  package/contents/ui/ClockBox.qml
+
+find:
+          field.text = Qt.binding(() => box.displayText)
+
+replace:
+          // nothing binds the field to the box again
+
+expect:
+  Killed by tests/test_clock_boxes.py, in test_the_dial_follows_the_box_after_refusing.

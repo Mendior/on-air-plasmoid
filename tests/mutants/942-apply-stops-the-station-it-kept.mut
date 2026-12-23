@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Apply on the settings page stops the player again, whatever was written.
+
+history:
+  A settings change that had nothing to do with the station on the air cut the
+  music.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  var wasAudible = !kept.keeps && isPlaying(); if (!kept.keeps) playMusic.stop();
+                  reloadStationsModel(kept.keeps);
+
+replace:
+                  var wasAudible = !kept.keeps && isPlaying(); playMusic.stop();
+                  reloadStationsModel();
+
+expect:
+  Killed by tests/test_settings_apply.py::test_apply_keeps_the_station_on_the_air.
+  Line-neutral.

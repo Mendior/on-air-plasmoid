@@ -27,6 +27,8 @@ files together, to be an object of another file:
 
 The member has to be a property, an alias, a function or a signal declared at
 the root of that file, or one the root's type is listed with in INHERITED.
+A read through an id also finds what that one object declares itself: main.qml
+gives its command runner `exec` and `exited` where it places it.
 
 What this does not look at. The first four are counted, and the count is
 printed when this file is run by itself:
@@ -150,13 +152,14 @@ class _File:
         self.root_type = ""
         self.members: dict[str, str | None] = {}   # property -> its initializer ("" for none), function or signal -> None
         self.ids: dict[str, str] = {}              # id -> type of its object, "" for the root
+        self.own: dict[str, set[str]] = {}         # id -> what that object declares itself
         self.sites: list[tuple[str, dict[str, str]]] = []
         self.scopes: list[tuple[int, int, set[str]]] = []
         self._parse()
 
     def _parse(self) -> None:
         code = self.code
-        stack: list[list] = []       # [is an object, type, bindings, start of a scope or -1, names of the scope]
+        stack: list[list] = []       # [is an object, type, bindings, start of a scope or -1, names of the scope, declared, id]
         start = 0
         for m in _BREAK.finditer(code):
             at, c = m.start(), m.group(0)
@@ -174,18 +177,20 @@ class _File:
                         b = re.match(r"\s*(\w+)\s*:\s*[\w.]+\s*$", text)
                         if b:
                             stack[-1][2][b.group(1)] = "<a " + last + ">"
-                    stack.append([True, last if ours else name if "." in name else "." + name, {}, -1, set()])
+                    stack.append([True, last if ours else name if "." in name else "." + name, {}, -1, set(), set(), ""])
                 else:
                     f = _FUNCTION_HEAD.search(text)
                     scope = bool(f) or not stack or stack[-1][0]
                     names = set(_WORD.findall(" ".join(g for g in f.groups() if g))) if f else set()
-                    stack.append([False, "", {}, at if scope else -1, names])
+                    stack.append([False, "", {}, at if scope else -1, names, set(), ""])
             elif c == "}":
                 self._statement(text, stack)
                 if stack:
                     frame = stack.pop()
                     if frame[0]:
                         self.sites.append((frame[1], frame[2]))
+                        if frame[6]:
+                            self.own[frame[6]] = frame[5]
                     elif frame[3] >= 0:
                         self.scopes.append((frame[3], at, frame[4]))
             else:
@@ -200,8 +205,12 @@ class _File:
             self.scopes.append((m.end(), len(code) if line_end < 0 else line_end, set(_WORD.findall(m.group(1) or m.group(2) or ""))))
 
     def _head(self, text: str, stack: list[list]) -> None:
-        """What stands before a brace when the root declares something:
+        """What stands before a brace when an object declares something:
         `function f() {`, `property var m: ({`, `property Item x: Item {`."""
+        if len(stack) > 1 and stack[-1][0]:
+            d = _FUNCTION.match(text) or _PROPERTY_HEAD.match(text)
+            if d:
+                stack[-1][5].add(d.group(1))
         if len(stack) != 1 or not stack[0][0]:
             return
         f = _FUNCTION.match(text)
@@ -218,7 +227,13 @@ class _File:
         i = _ID.match(text)
         if i:
             self.ids[i.group(1)] = "" if len(stack) == 1 else stack[-1][1]
+            stack[-1][6] = i.group(1) if len(stack) > 1 else ""
             return
+        if len(stack) > 1:
+            d = _ALIAS.match(text) or _PROPERTY.match(text) or _FUNCTION.match(text) or _SIGNAL.match(text)
+            if d:
+                stack[-1][5].add(d.group(1))
+                return
         if len(stack) == 1:
             a = _ALIAS.match(text)
             if a:
@@ -300,6 +315,15 @@ class _Package:
         if not self.makers[where]:
             return {None}
         return set().union(*(self.name(name, maker, seen) for maker in self.makers[where]))
+
+    def written_on(self, name: str, where: str) -> set[str]:
+        """What the object carrying this id declares itself, looked for where `name` looks."""
+        f = self.files[where]
+        if name in f.ids:
+            return f.own.get(name, set())
+        if name in f.members or not self.makers[where]:
+            return set()
+        return set().union(*(self.written_on(name, maker) for maker in self.makers[where]))
 
     def given(self, prop: str, where: str) -> list | None:
         """What a root property of file `where` is bound to in the places that
@@ -383,6 +407,7 @@ def check(sources: dict[str, str], keys: set[str]) -> Verdict:
                 continue
             line = f.code.count("\n", 0, m.start()) + 1
             targets = tied[name]
+            own = package.written_on(name, where)
             for depth, member in enumerate(members):
                 written = ".".join([name, *members[:depth + 1]])
                 if targets[0][0] == "qt":
@@ -399,6 +424,8 @@ def check(sources: dict[str, str], keys: set[str]) -> Verdict:
                     break
                 verdict.checked[(where, name, " + ".join(t[1] for t in targets))] += 1
                 bad = [why for ok, why in (package.has(member, t[1]) for t in targets) if not ok]
+                if depth == 0 and member in own:
+                    bad = []
                 if bad:
                     verdict.problems.append(f"{where}:{line}: {written} — " + "; ".join(bad))
                     break
@@ -450,7 +477,9 @@ WIRES = {
 # settle which: one place that creates the file passes something this test
 # cannot follow. Listed here with the reason, it is left alone; unlisted, it
 # fails the test, so coverage cannot shrink without a line saying so.
-LEFT_OUT: dict[tuple[str, str], str] = {}
+LEFT_OUT: dict[tuple[str, str], str] = {
+    ("ui/LogoInk.qml", "picture"): "declared an Image and read as one; the lists hand in a LogoImage, which is one",
+}
 
 
 def test_the_shipped_files_read_no_member_that_is_not_there(tree):
@@ -475,6 +504,7 @@ def _planted(sources: dict[str, str], name: str, body: str) -> tuple[dict[str, s
     ("file", "body", "written", "looked_in"),
     [
         ("ui/FullRepresentation.qml", "return root.tsBufering", "root.tsBufering", "ui/main.qml"),
+        ("ui/FullRepresentation.qml", 'executable.exek("true")', "executable.exek", "ui/CommandRunner.qml"),
         ("ui/SyncEngine.qml", 'app.notifyy("a", "b", "c")', "app.notifyy", "ui/main.qml"),
         ("ui/FullRepresentation.qml", "return root.sync.calibPhaze", "root.sync.calibPhaze", "ui/SyncEngine.qml"),
         ("ui/StandWatch.qml", "return engine.bufferSecondz", "engine.bufferSecondz", "ui/TimeshiftEngine.qml"),

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave what a failing run took off Up next where it went.
+
+history:
+  A network outage of half a minute emptied a queue of five episodes inside a second, and the
+  empty queue was saved: nothing brought them back, and a restart did not either.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+  if (failedKey && _upNextTaken.length > 0) {
+
+replace:
+  if (false) {
+
+expect:
+  Killed by tests/test_up_next.py::test_up_next
+  (UpNext::test_an_outage_leaves_the_queue_as_it_was). Line-neutral.

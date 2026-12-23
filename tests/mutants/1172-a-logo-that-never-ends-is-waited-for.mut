@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A logo still loading is never given up, so an icon address that is really
+  the station's stream is downloaded for as long as the row stands.
+history:
+  Measured with a local server: a list row, a search result and the Playing
+  page each held the connection of an endless picture with nothing to end it.
+target:
+  package/contents/ui/LogoImage.qml
+find:
+      running: picture.status === Image.Loading
+replace:
+      running: false
+expect:
+  Killed by tests/test_logo_rest.py::test_a_logo_that_never_ends_is_let_go.

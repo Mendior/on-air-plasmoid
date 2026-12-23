@@ -24,6 +24,7 @@ import "EpisodeState.js" as EpisodeState
 import "FaviconLogic.js" as FaviconLogic
 import "PathLogic.js" as PathLogic
 import "PodcastLogic.js" as PodcastLogic
+import "RecLogic.js" as RecLogic
 import "ReorderLogic.js" as ReorderLogic
 import "RetryLogic.js" as RetryLogic
 import "SearchLogic.js" as SearchLogic
@@ -36,21 +37,6 @@ PlasmaExtras.Representation {
     readonly property bool outputMenuOpen: castMenu.opened
     function revealFile(path: string): void { librarySelection.selectFile(path); }
 
-    // The floor the content actually needs, not a constant. A hard 16 gu
-    // was narrower than the tabs in plenty of font environments, and the
-    // first correction (the bar's implicit width — the SUM of the tabs)
-    // still broke, because the bar hands every tab an EQUAL slice: the
-    // room it needs is count times its WIDEST tab. Measured on the 5K
-    // desk, 2026-08-10: buttons 61/56/71/67/53, sum 308, equal slice 62
-    // — and exactly "My Music" (71) and "Podcasts" (67) starved and
-    // wrapped mid-word, photographed both times. Widest-times-count
-    // tracks fonts, scale and every catalog language; the extra pixel a
-    // tab covers fractional-scale glyph rounding.
-    //
-    // Measured ONCE, imperatively, after the bar has built: a live
-    // binding here reads the very widths the minimum it sets can move,
-    // and QML rightly called it a binding loop — CI caught what the eye
-    // could not, because the loop happens to settle on the right answer.
     // How many tabs are actually on screen. Everything that shares the
     // bar's width — the buttons themselves and the popup's floor — counts
     // from this, never from the five that exist in the source.
@@ -59,28 +45,14 @@ PlasmaExtras.Representation {
         for (var i = 0; i <= 4; i++) if (root.viewVisible(i)) n++
         return Math.max(1, n)
     }
-    // Re-measured whenever the set of tabs changes, or the floor keeps
-    // describing the widget the listener had before they switched. (A
-    // property declared in the same object cannot carry its own
-    // on<Name>Changed handler here — Connections is the door.)
-    Connections {
-        target: fullRepresentation
-        function on_VisibleTabCountChanged() { Qt.callLater(fullRepresentation._measureNavTabs) }
-    }
-    property real _navTabsNeed: 0
-    function _measureNavTabs() {
-        var widest = 0;
-        for (var i = 0; i < navTabs.count; i++) {
-            var b = navTabs.itemAt(i);
-            // A switched-off tab needs no room and must not raise the
-            // floor: a listener down to two tabs should be able to make
-            // the window narrower than one showing all five.
-            if (b && b.visible && b.implicitWidth > widest) widest = b.implicitWidth;
-        }
-        _navTabsNeed = _visibleTabCount * (widest + 1);
-    }
+    // The room the tabs need once their names have given way to the icons
+    // (navTabs.tabDisplay): the bar hands every tab an equal slice of itself.
+    // Asked of the tabs, the floor counted the names whenever those happened
+    // to be on screen: 312 px at one start and 380 at the next.
+    readonly property real _navTabsNeed: _visibleTabCount * (Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing + 1)
 
-    Layout.minimumWidth: Math.max(Kirigami.Units.gridUnit * 16, _navTabsNeed)
+    // ...and never narrower than the row of station buttons on the Playing page
+    Layout.minimumWidth: Math.max(Kirigami.Units.gridUnit * 16, _navTabsNeed, actionsRow.implicitWidth + Kirigami.Units.smallSpacing * 2)
     Layout.minimumHeight: Kirigami.Units.gridUnit * 20
     // No Layout.maximum*: a hard cap makes user resizing snap back (issue #1) —
     // AppletPopup already clamps popups to 95% of the screen on its own.
@@ -125,16 +97,27 @@ PlasmaExtras.Representation {
         if (root.trackArtUrl && !CoverLogic.failedRecently(broken, root.trackArtUrl, now)) return root.trackArtUrl
         if (root.albumArtUrl && !CoverLogic.failedRecently(broken, root.albumArtUrl, now)) return root.albumArtUrl
         if (root.imageurl && !CoverLogic.failedRecently(broken, root.imageurl, now)) return root.imageurl
-        if (root.currentStationFavicon) {
-            var fav = root.faviconSrc(root.currentStationFavicon)
-            if (!CoverLogic.failedRecently(broken, fav, now)) return fav
-        }
-        return ""
+        return _logoUrl
+    }
+    // The station's logo is the last resort, and it is drawn whole where everything else fills the frame.
+    // One that failed rests in the logo book: the network coming back or a press on the station ends that.
+    readonly property string _logoUrl: {
+        void root.trackTitle
+        return root.currentStationFavicon ? root.faviconSrc(root.currentStationFavicon) : ""
+    }
+    readonly property bool _artIsLogo: _logoUrl !== "" && _bestArtUrl === _logoUrl
+    // A broken cached copy goes through _favBroken, and faviconSrc then serves the remote; that one rests.
+    function restLogo(url) {
+        if (url.startsWith("file://")) root.faviconCacheBroken(root.currentStationFavicon)
+        else logoBook.failed(url)
     }
 
     Connections {
         target: root
         function onCurrentStationChanged() { fullRepresentation._brokenArtUrls = {} }
+        function onIsConnectedChanged() { if (root.isConnected) fullRepresentation._brokenArtUrls = {} }
+        // The next opening starts on the header: no frame on the list before a key
+        function onFaceShownChanged() { if (!root.faceShown && swipeView.focus && scrollView.focus) headerArea.forceActiveFocus() }
         // The preview ladder's honest give-up doubles as a probe verdict:
         // the row the listener just heard fail gets its offline tag, so
         // the list learns what the ear already knows. The tag stays with
@@ -160,10 +143,12 @@ PlasmaExtras.Representation {
                                                && playMusic.source.toString() === root._podPlayingUrl)
     readonly property bool _podcastPlaying: root._podPlayingUrl !== ""
                                             && playMusic.source.toString() === root._podPlayingUrl
+    // The wake-up tone is a file, but a sleeper only needs to stop it: its name and the big button, nothing else
+    readonly property bool _tonePlaying: playMusic.source.toString() === root._alarmToneUrl.toString()
     StreamProgress {
         id: streamProgress
         player: playMusic
-        running: root.faceShown && isPlaying() && !fullRepresentation._localPlayback && !root._casting
+        running: root.faceShown && isPlaying() && !root._casting
         onTriggered: if (root.bufferRate.path) root.bufferRate.refreshIfDue()
     }
     // Qt pins position at the duration seen on opening a sliding pause list.
@@ -216,7 +201,7 @@ PlasmaExtras.Representation {
             _probeKick(_webSearchSeq)
     }
     DirectorySearch { id: extraDirectory; generation: fullRepresentation._webSearchSeq }
-    readonly property bool songSearchAvailable: Plasmoid.configuration.showLiveSongSearch === true
+    readonly property bool songSearchAvailable: Plasmoid.configuration.showLiveSongSearch === true && Plasmoid.configuration.simpleView !== true
     onSongSearchAvailableChanged: if (!songSearchAvailable) songSearch.close()
     LiveSongSearch {
         id: songSearch
@@ -225,9 +210,13 @@ PlasmaExtras.Representation {
         onListen: (station, artist, title) => {
             const url = String(station.url_resolved || station.url || "")
             if (!fullRepresentation.songSearchAvailable || !/^https?:\/\//i.test(url)) return
-            if (root._previewUrl === url && (isPlaying() || root._casting)) return
+            if (root.bigFace !== "play" && root._isAuditionedStation(station.name, url, station.stationuuid)) {
+                if (root.tsShifted) root.timeshiftBackToLive()
+                return
+            }
             root.previewStation(station.name, url, station.favicon || "", station.stationuuid || "",
-                                station.url && station.url !== url ? station.url : "", station.codec || "", station.bitrate || 0)
+                                station.url && station.url !== url ? station.url : "", station.codec || "", station.bitrate || 0,
+                                station.country || station.countrycode || "")
         }
     }
     // votes = the directory's quality signal, clicktrend = what the world
@@ -241,6 +230,9 @@ PlasmaExtras.Representation {
     // browsing gesture, not a setting.
     property string webScopeCc: ""
     property string webScopeName: ""
+    property var _savedSearch: null
+    property string _webEntered: ""   // a short word Enter asked the web about
+    on_SavedSearchChanged: rebuildFilteredModel()
     // The listener's home country for the local chips: the timezone-derived
     // answer wins (main.qml's TZ_CC probe — the machine's zone says where it
     // SITS), the locale territory fills in until it lands. The locale alone
@@ -291,7 +283,7 @@ PlasmaExtras.Representation {
         id: stationChecks
         model: webResultsModel
         timerOwner: root
-        makeRequest: () => new XMLHttpRequest()
+        makeRequest: root.headerRequest
         addressRole: "url"
         fallbackRole: "rawUrl"
         active: fullRepresentation._directoryVisible
@@ -301,10 +293,9 @@ PlasmaExtras.Representation {
         if (seq === fullRepresentation._webSearchSeq) stationChecks.check()
     }
 
-    // The verdict lands by URL, not by index, and a dead row sinks
-    // (SearchLogic.markAlive).
+    // Two stations can share a stream. Only the failed preview sinks.
     function _webSetAlive(url, verdict) {
-        SearchLogic.markAlive(webResultsModel, [{ "url": url, "v": verdict }])
+        SearchLogic.markAlive(webResultsModel, [{ "url": url, "v": verdict }], root._previewUuid)
     }
 
     // Rows the probe condemned stay below the living (SearchLogic.sinkDead).
@@ -332,8 +323,11 @@ PlasmaExtras.Representation {
         // the name inside the country. Once per search, and only without a fence.
         var inCc = (askedInCountry || tail.indexOf("&countrycode=") !== -1)
                    ? null : SearchLogic.nameInCountry(q, _countryCodeOf)
+        // A saved station can match the country even when the directory has no record for it.
+        const saved = Math.max(fullRepresentation._webHeld.length,
+                               fullRepresentation._savedSearch?.country ? filteredStationsModel.count : 0)
         var next = SearchLogic.emptyNext({
-            count: webResultsModel.count, own: fullRepresentation._webHeld.length, gotAnswer: gotAnswer,
+            count: webResultsModel.count, own: saved, gotAnswer: gotAnswer,
             mode: fullRepresentation.webSearchMode,
             inheritedScope: fullRepresentation._webScopeInherited, bareScope: fullRepresentation._webScopeBare,
             inCountry: inCc !== null, countryQuery: _countryCodeOf(q) !== "", stemCount: stems.length })
@@ -519,6 +513,7 @@ PlasmaExtras.Representation {
                 console.log("[ARP] country list parse: " + e)
             }
             if (!webSearchDebounce.running && key() !== was) runWebSearch(root.searchFilter)
+            else if (fullRepresentation._savedSearch?.country) rebuildFilteredModel()
         })
     }
 
@@ -533,7 +528,7 @@ PlasmaExtras.Representation {
     // away and nobody should have to know that. Modifier chords (Ctrl+Up
     // reorder, Ctrl+Return star) pass through untouched.
     function typeToSearch(event) {
-        var ch = ViewLogic.typedChar(Plasmoid.configuration.showSearchRow !== false,
+        var ch = ViewLogic.typedChar(listPage.searchShown,
                                      event.modifiers & (Qt.ControlModifier | Qt.AltModifier), event.text)
         if (ch === "") return false
         filterField.forceActiveFocus()
@@ -542,21 +537,58 @@ PlasmaExtras.Representation {
         return true
     }
 
+    // Similar stations are a search, never an automatic replacement.
+    function findSimilarStations() {
+        const issue = root.care.problem
+        const query = issue?.query
+        if (!query || !root.answerStationProblem(false)) return
+        fullRepresentation.webScopeCc = ""
+        fullRepresentation.webScopeName = ""
+        fullRepresentation.webSearchMode = "all"
+        listPage.recoverySearch = true
+        listPage.unavailableUrl = issue.url || ""
+        filterField.text = query
+        if (listPage.searchShown) {
+            filterField.forceActiveFocus()
+            filterField.selectAll()
+        }
+        fullRepresentation.runWebSearch(query)
+        stationView.positionViewAtBeginning()
+    }
+
     function useDirectory(extra) {
         fullRepresentation.extraDirectories = extra && fullRepresentation.directoriesAvailable
         if (fullRepresentation.extraDirectories && fullRepresentation.webSearchMode === "language") fullRepresentation.webSearchMode = "all"
         runWebSearch(root.searchFilter)
     }
 
+    // Both the saved list and the directory use the same country and the same remaining words.
+    function _readStationQuery(typed, releaseScope, plain) {
+        const audio = SearchLogic.audioQuery(typed, _countryCodeOf)
+        const q = audio ? audio.text : typed
+        const mode = fullRepresentation.webSearchMode
+        const read = SearchLogic.reading(q, mode, _countryCodeOf, plain)
+        const ccActive = read.cc !== "" && (mode === "all" || mode === "country")
+        const scoped = read.scoped
+        const released = releaseScope || (scoped !== null && fullRepresentation._webScopeReleasedFor === typed)
+        const scopeCc = SearchLogic.scopeFor({
+            released: released, textCc: scoped ? scoped.cc : "",
+            countryRole: ccActive || mode === "country", pinnedCc: fullRepresentation.webScopeCc,
+            railShown: Plasmoid.configuration.showDiscoveryRow !== false })
+        return {typed: typed, audio: audio, read: read, ccActive: ccActive, released: released, scopeCc: scopeCc,
+                country: ccActive ? read.cc : scopeCc, text: ccActive ? "" : (scoped ? scoped.text : q)}
+    }
+
     function runWebSearch(q, releaseScope, plain) {
         const typed = (q || "").trim()
-        fullRepresentation._webAudio = SearchLogic.audioQuery(typed, _countryCodeOf)
+        const search = _readStationQuery(typed, releaseScope, plain)
+        fullRepresentation._webAudio = search.audio
         fullRepresentation._webFlacPage = ""
         fullRepresentation._directorySpec = null
         fullRepresentation.directoryPartial = false
         q = fullRepresentation._webAudio ? fullRepresentation._webAudio.text : typed
         // Fetch the country vocabulary only when someone searches.
-        _ensureCountryList()
+        if (typed !== "") _ensureCountryList()
         // A chip runs the pending search immediately.
         webSearchDebounce.stop()
         webResultsModel.clear()
@@ -565,10 +597,12 @@ PlasmaExtras.Representation {
         const seq = ++fullRepresentation._webSearchSeq
         fullRepresentation.webSearchFailed = false
         // A plain retry drops a country guessed from the text.
-        const read = SearchLogic.reading(q, fullRepresentation.webSearchMode, _countryCodeOf, plain)
+        const read = search.read
         // Short queries are noise — EXCEPT exact country-map keys ("uk").
         const cc = read.cc, scoped = read.scoped
-        if (q.length < 3 && cc === "" && SearchLogic.decadeTag(q) === "" && !fullRepresentation._webAudio) {
+        if (q.length < 3 && cc === "" && SearchLogic.decadeTag(q) === "" && !fullRepresentation._webAudio
+            && !SearchLogic.shortWordGoes(q, typed === fullRepresentation._webEntered)) {
+            fullRepresentation._savedSearch = null
             fullRepresentation.webSearching = false
             return
         }
@@ -578,15 +612,14 @@ PlasmaExtras.Representation {
         // change reruns the same text. Typing a new query releases the mark.
         if (releaseScope && scoped)
             fullRepresentation._webScopeReleasedFor = typed
-        const released = releaseScope
-                         || (scoped !== null && fullRepresentation._webScopeReleasedFor === typed)
+        const released = search.released
         // History replays the original country and audio filters. Dismissing
         // the country must not create a history entry that pins it again.
         const qTyped = (released && scoped) ? (fullRepresentation._webAudio ? "" : scoped.text) : typed
         fullRepresentation._webLastTyped = qTyped
         // In genre and language mode a country word belongs to that field.
         const mode = fullRepresentation.webSearchMode
-        const ccActive = cc !== "" && (mode === "all" || mode === "country")
+        const ccActive = search.ccActive
         if (scoped) {
             if (!released) {
                 fullRepresentation.webScopeCc = scoped.cc
@@ -598,16 +631,14 @@ PlasmaExtras.Representation {
             fullRepresentation.webScopeCc = ""
             fullRepresentation.webScopeName = ""
         }
-        const scopeCc = SearchLogic.scopeFor({
-            released: released, textCc: scoped ? scoped.cc : "",
-            countryRole: ccActive || mode === "country", pinnedCc: fullRepresentation.webScopeCc,
-            railShown: Plasmoid.configuration.showDiscoveryRow !== false })
+        const scopeCc = search.scopeCc
+        fullRepresentation._savedSearch = search
         // Inherited = the fence came from the chip, not from this text.
         fullRepresentation._webScopeInherited = scopeCc !== "" && scoped === null
         fullRepresentation._webScopeBare = scopeCc !== "" && read.bareScope
         if (fullRepresentation.extraDirectories) {
             fullRepresentation._directorySpec = {
-                query: ccActive ? "" : q, mode: mode, country: ccActive ? cc : scopeCc,
+                query: search.text, mode: mode, country: search.country,
                 audio: fullRepresentation._webAudio,
                 order: fullRepresentation.webSearchOrder === "bitrate" ? "bitrate" : "relevance"
             }
@@ -751,6 +782,7 @@ PlasmaExtras.Representation {
     }
 
     function _beginDiscovery() {
+        fullRepresentation._savedSearch = null
         fullRepresentation._directorySpec = null
         fullRepresentation.directoryPartial = false
         fullRepresentation._webAudio = null
@@ -823,24 +855,16 @@ PlasmaExtras.Representation {
 
     // The directory's biggest genre tags, for the idle rail's chips. Never
     // more than eight: the rail must not push the station list below the fold.
+    // A late chip pushes every row down, so a new answer waits until nobody can
+    // see that: the popup shut, a new search, or a list with no rows.
     property var _rbTags: []
+    function _showGenres() { fullRepresentation._rbTags = SearchLogic.savedGenres(Plasmoid.configuration.searchGenres) }
     function _webFetchTags() {
         root._rbFetch("/json/tags?order=stationcount&reverse=true&limit=120&hidebroken=true",
                       5000, function(xhr) {
-            if (!xhr || xhr.status !== 200) return
-            try {
-                var arr = JSON.parse(xhr.responseText) || []
-                var out = []
-                for (var i = 0; i < arr.length && out.length < 8; i++) {
-                    var t = arr[i] || {}
-                    var nm = String(t.name || "").toLowerCase().replace(/\s+/g, " ").trim()
-                    if (!SearchLogic.isChipGenre(nm)) continue
-                    if ((t.stationcount || 0) < 100) continue
-                    if (out.indexOf(nm) !== -1) continue
-                    out.push(nm)
-                }
-                fullRepresentation._rbTags = out
-            } catch (e) { console.log("[ARP] tags: " + e) }
+            var out = xhr?.status === 200 ? SearchLogic.topGenres(xhr.responseText) : []
+            if (out.length) Plasmoid.configuration.searchGenres = JSON.stringify(out)
+            if (!root.faceShown || stationView.count + webResultsModel.count === 0) fullRepresentation._showGenres()
         })
     }
 
@@ -985,17 +1009,12 @@ PlasmaExtras.Representation {
             // directory uuid. named takes the ones this answer holds.
             const saved = [], named = fullRepresentation._webHeld.slice()
             for (var i = 0; i < stationsModel.count; i++) saved.push(stationsModel.get(i))
-            // A null-prototype map, keyed by SearchLogic.urlKey so the http and
-            // the https row of one mount are one station: the keys come from the
-            // catalogue, and "constructor" would hit Object.prototype on a plain {}.
+            // Directory addresses are untrusted keys. Keep the entries for
+            // each mount across pages, including their original playlists.
             const seen = Object.create(null)
             for (var j = 0; j < webResultsModel.count; j++) {
-                seen[SearchLogic.urlKey(webResultsModel.get(j).url)] = true
-                // The raw url must survive into later passes too, or the
-                // directory's twin entry (same wrapper url, url_resolved
-                // never crawled) reappears as a second row of one station.
-                var seenRaw = webResultsModel.get(j).rawUrl
-                if (seenRaw) seen[SearchLogic.urlKey(seenRaw)] = true
+                const prior = webResultsModel.get(j)
+                SearchLogic.firstStationResult(seen, prior.url, prior.rawUrl, prior.rbUuid, prior.name)
             }
             var consumed = 0
             for (const r of results) {
@@ -1007,17 +1026,14 @@ PlasmaExtras.Representation {
                 // assumes string methods exist.
                 try {
                 if (!SearchLogic.audioMatches(r, fullRepresentation._webAudio) || (keepRow && !keepRow(r))) continue
-                const u = (r.url_resolved || r.url || "").toString(), uKey = SearchLogic.urlKey(u)
+                const u = (r.url_resolved || r.url || "").toString()
                 // http(s) only — catalogue data is untrusted and these URLs
                 // reach playMusic.source, the config and ffmpeg (same rule
                 // as _favUrls in main.qml).
-                if (!u || seen[uKey] || SearchLogic.knownStation(saved, r, named) || !/^https?:\/\//i.test(u)) continue
-                // The directory's twin entry: the same wrapper url with a
-                // url_resolved of its own, or none yet.
-                var rawU = (r.url || "").toString(), rawKey = SearchLogic.urlKey(rawU)
-                if (rawU && seen[rawKey]) continue
-                seen[uKey] = true
-                if (rawU) seen[rawKey] = true
+                if (!u || !/^https?:\/\//i.test(u)) continue
+                const rawU = (r.url || "").toString()
+                if (!SearchLogic.firstStationResult(seen, u, rawU, r.stationuuid, r.name)) continue
+                if (SearchLogic.knownStation(saved, r, named)) continue
                 // The favicon lands in an Image.source — through the same
                 // gate every persisted favicon passes (scheme AND host), or
                 // a crafted catalogue row would probe local files, or aim a
@@ -1070,18 +1086,18 @@ PlasmaExtras.Representation {
     PlayerBackdrop {
         anchors.fill: parent
         plain: root._accentMode === 2
-        motionAllowed: root.faceShown && !root.thrifty && !(root.planar && !fullRepresentation._streamActive)
+        motionAllowed: root.faceShown && !root.thrifty && fullRepresentation._streamActive
         streamActive: fullRepresentation._streamActive
         playingPage: root.view === 1
         accent: root.accent
         accentTeal: root.accentTeal
-        artwork: Plasmoid.configuration.blurBackdrop ? fullRepresentation._bestArtUrl : ""
+        artwork: Plasmoid.configuration.blurBackdrop && artImage.status === Image.Ready ? artImage.displaySource.toString() : ""
+        largeDrawing: artImage.largeDrawing
     }
 
     PlasmaComponents3.SwipeView {
-        id: swipeView
+        id: swipeView; activeFocusOnTab: false // Tab goes to what is in it
 
-        anchors.fill: parent
         clip: true
 
         // Two-way sync with root.view — a declarative binding would break permanently
@@ -1096,11 +1112,45 @@ PlasmaExtras.Representation {
                 if (swipeView.currentIndex !== root.view) swipeView.currentIndex = root.view
             }
         }
+        PageKeeper { pages: swipeView }
 
         // ── PAGE 1: station list ─────────────────────────────────────────
         ColumnLayout {
-            id: listPage
+            id: listPage; enabled: ViewLogic.pageLive(listPage, swipeView) || stationView.dragActive
             spacing: 0
+            readonly property bool simpleView: Plasmoid.configuration.simpleView === true
+            property bool recoverySearch: false
+            property string unavailableUrl: ""
+            readonly property bool shortNotice: recovery.requested && height < Kirigami.Units.gridUnit * 13
+            readonly property bool searchShown: recoverySearch || (!shortNotice && !simpleView && Plasmoid.configuration.showSearchRow !== false)
+
+            StationRecovery {
+                id: recovery
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.smallSpacing
+                readonly property bool requested: root.care.index >= 0 && !root._casting && !root._alarmStandingOrder && !isPlaying()
+                visible: requested
+                station: root.care.problem?.name || ""
+                detail: root.care.problem ? root.failureText(root.care.problem.reason) : ""
+                canSearch: !!root.care.problem?.query
+                onRetry: root.answerStationProblem(true)
+                onKeep: root.answerStationProblem(false)
+                onSimilar: fullRepresentation.findSimilarStations()
+            }
+
+            PlasmaComponents3.CheckBox {
+                objectName: "simpleFavorites"
+                // Removing the last star must still leave a way back to all stations.
+                visible: listPage.simpleView && !listPage.shortNotice && (root.favoritesOnly || root.favoriteNames.length > 0)
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                Layout.bottomMargin: Kirigami.Units.smallSpacing
+                Layout.leftMargin: Kirigami.Units.smallSpacing * 2
+                Layout.rightMargin: Kirigami.Units.smallSpacing * 2
+                text: i18n("Show only favorites")
+                checked: root.favoritesOnly
+                onClicked: root.favoritesOnly = !root.favoritesOnly
+            }
 
             RowLayout {
                 Layout.fillWidth: true
@@ -1108,19 +1158,29 @@ PlasmaExtras.Representation {
                 Layout.leftMargin: Kirigami.Units.smallSpacing
                 Layout.rightMargin: Kirigami.Units.smallSpacing
                 spacing: Kirigami.Units.smallSpacing
-                // Switched off in Appearance by a listener who keeps their
-                // own stations and wants the height back. The field keeps
-                // existing (the search machinery, the shortcut and the
-                // favourites toggle all hang off it) — it simply stops
-                // taking the room.
-                visible: Plasmoid.configuration.showSearchRow !== false
+                visible: listPage.searchShown
+                enabled: visible
                 Layout.preferredHeight: visible ? implicitHeight : 0
 
-                Kirigami.SearchField {
+                PageSearchField {
                     id: filterField
                     Layout.fillWidth: true
                     autoAccept: true
-                    onTextChanged: root.searchFilter = text
+                    inFront: root.view === 0
+                    onTextEdited: {
+                        if (!listPage.recoverySearch || !listPage.unavailableUrl) return
+                        listPage.unavailableUrl = ""
+                        if (!listPage.simpleView && Plasmoid.configuration.showSearchRow !== false)
+                            listPage.recoverySearch = false
+                        fullRepresentation.rebuildFilteredModel()
+                    }
+                    onTextChanged: {
+                        if (!text) {
+                            listPage.unavailableUrl = ""
+                            listPage.recoverySearch = false
+                        }
+                        root.searchFilter = text
+                    }
                     placeholderText: i18n("Search stations… (e.g. Finland, jazz, 320 kb/s)")
                     // Both Return AND the numpad Enter (same pattern as CircleButton)
                     // A query with no local matches used to dead-end here: the
@@ -1158,16 +1218,16 @@ PlasmaExtras.Representation {
                         cursorPosition = text.length
                     }
                     Keys.onDownPressed: jumpToList()
-                    Keys.onReturnPressed: jumpToList()
-                    Keys.onEnterPressed: jumpToList()
+                    Keys.onReturnPressed: if (!ViewLogic.askShortWord(fullRepresentation, text, stationView)) jumpToList()
+                    Keys.onEnterPressed: if (!ViewLogic.askShortWord(fullRepresentation, text, stationView)) jumpToList()
                 }
 
                 StationSearchControls {
-                    directoriesAvailable: fullRepresentation.directoriesAvailable
+                    directoriesAvailable: !listPage.simpleView && fullRepresentation.directoriesAvailable
                     extraDirectories: fullRepresentation.extraDirectories
                     songSearchAvailable: fullRepresentation.songSearchAvailable
                     onSelectDirectory: extra => fullRepresentation.useDirectory(extra)
-                    onSearchSongs: songSearch.open()
+                    onSearchSongs: songSearch.openFor(root.searchFilter)
                 }
                 CircleButton {
                     Layout.alignment: Qt.AlignVCenter
@@ -1204,7 +1264,8 @@ PlasmaExtras.Representation {
                 // tidiness and the listener's answer was immediate — they
                 // are two rows to the person looking at them, and someone
                 // who searches by typing still wants the chips gone.
-                visible: Plasmoid.configuration.showDiscoveryRow !== false
+                visible: !recovery.requested && !listPage.recoverySearch
+                         && Plasmoid.configuration.simpleView !== true && Plasmoid.configuration.showDiscoveryRow !== false
 
                 // The pinned country scope — a flag chip every query runs
                 // inside; the ✕ releases it back to the whole world.
@@ -1357,7 +1418,7 @@ PlasmaExtras.Representation {
             PlasmaComponents3.ScrollView {
                 id: scrollView
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.fillHeight: true; Layout.preferredHeight: 0 // unsized it is as tall as all its rows: 1000 built at once took 10 s
                 topPadding: Kirigami.Units.smallSpacing
                 bottomPadding: Kirigami.Units.smallSpacing
                 PlasmaComponents3.ScrollBar.horizontal.policy: PlasmaComponents3.ScrollBar.AlwaysOff
@@ -1374,12 +1435,15 @@ PlasmaExtras.Representation {
                     // pointer and moves the row through the model as it
                     // travels) — the keyboard reorder stands aside for it.
                     property bool dragActive: false
+                    onDragActiveChanged: if (!dragActive) Qt.callLater(rebuildFilteredModel)
+                    property bool spaceIsPlay: false   // entered from the header (ViewLogic.enterList)
+                    onActiveFocusChanged: if (!activeFocus) spaceIsPlay = false
 
                     leftMargin: Kirigami.Units.smallSpacing
                     rightMargin: Kirigami.Units.smallSpacing
                     // An empty ListView jumps to the top when its footer resizes.
                     // The bottom margin gives web-only results room to scroll.
-                    bottomMargin: count === 0 && footerItem && footerItem.visible ? footerItem.implicitHeight : 0
+                    bottomMargin: model && model.count === 0 && footerItem && footerItem.visible ? footerItem.implicitHeight : 0
                     model: filteredStationsModel
                     // Not gated on connectivity: a click while offline just
                     // runs the normal error path, and the red "Check internet
@@ -1406,7 +1470,7 @@ PlasmaExtras.Representation {
                     Keys.onReturnPressed: activateCurrent()
                     Keys.onEnterPressed: activateCurrent()
                     Keys.onPressed: (event) => {
-                        if (event.key === Qt.Key_Slash && Plasmoid.configuration.showSearchRow !== false) {
+                        if (event.key === Qt.Key_Slash && listPage.searchShown) {
                             filterField.forceActiveFocus()
                             event.accepted = true
                             return
@@ -1424,7 +1488,7 @@ PlasmaExtras.Representation {
                         // hover arrows, reachable without a mouse). UI
                         // first, like the arrows: the view moves, the
                         // engine persists, a refused persist walks back.
-                        if (event.modifiers & Qt.ControlModifier
+                        if (!listPage.simpleView && (event.modifiers & Qt.ControlModifier)
                             && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
                             && currentIndex >= 0 && currentItem
                             && root.searchFilter === "" && !dragActive) {
@@ -1491,8 +1555,10 @@ PlasmaExtras.Representation {
                     // ── Global search results at the end of the list ─────────
                     footer: Column {
                         // Bind to the ScrollView, not the ListView: the footer's height feeds
-                        // contentHeight -> scrollbar -> ListView width, which would loop.
+                        // contentHeight -> scrollbar -> ListView width, which would loop. For
+                        // the same reason the bar's width comes off whether it shows or not.
                         width: scrollView.width - stationView.leftMargin - stationView.rightMargin
+                               - (scrollView as PlasmaComponents3.ScrollView).PlasmaComponents3.ScrollBar.vertical.width
                         spacing: 2
                         // The failure notice keeps the footer alive on its own:
                         // with local rows matching, the big empty state never
@@ -1546,14 +1612,18 @@ PlasmaExtras.Representation {
                                 id: webItem
                                 required property var model
                                 required property int index
-                                // A cast preview leaves the local player idle
-                                // — the row must still show its stop state.
-                                readonly property bool isPreviewing: root._previewUrl === model.url && (isPlaying() || root._casting)
+                                // The transport can stop an opening playlist before the player makes a sound.
+                                readonly property bool isPreviewing: root.bigFace !== "play" && root._isAuditionedStation(model.name, model.url, model.rbUuid)
+                                function togglePreview() {
+                                    if (webItem.isPreviewing) root.stopWithFade()
+                                    else root.previewStation(model.name, model.url, model.favicon, model.rbUuid, model.rawUrl,
+                                                             model.codec, model.bitrate, model.country || model.cc)
+                                }
                                 // One list, one density: these rows sit in the
-                                // saved stations' own footer.
+                                // saved stations' own footer. Two lines need more in a large font.
                                 readonly property bool compactRow: Plasmoid.configuration.compactRows === true
                                 width: parent.width
-                                height: Kirigami.Units.gridUnit * (compactRow ? 2.25 : 3)
+                                height: Math.max(Kirigami.Units.gridUnit * (compactRow ? 2.25 : 3), webWords.implicitHeight)
 
                                 // Keyboard + screen-reader access — the row is otherwise
                                 // reachable only with a pointer (TapHandler).
@@ -1562,7 +1632,7 @@ PlasmaExtras.Representation {
                                 Accessible.name: webItem.isPreviewing
                                                  ? i18n("Stop preview: %1", model.name)
                                                  : i18n("Preview: %1", model.name)
-                                Accessible.onPressAction: root.previewStation(webItem.model.name, webItem.model.url, webItem.model.favicon, webItem.model.rbUuid, webItem.model.rawUrl, webItem.model.codec, webItem.model.bitrate)
+                                Accessible.onPressAction: webItem.togglePreview()
                                 Keys.onPressed: (event) => {
                                     // Ctrl+Return = the star, from the keyboard: the hover-only
                                     // button was the single way to KEEP a found station, and it
@@ -1572,7 +1642,7 @@ PlasmaExtras.Representation {
                                         webItem.starThisRow()
                                         event.accepted = true
                                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                                        root.previewStation(webItem.model.name, webItem.model.url, webItem.model.favicon, webItem.model.rbUuid, webItem.model.rawUrl, webItem.model.codec, webItem.model.bitrate)
+                                        webItem.togglePreview()
                                         event.accepted = true
                                     } else if (event.key === Qt.Key_Down) {
                                         var next = webRepeater.itemAt(webItem.index + 1)
@@ -1584,7 +1654,7 @@ PlasmaExtras.Representation {
                                         } else if (stationView.count > 0) {
                                             stationView.currentIndex = stationView.count - 1
                                             stationView.forceActiveFocus()
-                                        } else if (Plasmoid.configuration.showSearchRow !== false) {
+                                        } else if (listPage.searchShown) {
                                             filterField.forceActiveFocus()
                                         }
                                         event.accepted = true
@@ -1644,21 +1714,23 @@ PlasmaExtras.Representation {
                                             width: Kirigami.Units.gridUnit * (webItem.compactRow ? 1.7 : 2)
                                             height: width
                                             radius: width * 0.32
-                                            color: Qt.alpha(root.accentTeal, 0.15)
+                                            color: webInk.plate || Qt.alpha(root.accentTeal, 0.15)
                                             border.width: 1
                                             border.color: Qt.alpha(root.accentTeal, 0.3)
                                             clip: true
 
-                                            Image {
+                                            LogoImage {
+                                                id: webLogo
                                                 anchors.fill: parent
                                                 anchors.margins: 1
                                                 // Decode at display size — catalogue favicons are
                                                 // untrusted (same pixel-flood cap as the backdrop).
                                                 sourceSize.width: 128
                                                 sourceSize.height: 128
-                                                source: webItem.model.favicon || ""
+                                                source: logoBook.usable(webItem.model.favicon)
+                                                onStatusChanged: if (status === Image.Error) logoBook.failed(webItem.model.favicon)
+                                                onGaveUp: logoBook.failed(webItem.model.favicon)
                                                 fillMode: Image.PreserveAspectFit
-                                                asynchronous: true
                                                 smooth: true
                                                 visible: status === Image.Ready
                                             }
@@ -1670,9 +1742,11 @@ PlasmaExtras.Representation {
                                                 color: root.accentTeal
                                                 visible: !parent.children[0].visible
                                             }
+                                            LogoInk { id: webInk; picture: webLogo; surface: ColorLogic.washed(Kirigami.Theme.backgroundColor, root.accentTeal, 0.15) }
                                         }
 
                                         Column {
+                                            id: webWords
                                             anchors.verticalCenter: parent.verticalCenter
                                             width: parent.width - Kirigami.Units.gridUnit * 6.5
                                             spacing: 1
@@ -1759,7 +1833,7 @@ PlasmaExtras.Representation {
 
                                 HoverHandler { id: webHover }
                                 TapHandler {
-                                    onTapped: root.previewStation(webItem.model.name, webItem.model.url, webItem.model.favicon, webItem.model.rbUuid, webItem.model.rawUrl, webItem.model.codec, webItem.model.bitrate)
+                                    onTapped: webItem.togglePreview()
                                 }
 
                                 PlasmaComponents3.ToolTip {
@@ -1770,7 +1844,7 @@ PlasmaExtras.Representation {
                         }
 
                         PlasmaComponents3.ToolButton {
-                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.horizontalCenter: parent.horizontalCenter; width: Math.min(implicitWidth, parent.width)
                             visible: SearchLogic.pageOpen(fullRepresentation._webPage, webResultsModel.count, fullRepresentation.webResultCapMax)
                             objectName: "moreWebResults"
                             enabled: !fullRepresentation.webSearching
@@ -1815,7 +1889,10 @@ PlasmaExtras.Representation {
                         // was also the answer to a search that matched none of them.
                         readonly property string kind: ViewLogic.emptyList(root.favoritesOnly, root.favoriteNames.length,
                                                                            root.searchFilter, fullRepresentation.webSearchFailed)
-                        anchors.centerIn: parent
+                        // Too short a word for the web: it was not asked, and saying nothing matches would be wrong
+                        readonly property bool unasked: kind === "nomatch" && !fullRepresentation._savedSearch && root.searchFilter.trim().length < 3
+                        // Taller than its place it loses the picture, never the words below it
+                        anchors.centerIn: parent; anchors.verticalCenterOffset: Math.min(0, (parent.height - height) / 2)
                         width: parent.width - Kirigami.Units.largeSpacing * 2
                         visible: stationView.count === 0 && webResultsModel.count === 0 && !fullRepresentation.webSearching
                                  && (!fullRepresentation._webPage.more || fullRepresentation.webSearchFailed)
@@ -1828,12 +1905,12 @@ PlasmaExtras.Representation {
                                     : (emptyList.kind === "unreachable" ? "network-disconnect" : "search")
                             width: Kirigami.Units.iconSizes.huge
                             height: width
-                            opacity: 0.4
+                            opacity: parent.y < 0 ? 0 : 0.4
                         }
                         PlasmaComponents3.Label {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            horizontalAlignment: Text.AlignHCenter
-                            text: emptyList.kind === "favorites" ? i18n("No favorite stations yet")
+                            horizontalAlignment: Text.AlignHCenter; width: parent.width; wrapMode: Text.Wrap
+                            text: emptyList.kind === "favorites" ? i18n("No favorite stations yet") : emptyList.unasked ? i18n("Nothing in your list matches")
                                   : (emptyList.kind === "unreachable" ? i18n("The station directory is not reachable")
                                      : (emptyList.kind === "nomatch" ? i18n("No matching stations") : i18n("No stations")))
                             font.weight: Font.DemiBold
@@ -1856,6 +1933,7 @@ PlasmaExtras.Representation {
                             opacity: 0.55
                             visible: text !== ""
                             text: emptyList.kind === "favorites" ? i18n("Tap the star on a station to add it here")
+                                  : emptyList.unasked ? i18n("Type three letters or press Enter to search the web")
                                   : (emptyList.kind === "unreachable" ? i18n("Check the connection and type to search again")
                                      : (emptyList.kind === "nomatch" ? i18n("Try a different search term") : ""))
                         }
@@ -1868,7 +1946,7 @@ PlasmaExtras.Representation {
         // Wrapped in a Flickable so the controls stay reachable when the
         // popup is resized below the page's natural height (min is 20 gu).
         Flickable {
-            id: nowPlayingFlick
+            id: nowPlayingFlick; enabled: ViewLogic.pageLive(nowPlayingFlick, swipeView)
             clip: true
             contentWidth: width
             contentHeight: nowPlayingPage.implicitHeight
@@ -1889,29 +1967,22 @@ PlasmaExtras.Representation {
                 Item {
                     id: artContainer
                     Layout.alignment: Qt.AlignHCenter
-                    // The cover is sized from what's LEFT after the controls
-                    // below take their real height — so the transport and
-                    // action rows always fit, at any popup size, and the art
-                    // fills the rest (square, capped by width and a ceiling).
-                    // implicitHeight, not height, keeps this free of a layout
-                    // feedback loop.
-                    readonly property real _reservedBelow:
-                        (pillsRow.visible ? pillsRow.implicitHeight : 0)
-                        + labelsCol.implicitHeight
-                        + transportRow.implicitHeight
-                        + (seekRow.visible ? seekRow.implicitHeight : 0)
-                        + (episodeControls.visible ? episodeControls.implicitHeight : 0)
-                        + (actionsRow.visible ? actionsRow.implicitHeight : 0)
-                        + (podcastActionsRow.visible ? podcastActionsRow.implicitHeight : 0)
-                        // row spacings, per-row top margins and both breathers
-                        + Kirigami.Units.gridUnit * 2.5
-                    readonly property real _side: Math.max(
-                        Kirigami.Units.gridUnit * 7,
+                    // The cover takes what the rows below leave and gives way when they
+                    // need the room (ViewLogic.coverSide). Read from implicitHeight,
+                    // which keeps this free of a layout feedback loop.
+                    readonly property var _rows: [pillsRow, labelsCol, transportRow, seekRow, episodeControls, actionsRow, podcastActionsRow]
+                    readonly property real _reservedBelow: ViewLogic.rowsHeight(0, _rows) + Kirigami.Units.gridUnit * 2.5   // and the gaps
+                    readonly property real _side: ViewLogic.coverSide(
+                        nowPlayingFlick.height - ViewLogic.rowsHeight(nowPlayingPage.spacing, _rows)
+                        - nowPlayingPage.spacing * (pillsRow.visible ? 2.5 : 1.5),   // their top margins
                         Math.min(fullRepresentation.width - Kirigami.Units.largeSpacing * 4,
-                                 Kirigami.Units.gridUnit * 18,
-                                 nowPlayingFlick.height - _reservedBelow))
+                                 Kirigami.Units.gridUnit * 18, nowPlayingFlick.height - _reservedBelow),
+                        // An episode has two rows more; at 7 they fell below the default popup
+                        Kirigami.Units.gridUnit * (fullRepresentation._podcastPlaying ? 3 : 7),
+                        Kirigami.Units.gridUnit * 3)
                     Layout.preferredWidth: _side
                     Layout.preferredHeight: _side
+                    visible: _side > 0
 
                     // Soft emerald glow behind the cover art
                     Rectangle {
@@ -1943,9 +2014,12 @@ PlasmaExtras.Representation {
                         // Breathing while playing. Already behind
                         // _streamActive, so an idle desktop face holds
                         // still on its own; thrifty stills it on battery.
-                        SequentialAnimation on scale {
+                        // A logo shown in its own ground keeps still: it is sharp.
+                        property real breath: 1
+                        scale: artImage.framed ? 1 : breath
+                        SequentialAnimation on breath {
                             loops: Animation.Infinite
-                            running: fullRepresentation._streamActive && root.view === 1 && root.faceShown && !root.thrifty
+                            running: fullRepresentation._streamActive && root.view === 1 && root.faceShown && !root.thrifty && !artImage.framed
                             NumberAnimation { from: 1.0; to: 1.011; duration: 2600; easing.type: Easing.InOutSine }
                             NumberAnimation { from: 1.011; to: 1.0; duration: 2600; easing.type: Easing.InOutSine }
                         }
@@ -1957,25 +2031,24 @@ PlasmaExtras.Representation {
                             anchors.margins: 1
                             source: fullRepresentation._bestArtUrl
                             visible: status === Image.Ready
+                            logo: fullRepresentation._artIsLogo
+                            accent: root.accent
 
-                            // A url that 404s would otherwise pin the vinyl
-                            // placeholder even when the next chain link
-                            // (station image, favicon) would have loaded fine.
+                            // Choosing a fallback changes source and therefore status.
+                            // Wait until Qt has finished reporting the failed image.
                             onStatusChanged: {
-                                if (status === Image.Error && source.toString() !== "") {
-                                    fullRepresentation._brokenArtUrls = CoverLogic.marked(fullRepresentation._brokenArtUrls, source.toString())
-                                    // A corrupt CACHED favicon: mark it in the
-                                    // central map too, so _bestArtUrl gets one
-                                    // more try at the REMOTE favicon instead of
-                                    // dead-ending on the same broken file. The
-                                    // identity check matters: albumArtUrl can be
-                                    // a file:// sidecar cover — a stale one
-                                    // failing here must not get the STATION's
-                                    // healthy cache file deleted in its name.
-                                    if (source.toString().indexOf("file://") === 0
-                                        && source.toString() === root.faviconSrc(root.currentStationFavicon))
-                                        root.faviconCacheBroken(root.currentStationFavicon)
-                                }
+                                if (status === Image.Error && source.toString() !== "")
+                                    Qt.callLater(skipFailedCover, source.toString())
+                            }
+                            onGaveUp: skipCover(source.toString())
+                            function skipFailedCover(failed) {
+                                if (status !== Image.Error || source.toString() !== failed) return
+                                skipCover(failed)
+                            }
+                            function skipCover(failed) {
+                                fullRepresentation._brokenArtUrls = CoverLogic.marked(fullRepresentation._brokenArtUrls, failed)
+                                // A missing local album cover must never evict a healthy station logo.
+                                if (failed === fullRepresentation._logoUrl) fullRepresentation.restLogo(failed)
                             }
                         }
 
@@ -2008,37 +2081,16 @@ PlasmaExtras.Representation {
                                 radius: width / 2
                                 color: "transparent"
                                 clip: true
-                                Image {
+                                VinylLabel {
                                     id: vinylCenterLogo
                                     anchors.fill: parent
-                                    // Decode at display size: a station's full-res logo
-                                    // otherwise keeps a full-size texture alive here.
-                                    sourceSize.width: 256
-                                    sourceSize.height: 256
-                                    // Disk-cached copy when available. Self-heal goes
-                                    // through the central _favBroken map (faviconSrc
-                                    // then serves the remote), so the binding stays
-                                    // declarative and station changes keep working.
-                                    source: root.faviconSrc(root.currentStationFavicon)
-                                    fillMode: Image.PreserveAspectCrop
-                                    asynchronous: true
-                                    smooth: true
+                                    // The cover's copy while the cover is this logo.
+                                    source: fullRepresentation._artIsLogo ? artImage.displaySource : fullRepresentation._logoUrl
+                                    prepared: fullRepresentation._artIsLogo
+                                    preparedDrawing: artImage.largeDrawing
                                     visible: status === Image.Ready
-                                    onStatusChanged: {
-                                        if (status === Image.Error && root.currentStationFavicon
-                                            && source.toString().indexOf("file://") === 0) {
-                                            root.faviconCacheBroken(root.currentStationFavicon)
-                                        }
-                                    }
-                                    layer.enabled: true
-                                    layer.effect: MultiEffect {
-                                        maskEnabled: true
-                                        maskSource: ShaderEffectSource {
-                                            sourceItem: Rectangle {
-                                                width: 64; height: 64; radius: 32; color: "white"
-                                            }
-                                        }
-                                    }
+                                    onStatusChanged: if (status === Image.Error && !prepared) fullRepresentation.restLogo(source.toString())
+                                    onGaveUp: if (!prepared) fullRepresentation.restLogo(source.toString())
                                 }
 
                                 // Record-label monogram: a station with no
@@ -2078,7 +2130,7 @@ PlasmaExtras.Representation {
                                 GradientStop { position: 0.0; color: "transparent" }
                                 GradientStop { position: 1.0; color: Qt.alpha("black", 0.7) }
                             }
-                            visible: artImage.status === Image.Ready && playingEq.visible
+                            visible: artImage.status === Image.Ready && playingEq.visible && !artImage.framed
                         }
 
                         EqBars {
@@ -2092,7 +2144,7 @@ PlasmaExtras.Representation {
                             barWidth: 4
                             minHeight: 6
                             maxHeight: Kirigami.Units.gridUnit
-                            barColor: artImage.status === Image.Ready ? "white" : root.accentBright
+                            barColor: artImage.framed ? root.accentBrightText : artImage.status === Image.Ready ? "white" : root.accentBright
                         }
                     }
 
@@ -2104,6 +2156,7 @@ PlasmaExtras.Representation {
                         art: artImage.status === Image.Ready ? artImage.displaySource : ""
                         largeDrawing: artImage.largeDrawing
                         natural: artImage.natural
+                        whole: fullRepresentation._artIsLogo
                         kind: fullRepresentation._bestArtUrl === root.albumArtUrl ? root.albumArtKind : ""
                         corner: playingEq.visible ? playingEq.width + Kirigami.Units.smallSpacing * 3 : 0
                         trackArtist: fullRepresentation._podcastPlaying ? "" : root.trackArtist
@@ -2125,7 +2178,7 @@ PlasmaExtras.Representation {
                     // is the one thing worth showing.
                     visible: (fullRepresentation._streamActive
                               && (!fullRepresentation._localPlayback
-                                  || fullRepresentation._nowBitrate > 0))
+                                  || fullRepresentation._nowBitrate > 0 && !fullRepresentation._tonePlaying))
                              || root.tsShifted || root._tsPaused
 
                     Rectangle {
@@ -2195,7 +2248,9 @@ PlasmaExtras.Representation {
                         implicitHeight: brLabel.implicitHeight + Kirigami.Units.smallSpacing
                         implicitWidth: brLabel.implicitWidth + Kirigami.Units.largeSpacing
                         radius: height / 2
-                        color: Qt.alpha(root.accent, 0.12)
+                        // Opaque on a light theme, like LIVE: a blurred cover showing through dimmed the number
+                        color: Kirigami.Theme.backgroundColor.hslLightness < 0.5 ? Qt.alpha(root.accent, 0.12)
+                               : ColorLogic.washed(Kirigami.Theme.backgroundColor, root.accent, 0.12)
                         border.width: 1
                         border.color: Qt.alpha(root.accent, 0.4)
 
@@ -2233,7 +2288,8 @@ PlasmaExtras.Representation {
                         // Untrusted (station/feed-controlled) — never interpret as HTML
                         textFormat: Text.PlainText
                         visible: text !== ""
-                        opacity: 0.6
+                        // At 0.6 a light theme stops at 4.13:1, even on plain white
+                        opacity: Kirigami.Theme.backgroundColor.hslLightness < 0.5 ? 0.6 : 0.75
                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                         font.capitalization: Font.AllUppercase
                         font.letterSpacing: 1.1
@@ -2248,8 +2304,9 @@ PlasmaExtras.Representation {
                         horizontalAlignment: Text.AlignHCenter
                         level: 2
                         elide: Text.ElideRight
-                        maximumLineCount: 2
+                        maximumLineCount: ViewLogic.titleLines(nowPlayingFlick.height, titleMetrics.height)
                         wrapMode: Text.Wrap
+                        FontMetrics { id: titleMetrics; font: titleHeading.font }
                         // Untrusted (ICY title / station name) — never interpret as HTML
                         textFormat: Text.PlainText
                         text: {
@@ -2315,7 +2372,7 @@ PlasmaExtras.Representation {
                         // A podcast episode is a file, not a dial position —
                         // "previous station" here would yank the listener onto
                         // the radio. The ±skip row below owns episode movement.
-                        visible: !fullRepresentation._podcastPlaying
+                        visible: !fullRepresentation._podcastPlaying && !fullRepresentation._tonePlaying
                         enabledState: stationsModel.count > 1
                         tooltipText: i18n("Previous station")
                         onClicked: {
@@ -2354,7 +2411,7 @@ PlasmaExtras.Representation {
                         implicitHeight: implicitWidth
                         iconName: "media-skip-forward"
                         iconScale: 0.5
-                        visible: !fullRepresentation._podcastPlaying
+                        visible: !fullRepresentation._podcastPlaying && !fullRepresentation._tonePlaying
                         enabledState: stationsModel.count > 1
                         tooltipText: i18n("Next station")
                         onClicked: {
@@ -2394,7 +2451,7 @@ PlasmaExtras.Representation {
                     Layout.fillWidth: true
                     Layout.leftMargin: Kirigami.Units.largeSpacing * 2
                     Layout.rightMargin: Kirigami.Units.largeSpacing * 2
-                    visible: fullRepresentation._localPlayback && playMusic.duration > 0
+                    visible: fullRepresentation._localPlayback && !fullRepresentation._tonePlaying && playMusic.duration > 0
                     spacing: Kirigami.Units.smallSpacing
 
                     PlasmaComponents3.Label {
@@ -2408,6 +2465,9 @@ PlasmaExtras.Representation {
                         from: 0
                         to: Math.max(1, playMusic.duration)
                         stepSize: 5000
+                        // Plasma's style draws a tick for each step, 720 on an hour's episode. Its own
+                        // switch for them is too new to name: an older Kirigami would not load the popup.
+                        Component.onCompleted: if (background && "activeControl" in background) background["activeControl"] = ""
                         Accessible.name: i18n("Seek")
                         // While the hand is on the slider, the hand leads;
                         // the player follows only on release. Keyboard steps
@@ -2432,7 +2492,8 @@ PlasmaExtras.Representation {
                 RowLayout {
                     id: episodeControls
                     Layout.alignment: Qt.AlignHCenter
-                    visible: fullRepresentation._localPlayback && playMusic.duration > 0
+                    Layout.fillWidth: false; Layout.maximumWidth: fullRepresentation.width   // never cut at the sides
+                    visible: fullRepresentation._localPlayback && !fullRepresentation._tonePlaying && playMusic.duration > 0
                     spacing: Kirigami.Units.largeSpacing
 
                     CircleButton {
@@ -2482,6 +2543,7 @@ PlasmaExtras.Representation {
                     QQC2.ComboBox {
                         visible: root._podPlayingKey !== "" && root._podChaptersCur.length > 0
                         Layout.alignment: Qt.AlignVCenter
+                        Layout.fillWidth: true; Layout.minimumWidth: Kirigami.Units.gridUnit * 2   // gives way first
                         Layout.maximumWidth: Kirigami.Units.gridUnit * 11
                         displayText: i18n("Chapters")
                         Accessible.name: i18n("Chapters")
@@ -2534,14 +2596,16 @@ PlasmaExtras.Representation {
                     id: actionsRow
                     Layout.alignment: Qt.AlignHCenter
                     // Station/track actions — favourite, vote, YouTube, record.
-                    // None of them fit a podcast episode (you don't "favourite"
-                    // or "record" a downloaded file, and it has no station to
-                    // vote for), so a playing episode shows its own row instead.
-                    visible: root.currentStation !== "" && !fullRepresentation._podcastPlaying
+                    // None of them fit a podcast episode (you don't "favourite" or
+                    // "record" a downloaded file), so an episode shows its own row.
+                    // A recording left running keeps the row: its button ends it.
+                    visible: (root.currentStation !== "" || root.recording && !root._recScheduled)
+                             && !fullRepresentation._podcastPlaying && !fullRepresentation._tonePlaying
                     spacing: Kirigami.Units.largeSpacing
 
                     // Search the currently playing track on YouTube
                     CircleButton {
+                        visible: !listPage.simpleView
                         Layout.alignment: Qt.AlignVCenter
                         implicitWidth: Kirigami.Units.gridUnit * 2.4
                         implicitHeight: implicitWidth
@@ -2562,7 +2626,7 @@ PlasmaExtras.Representation {
                         checkable: true
                         checked: !previewing && root.isFavorite(root.currentStation)
                         // A My Music file's name is no station: starring it made a favourite nothing carries.
-                        enabledState: !fullRepresentation._localPlayback
+                        enabledState: !fullRepresentation._localPlayback && (!previewing || root._previewSaveUrl !== "") && root.currentStation !== ""
                         tooltipText: {
                             if (previewing) return i18n("Add to my stations + favorites")
                             return root.isFavorite(root.currentStation) ? i18n("Remove from favorites") : i18n("Add to favorites")
@@ -2577,11 +2641,11 @@ PlasmaExtras.Representation {
                                 // one, and starring it used to persist a
                                 // corpse that errored seconds after a
                                 // perfectly good listen.
-                                root.addStationToList(root.currentStation,
-                                                      root._currentUnwrappedUrl !== ""
-                                                      ? root._currentUnwrappedUrl : root._previewUrl,
-                                                      root.currentStationFavicon, true,
-                                                      root._previewUuid, root._previewCodec, root._previewBitrate)
+                                const station = root._lastAudition
+                                if (!station || root._previewSaveUrl === "") return
+                                root.addStationToList(station.name || station.url, root._previewSaveUrl,
+                                                      root.currentStationFavicon || station.favicon, true,
+                                                      station.uuid, station.codec, station.bitrate, station.country)
                             } else {
                                 root.toggleFavorite(root.currentStation)
                             }
@@ -2591,6 +2655,7 @@ PlasmaExtras.Representation {
                     // ❤️ — like the current song (local list on the My Music page)
                     CircleButton {
                         readonly property bool liked: root.isCurrentTrackLiked()
+                        visible: !listPage.simpleView
                         Layout.alignment: Qt.AlignVCenter
                         implicitWidth: Kirigami.Units.gridUnit * 2.4
                         implicitHeight: implicitWidth
@@ -2608,6 +2673,7 @@ PlasmaExtras.Representation {
                     // its ranking in the worldwide catalog every app searches.
                     CircleButton {
                         readonly property bool voted: root._voteStatus === "voted"
+                        visible: !listPage.simpleView
                         Layout.alignment: Qt.AlignVCenter
                         implicitWidth: Kirigami.Units.gridUnit * 2.4
                         implicitHeight: implicitWidth
@@ -2618,7 +2684,7 @@ PlasmaExtras.Representation {
                         checked: voted
                         // An audition votes through the identity its search
                         // row carried; a saved station through its entry.
-                        enabledState: root._voteStatus === ""
+                        enabledState: root.currentStation !== "" && root._voteStatus === ""
                                       && (root._previewUrl !== ""
                                           ? root._previewUuid !== ""
                                           : root._currentOrigUrl !== "")
@@ -2632,6 +2698,7 @@ PlasmaExtras.Representation {
 
                     // Download the currently playing track (yt-dlp, format from settings)
                     CircleButton {
+                        visible: !listPage.simpleView
                         Layout.alignment: Qt.AlignVCenter
                         implicitWidth: Kirigami.Units.gridUnit * 2.4
                         implicitHeight: implicitWidth
@@ -2651,6 +2718,7 @@ PlasmaExtras.Representation {
 
                     // ● REC — capture the live stream to ~/Music/OnAir (bit-exact copy)
                     CircleButton {
+                        visible: !listPage.simpleView || root.recording
                         // !fadeOutAnimation.running: during a stop fade the stream is
                         // still "playing" — starting a REC there would outlive the stop
                         readonly property bool canRec: isPlaying() && !fadeOutAnimation.running
@@ -2693,7 +2761,7 @@ PlasmaExtras.Representation {
                         readonly property bool heard: {
                             root._podPlayedRev
                             return root._podPlayingKey !== ""
-                                   && root.isEpisodePlayed(root._podPlayingKey)
+                                   && root.isEpisodePlayed(root._podPlayingKey, root._currentEpisodeFeed)
                         }
                         Layout.alignment: Qt.AlignVCenter
                         implicitWidth: Kirigami.Units.gridUnit * 2.4
@@ -2703,7 +2771,7 @@ PlasmaExtras.Representation {
                         enabledState: root._podPlayingKey !== ""
                         tooltipText: heard ? i18n("Mark as unplayed")
                                            : i18n("Mark as played")
-                        onClicked: root.toggleEpisodePlayed(root._podPlayingKey)
+                        onClicked: root.toggleEpisodePlayed(root._podPlayingKey, root._currentEpisodeFeed)
                     }
 
                     CircleButton {
@@ -2742,7 +2810,7 @@ PlasmaExtras.Representation {
 
         // ── PAGE 3: My Music — downloaded tracks for offline use ────────
         ColumnLayout {
-            id: libraryPage
+            id: libraryPage; enabled: ViewLogic.pageLive(libraryPage, swipeView) || histGrip.pressed
             // History header shows either the play history or the liked songs
             property bool showLiked: false
             spacing: 0
@@ -2751,7 +2819,9 @@ PlasmaExtras.Representation {
             // downloaded-files list below it, split by a drag divider. Its
             // height is user-set (0 = auto, the first few rows), clamped so
             // the files section below always keeps room. Remembered per config.
-            readonly property real _histRowH: Kirigami.Units.gridUnit * 2.3
+            // Two lines of text to a row, also where the font is a large one
+            readonly property real _histRowH: Math.max(Kirigami.Units.gridUnit * 2.3, histLine.height * 2 + Kirigami.Units.smallSpacing)
+            FontMetrics { id: histLine; font: Kirigami.Theme.smallFont }
             readonly property int _histCount: showLiked ? likedModel.count : historyModel.count
             property real _userHistH: 0
             Component.onCompleted: _userHistH = Plasmoid.configuration.historyPanelHeight
@@ -2813,6 +2883,10 @@ PlasmaExtras.Representation {
                 onClicked: {
                     podcastPage.downloadsMode = true
                     podcastPage.trendingMode = false
+                    // An open show or a typed search would cover the downloads
+                    root.podcastEpisodesFor = ""
+                    root.podcastFeedError = ""
+                    podSearchField.clear()
                     root.view = 3
                 }
             }
@@ -2966,7 +3040,7 @@ PlasmaExtras.Representation {
                     color: root.accent
                 }
                 PlasmaComponents3.Label {
-                    Layout.fillWidth: true
+                    Layout.fillWidth: true; elide: Text.ElideRight
                     text: i18n("%1 (%2)",
                                libraryPage.showLiked ? i18n("Liked songs") : i18n("Recently played"),
                                libraryPage.showLiked ? likedModel.count : historyModel.count)
@@ -3018,7 +3092,7 @@ PlasmaExtras.Representation {
                         id: histItem
                         required property var model
                         width: historyView.width - historyView.leftMargin - historyView.rightMargin
-                        height: Kirigami.Units.gridUnit * 2.2
+                        height: libraryPage._histRowH - historyView.spacing
 
                         // Keyboard + screen-reader access — the row is otherwise
                         // reachable only with a pointer (same pattern as web rows)
@@ -3324,49 +3398,22 @@ PlasmaExtras.Representation {
                                     font.weight: fileItem.isThisPlaying ? Font.DemiBold : Font.Normal
                                 }
 
-                                CircleButton {
+                                ConfirmButton {
                                     id: fileRemoveBtn
-                                    property bool armed: false
                                     Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
                                     Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
-                                    iconName: "edit-delete"
-                                    iconScale: 0.55
-                                    // Not checkable: two-step confirm button; armed is a
-                                    // visual state, not checkbox semantics.
-                                    checked: armed
-                                    checkedColor: "#E0463C"
-                                    checkedIconColor: "#FFFFFF"
                                     // Row focus reveals the button so Tab can reach it;
                                     // its own focus keeps it revealed once tabbed into
                                     // (fileItem is no FocusScope — both terms needed).
                                     opacity: armed ? 1.0 : ((fileHover.hovered || fileItem.activeFocus || fileRemoveBtn.activeFocus) ? 0.6 : 0.0)
                                     visible: opacity > 0.0
-                                    tooltipText: armed ? i18n("Click again to confirm delete") : i18n("Delete file")
-                                    onClicked: {
-                                        if (!armed) {
-                                            armed = true
-                                            fileDisarmTimer.restart()
-                                        } else {
-                                            armed = false
-                                            if (fileItem.isThisPlaying) stopWithFade()
-                                            // The track's sidecar cover art goes with it:
-                                            // yt-dlp leaves Title.webp/.jpg beside Title.opus
-                                            // when embedding was unavailable, and deleting
-                                            // only the audio strands covers in the library
-                                            // forever.
-                                            var safePath = fileItem.filePath.replace(/'/g, "'\\''")
-                                            var stem = safePath.replace(/\.[^.\/]+$/, "")
-                                            var slash = stem.lastIndexOf("/")
-                                            var coverStem = stem.substring(0, slash) + "/.covers" + stem.substring(slash)
-                                            executable.exec("rm -f '" + safePath + "'; "
-                                                + "for e in jpg jpeg png webp; do rm -f '" + stem + "'.\"$e\" '" + coverStem + "'.\"$e\"; done")
-                                        }
-                                    }
-                                    Timer {
-                                        id: fileDisarmTimer
-                                        interval: 2500
-                                        repeat: false
-                                        onTriggered: fileRemoveBtn.armed = false
+                                    about: fileItem.filePath
+                                    restingTip: PathLogic.recordingTrackList(fileItem.filePath)
+                                                ? i18n("Delete recording and track list") : i18n("Delete file")
+                                    onConfirmed: {
+                                        if (fileItem.isThisPlaying) stopWithFade()
+                                        var command = PathLogic.deleteLibraryFile(fileItem.filePath, PodcastLogic.shQuote)
+                                        if (command) executable.exec(command)
                                     }
                                     Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
                                 }
@@ -3380,7 +3427,7 @@ PlasmaExtras.Representation {
                     }
 
                     Column {
-                        anchors.centerIn: parent
+                        anchors.centerIn: parent; anchors.verticalCenterOffset: Math.min(0, (parent.height - height) / 2)
                         width: parent.width - Kirigami.Units.largeSpacing * 2
                         visible: musicFolder.count === 0
                         spacing: Kirigami.Units.smallSpacing
@@ -3390,7 +3437,7 @@ PlasmaExtras.Representation {
                             source: "folder-music"
                             width: Kirigami.Units.iconSizes.huge
                             height: width
-                            opacity: 0.4
+                            opacity: parent.y < 0 ? 0 : 0.4
                         }
                         PlasmaComponents3.Label {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -3422,7 +3469,7 @@ PlasmaExtras.Representation {
         // machinery). The show search is the keyless iTunes directory; the
         // feed itself is fetched and parsed by the gated PodcastLogic.
         ColumnLayout {
-            id: podcastPage
+            id: podcastPage; enabled: ViewLogic.pageLive(podcastPage, swipeView)
             spacing: 0
 
             readonly property bool showingEpisodes: root.podcastEpisodesFor !== ""
@@ -3456,7 +3503,7 @@ PlasmaExtras.Representation {
                 podEpisodesFiltered.clear()
                 for (var i = 0; i < podcastEpisodesModel.count; i++) {
                     var e = podcastEpisodesModel.get(i)
-                    var st = root.episodeState(PodcastLogic.episodeKey(e.guid, e.url))
+                    var st = root.episodeState(PodcastLogic.episodeKey(e.guid, e.url), root.podcastEpisodesFor)
                     if (EpisodeState.matchesFilter(st, podcastPage.episodeFilter))
                         podEpisodesFiltered.append(e)
                 }
@@ -3488,6 +3535,9 @@ PlasmaExtras.Representation {
                 }
 
                 Component.onCompleted: if (root._musicDirEnsured) pointAtPodcasts()
+                // With the last file gone the downloads button hides, and an
+                // empty downloads list would leave no way back to the shows
+                onCountChanged: if (count === 0) podcastPage.downloadsMode = false
             }
             Connections {
                 target: root
@@ -3553,11 +3603,14 @@ PlasmaExtras.Representation {
                         root.podcastFeedError = ""
                     }
                 }
-                Kirigami.SearchField {
+                PageSearchField {
                     id: podSearchField
                     visible: !podcastPage.showingEpisodes
                     Layout.fillWidth: true
                     autoAccept: true
+                    inFront: visible && root.view === 3
+                    hiddenByPage: podcastPage.showingEpisodes && root.view === 3
+                    onWanted: { root.podcastEpisodesFor = ""; root.podcastFeedError = "" }
                     placeholderText: i18n("Search podcasts, or paste a feed URL…")
                     onTextChanged: {
                         // A new query retires the previous attempt's error —
@@ -3669,7 +3722,7 @@ PlasmaExtras.Representation {
                 // ⏰ Wake with this show: a daily alarm that plays the
                 // newest unheard DOWNLOADED episode — fully offline, the
                 // wake-up no dead WiFi can silence. Toggling off removes it.
-                CircleButton {
+                ConfirmButton {
                     id: podAlarmBtn
                     visible: podcastPage.showingEpisodes
                     readonly property int alarmIdx: {
@@ -3681,16 +3734,18 @@ PlasmaExtras.Representation {
                     implicitWidth: Kirigami.Units.gridUnit * 2.4
                     implicitHeight: implicitWidth
                     iconName: "clock"
-                    iconScale: 0.55
                     checkable: true
-                    checked: alarmIdx >= 0
+                    // Setting one is a single click; taking it away asks first.
+                    lit: alarmIdx >= 0
+                    asks: lit
                     opacity: checked ? 1.0 : 0.7
-                    tooltipText: alarmIdx >= 0
-                                 ? i18n("Waking up with this show at %1 — tap to remove",
-                                        ("0" + root.alarms[alarmIdx].hh).slice(-2) + ":"
-                                        + ("0" + root.alarms[alarmIdx].mm).slice(-2))
-                                 : i18n("Wake up with this show")
-                    onClicked: {
+                    restingTip: alarmIdx >= 0
+                                ? i18n("Waking up with this show at %1 — tap to remove",
+                                       ("0" + root.alarms[alarmIdx].hh).slice(-2) + ":"
+                                       + ("0" + root.alarms[alarmIdx].mm).slice(-2))
+                                : i18n("Wake up with this show")
+                    onAlarmIdxChanged: armed = false
+                    onConfirmed: {
                         if (alarmIdx >= 0) root.removeAlarm(alarmIdx)
                         else podAlarmPopup.open()
                     }
@@ -3708,23 +3763,20 @@ PlasmaExtras.Representation {
                     contentItem: ColumnLayout {
                         spacing: Kirigami.Units.smallSpacing
                         PlasmaComponents3.Label {
-                            text: i18n("Wake up with this show, daily")
+                            text: i18n("Wake up with this show, daily"); Layout.fillWidth: true; wrapMode: Text.WordWrap
                             font.weight: Font.DemiBold
                         }
                         RowLayout {
                             spacing: Kirigami.Units.smallSpacing
-                            QQC2.SpinBox {
+                            ClockBox {
                                 id: podAlarmHH
                                 from: 0; to: 23; value: 7; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth
-                                textFromValue: function(v) { return ("0" + v).slice(-2) }
                                 Accessible.name: i18n("Hour")
                             }
                             PlasmaComponents3.Label { text: ":" }
-                            QQC2.SpinBox {
+                            ClockBox {
                                 id: podAlarmMM
-                                // Five-minute grid, so 55 — 59 leaves the grid it steps on.
-                                from: 0; to: 55; value: 0; stepSize: 5; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth
-                                textFromValue: function(v) { return ("0" + v).slice(-2) }
+                                from: 0; to: 59; value: 0; stepSize: 5; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth
                                 Accessible.name: i18n("Minute")
                             }
                             QQC2.Button {
@@ -3783,7 +3835,7 @@ PlasmaExtras.Representation {
                             var e = podcastEpisodesModel.get(i)
                             keys.push(PodcastLogic.episodeKey(e.guid, e.url))
                         }
-                        root.markEpisodesPlayed(keys)
+                        root.markEpisodesPlayed(keys, root.podcastEpisodesFor)
                         podcastPage.rebuildEpisodes()
                     }
                 }
@@ -3929,7 +3981,7 @@ PlasmaExtras.Representation {
             // so a file the ledger never met still lists — by its name.
             PlasmaComponents3.ScrollView {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.fillHeight: true; implicitHeight: 0 // hidden it gets no size from the layout, and built every download
                 visible: !podcastPage.showingEpisodes && podcastPage.downloadsMode
                          && !podcastPage.searching
                 PlasmaComponents3.ScrollBar.horizontal.policy: PlasmaComponents3.ScrollBar.AlwaysOff
@@ -3959,7 +4011,7 @@ PlasmaExtras.Representation {
                         }
                         readonly property string epTitle: meta && meta.title ? meta.title : fileName
                         readonly property int resumeSec: meta && meta.key
-                                                         ? root.podcastPositionSec(meta.key) : 0
+                                                         ? root.podcastPositionSec(meta.key, meta.feed) : 0
                         readonly property bool isThisPlaying: (isPlaying() || root._pausedFile !== null)
                                     && playMusic.source.toString() === fileUrl.toString()
 
@@ -4013,13 +4065,14 @@ PlasmaExtras.Representation {
                                 Layout.preferredHeight: Kirigami.Units.gridUnit * 2
                                 Layout.alignment: Qt.AlignVCenter
                                 radius: width * 0.32
-                                color: Qt.alpha(Kirigami.Theme.textColor, 0.1)
+                                color: dlInk.plate || Qt.alpha(Kirigami.Theme.textColor, 0.1)
                                 clip: true
                                 Image {
+                                    id: dlArt
                                     anchors.fill: parent
                                     anchors.margins: 1
-                                    sourceSize.width: 64
-                                    sourceSize.height: 64
+                                    sourceSize.width: 64 * Math.max(1, Screen.devicePixelRatio / 2)
+                                    sourceSize.height: 64 * Math.max(1, Screen.devicePixelRatio / 2)
                                     // Second gate at the render: the ledger
                                     // is write-gated already, but an Image
                                     // source is exactly where a hand-edited
@@ -4030,6 +4083,7 @@ PlasmaExtras.Representation {
                                     asynchronous: true
                                     visible: status === Image.Ready
                                 }
+                                LogoInk { id: dlInk; picture: dlArt }
                                 Kirigami.Icon {
                                     anchors.centerIn: parent
                                     width: parent.width * 0.6
@@ -4070,26 +4124,17 @@ PlasmaExtras.Representation {
                                 }
                             }
 
-                            // Two-step delete, same manner as the station rows:
-                            // first tap arms red, second removes file + ledger.
-                            CircleButton {
-                                property bool armed: false
+                            // Removes the file and its ledger entry
+                            ConfirmButton {
+                                id: podDlRemoveBtn
                                 Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
                                 Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
                                 Layout.alignment: Qt.AlignVCenter
-                                iconName: armed ? "dialog-warning" : "edit-delete"
-                                iconScale: 0.55
-                                baseColor: armed ? Kirigami.Theme.negativeTextColor : "transparent"
                                 // Always faintly there — hover-only read as "no way to delete" (2026-08-09).
-                                opacity: (podDlRow.hovered || armed) ? 0.85 : 0.35
-                                tooltipText: armed ? i18n("Tap again to delete the file")
-                                                   : i18n("Delete the downloaded file")
-                                onClicked: {
-                                    if (!armed) { armed = true; disarm.restart(); return }
-                                    armed = false
-                                    root.deletePodcastDownload(podDlRow.fileName)
-                                }
-                                Timer { id: disarm; interval: 3000; onTriggered: parent.armed = false }
+                                opacity: armed ? 1.0 : (podDlRow.hovered ? 0.85 : 0.35)
+                                about: podDlRow.fileName
+                                restingTip: i18n("Delete the downloaded file")
+                                onConfirmed: root.deletePodcastDownload(podDlRow.fileName)
                             }
                         }
 
@@ -4185,7 +4230,7 @@ PlasmaExtras.Representation {
                                 readonly property string mono: root.monogramText(showRow.title)
                                 readonly property bool monogrammed: mono !== ""
                                                                     && showArtImg.status !== Image.Ready
-                                color: monogrammed
+                                color: showInk.plate ? showInk.plate : monogrammed
                                        ? Qt.hsla(root.monogramHue(showRow.title) / 360, 0.45,
                                                  darkTheme ? 0.28 : 0.85, 1)
                                        : Qt.alpha(Kirigami.Theme.textColor, 0.1)
@@ -4201,6 +4246,7 @@ PlasmaExtras.Representation {
                                     asynchronous: true
                                     visible: status === Image.Ready
                                 }
+                                LogoInk { id: showInk; picture: showArtImg }
                                 PlasmaComponents3.Label {
                                     anchors.centerIn: parent
                                     visible: showAvatar.monogrammed
@@ -4271,7 +4317,7 @@ PlasmaExtras.Representation {
                     // URL is typed — the "Open this feed" row above is the
                     // answer, not "no shows found".
                     Column {
-                        anchors.centerIn: parent
+                        anchors.centerIn: parent; anchors.verticalCenterOffset: Math.min(0, (parent.height - height) / 2)
                         width: parent.width - Kirigami.Units.largeSpacing * 2
                         visible: showsView.count === 0 && !root.podcastSearchBusy
                                  && !root.podcastTrendingBusy
@@ -4284,7 +4330,7 @@ PlasmaExtras.Representation {
                                     ? "network-disconnect" : "application-rss+xml"
                             width: Kirigami.Units.iconSizes.huge
                             height: width
-                            opacity: 0.4
+                            opacity: parent.y < 0 ? 0 : 0.4
                         }
                         // Nobody answered is not "No shows found", which says
                         // the show does not exist (PodcastEngine keeps the two apart).
@@ -4325,7 +4371,7 @@ PlasmaExtras.Representation {
             // ── Episode hits across every show — the search's second answer
             PlasmaComponents3.ScrollView {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
+                Layout.fillHeight: true; implicitHeight: 0 // hidden like the downloads, so its own height has to be none
                 visible: !podcastPage.showingEpisodes && podcastPage.searching
                          && !podcastPage.searchIsUrl && podcastPage.epSearchMode
                 PlasmaComponents3.ScrollBar.horizontal.policy: PlasmaComponents3.ScrollBar.AlwaysOff
@@ -4408,7 +4454,7 @@ PlasmaExtras.Representation {
                                 readonly property string mono: root.monogramText(epsRow.show || epsRow.title)
                                 readonly property bool monogrammed: mono !== ""
                                                                     && epsArtImg.status !== Image.Ready
-                                color: monogrammed
+                                color: epsInk.plate ? epsInk.plate : monogrammed
                                        ? Qt.hsla(root.monogramHue(epsRow.show || epsRow.title) / 360, 0.45,
                                                  darkTheme ? 0.28 : 0.85, 1)
                                        : Qt.alpha(Kirigami.Theme.textColor, 0.1)
@@ -4424,6 +4470,7 @@ PlasmaExtras.Representation {
                                     asynchronous: true
                                     visible: status === Image.Ready
                                 }
+                                LogoInk { id: epsInk; picture: epsArtImg }
                                 PlasmaComponents3.Label {
                                     anchors.centerIn: parent
                                     visible: epsAvatar.monogrammed
@@ -4484,7 +4531,7 @@ PlasmaExtras.Representation {
                     }
 
                     Column {
-                        anchors.centerIn: parent
+                        anchors.centerIn: parent; anchors.verticalCenterOffset: Math.min(0, (parent.height - height) / 2)
                         width: parent.width - Kirigami.Units.largeSpacing * 2
                         visible: epSearchView.count === 0 && !root.podcastSearchBusy
                         spacing: Kirigami.Units.smallSpacing
@@ -4494,7 +4541,7 @@ PlasmaExtras.Representation {
                             source: root.podcastEpSearchUnreached ? "network-disconnect" : "view-media-lyrics"
                             width: Kirigami.Units.iconSizes.huge
                             height: width
-                            opacity: 0.4
+                            opacity: parent.y < 0 ? 0 : 0.4
                         }
                         PlasmaComponents3.Label {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -4564,10 +4611,11 @@ PlasmaExtras.Representation {
         // clock icons on two different pages; a user hunting the radio
         // alarm reliably found the sleep timer first.
         Flickable {
-            id: timersPage
+            id: timersPage; enabled: ViewLogic.pageLive(timersPage, swipeView)
             // Scrolling this page should leave both timer drafts as entered.
-            component TimerSpinBox: QQC2.SpinBox { wheelEnabled: false }
-            component TimerComboBox: QQC2.ComboBox { wheelEnabled: false }
+            component TimerSpinBox: NumberBox { wheelEnabled: false }
+            component TimerClockBox: ClockBox { wheelEnabled: false }
+            component TimerComboBox: QQC2.ComboBox { wheelEnabled: false; width: Math.min(implicitWidth, parent?.width ?? implicitWidth) }
             clip: true
             contentHeight: timersCol.implicitHeight + Kirigami.Units.smallSpacing * 2
             boundsBehavior: Flickable.StopAtBounds
@@ -4575,7 +4623,7 @@ PlasmaExtras.Representation {
 
             ColumnLayout {
                 id: timersCol
-                width: timersPage.width
+                width: timersPage.width - timersPage.PlasmaComponents3.ScrollBar.vertical.width
                 spacing: 0
 
                 // ── Sleep timer ──────────────────────────────────────────
@@ -4594,9 +4642,11 @@ PlasmaExtras.Representation {
                         anchors.margins: Kirigami.Units.smallSpacing * 1.5
                         spacing: Kirigami.Units.smallSpacing
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            spacing: Kirigami.Units.smallSpacing
+                            columnSpacing: Kirigami.Units.smallSpacing; rowSpacing: 0
+                            // Where the two do not fit side by side, the time left goes below the title
+                            readonly property bool apart: sleepTitle.implicitWidth + sleepLeft.implicitWidth > width - Kirigami.Units.gridUnit * 3
                             Kirigami.Icon {
                                 source: "chronometer"
                                 Layout.preferredWidth: Kirigami.Units.iconSizes.medium
@@ -4604,13 +4654,14 @@ PlasmaExtras.Representation {
                                 color: root.accent
                             }
                             PlasmaComponents3.Label {
-                                Layout.fillWidth: true
+                                id: sleepTitle; Layout.fillWidth: true; wrapMode: Text.WordWrap
                                 text: i18n("Sleep timer")
                                 font.weight: Font.DemiBold
                                 color: root.accentText
                             }
                             PlasmaComponents3.Label {
-                                visible: root.sleepRemainingSec > 0
+                                id: sleepLeft; visible: root.sleepRemainingSec > 0
+                                Layout.row: parent.apart ? 1 : 0; Layout.column: parent.apart ? 1 : 2; Layout.fillWidth: parent.apart; wrapMode: Text.WordWrap
                                 text: i18n("Sleeping in %1", sleepFormatted())
                                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                                 opacity: 0.8
@@ -4673,7 +4724,7 @@ PlasmaExtras.Representation {
                             color: root.accent
                         }
                         PlasmaComponents3.Label {
-                            Layout.fillWidth: true
+                            Layout.fillWidth: true; wrapMode: Text.WordWrap
                             text: i18n("Wake-up alarms")
                             font.weight: Font.DemiBold
                             color: root.accentText
@@ -4712,21 +4763,20 @@ PlasmaExtras.Representation {
                                 maximumLineCount: 1
                                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                             }
-                            CircleButton {
+                            ConfirmButton {
                                 implicitWidth: Kirigami.Units.gridUnit * 1.6
                                 implicitHeight: implicitWidth
-                                iconName: "edit-delete"
                                 iconScale: 0.5
-                                opacity: 0.7
-                                tooltipText: i18n("Remove this alarm")
-                                onClicked: root.removeAlarm(alarmItem.index)
+                                opacity: armed ? 1.0 : 0.7
+                                restingTip: i18n("Remove this alarm")
+                                onConfirmed: root.removeAlarm(alarmItem.index)
                             }
                         }
                     }
 
                     PlasmaComponents3.Label {
                         visible: root.alarms.length === 0
-                        text: i18n("No alarms yet — add one below.")
+                        text: i18n("No alarms yet — add one below."); Layout.fillWidth: true; wrapMode: Text.WordWrap
                         opacity: 0.55
                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                     }
@@ -4769,24 +4819,19 @@ PlasmaExtras.Representation {
                         }
                         RowLayout {
                             spacing: Kirigami.Units.smallSpacing
-                            TimerSpinBox {
+                            TimerClockBox {
                                 id: alarmHH
                                 from: 0; to: 23
                                 value: 7
-                                textFromValue: function(v) { return root._pad2(v) }
                                 wrap: true
                                 Accessible.name: i18n("Start hour")
                             }
                             PlasmaComponents3.Label { text: ":" }
-                            TimerSpinBox {
+                            TimerClockBox {
                                 id: alarmMM
-                                // 55, because the step is five and the ceiling must be a multiple
-                                // of it. At 59 one press down from :00 gave :59, and the dial then
-                                // walked 54, 49, 44 with no way back (measured 2026-09-18).
-                                from: 0; to: 55
+                                from: 0; to: 59
                                 stepSize: 5
                                 value: 0
-                                textFromValue: function(v) { return root._pad2(v) }
                                 wrap: true
                                 Accessible.name: i18n("Start minute")
                             }
@@ -4796,8 +4841,8 @@ PlasmaExtras.Representation {
                             text: i18n("Repeat:")
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                         }
-                        RowLayout {
-                            spacing: Kirigami.Units.smallSpacing
+                        Flow {
+                            Layout.fillWidth: true; spacing: Kirigami.Units.smallSpacing
                             TimerComboBox {
                                 id: alarmRepeat
                                 model: [i18n("Once"), i18n("Daily"), i18n("Weekly")]
@@ -4816,7 +4861,7 @@ PlasmaExtras.Representation {
                         }
 
                         PlasmaComponents3.Label {
-                            text: i18n("Volume:")
+                            text: i18n("Volume:"); elide: Text.ElideRight; Layout.maximumWidth: parent.width / 2 - Kirigami.Units.smallSpacing
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                         }
                         TimerSpinBox {
@@ -4898,7 +4943,7 @@ PlasmaExtras.Representation {
                             color: "#E0463C"
                         }
                         PlasmaComponents3.Label {
-                            Layout.fillWidth: true
+                            Layout.fillWidth: true; wrapMode: Text.WordWrap
                             text: i18n("Scheduled recordings")
                             font.weight: Font.DemiBold
                             color: root.accentText
@@ -4937,21 +4982,20 @@ PlasmaExtras.Representation {
                                 maximumLineCount: 1
                                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                             }
-                            CircleButton {
+                            ConfirmButton {
                                 implicitWidth: Kirigami.Units.gridUnit * 1.6
                                 implicitHeight: implicitWidth
-                                iconName: "edit-delete"
                                 iconScale: 0.5
-                                opacity: 0.7
-                                tooltipText: i18n("Remove this schedule")
-                                onClicked: root.removeRecSchedule(schedItem.index)
+                                opacity: armed ? 1.0 : 0.7
+                                restingTip: i18n("Remove this schedule")
+                                onConfirmed: root.removeRecSchedule(schedItem.index)
                             }
                         }
                     }
 
                     PlasmaComponents3.Label {
                         visible: root.recSchedules.length === 0
-                        text: i18n("No scheduled recordings yet — add one below.")
+                        text: i18n("No scheduled recordings yet — add one below."); Layout.fillWidth: true; wrapMode: Text.WordWrap
                         opacity: 0.55
                         font.pointSize: Kirigami.Theme.smallFont.pointSize
                     }
@@ -4982,22 +5026,19 @@ PlasmaExtras.Representation {
                         }
                         RowLayout {
                             spacing: Kirigami.Units.smallSpacing
-                            TimerSpinBox {
+                            TimerClockBox {
                                 id: schedHH
                                 from: 0; to: 23
                                 value: 20
-                                textFromValue: function(v) { return root._pad2(v) }
                                 wrap: true
                                 Accessible.name: i18n("Start hour")
                             }
                             PlasmaComponents3.Label { text: ":" }
-                            TimerSpinBox {
+                            TimerClockBox {
                                 id: schedMM
-                                // Same five-minute grid as the wake-up dial, same ceiling, same reason.
-                                from: 0; to: 55
+                                from: 0; to: 59
                                 stepSize: 5
                                 value: 0
-                                textFromValue: function(v) { return root._pad2(v) }
                                 wrap: true
                                 Accessible.name: i18n("Start minute")
                             }
@@ -5009,11 +5050,9 @@ PlasmaExtras.Representation {
                         }
                         TimerSpinBox {
                             id: schedDuration
-                            from: 5; to: 600
-                            stepSize: 5
-                            value: 60
+                            from: 5; to: 600; stepSize: 5; value: 60
                             textFromValue: function(v) { return i18n("%1 min", v) }
-                            valueFromText: function(t) { return parseInt(t) || 60 }
+                            valueFromText: function(t) { return RecLogic.typedMinutes(t, 60) }
                             Accessible.name: i18n("Duration in minutes")
                         }
 
@@ -5021,8 +5060,8 @@ PlasmaExtras.Representation {
                             text: i18n("Repeat:")
                             font.pointSize: Kirigami.Theme.smallFont.pointSize
                         }
-                        RowLayout {
-                            spacing: Kirigami.Units.smallSpacing
+                        Flow {
+                            Layout.fillWidth: true; spacing: Kirigami.Units.smallSpacing
                             TimerComboBox {
                                 id: schedRepeat
                                 model: [i18n("Once"), i18n("Daily"), i18n("Weekly")]
@@ -5095,8 +5134,12 @@ PlasmaExtras.Representation {
     ListModel {
         id: filteredStationsModel
     }
+    property string _listed: ""   // what that list was last asked for
 
     function rebuildFilteredModel() {
+        // A logo saved mid-drag took the row out of the listener's hand. The
+        // list takes in what came meanwhile once they let go.
+        if (stationView.dragActive) return
         // What SHOULD be on screen (fold-blind filter, favorites order,
         // duplicate-name and hidden-favorite rules) is decided by the
         // tested logic in ReorderLogic.js. If the station sequence already
@@ -5107,22 +5150,22 @@ PlasmaExtras.Representation {
         const stations = []
         for (var i = 0; i < stationsModel.count; i++)
             stations.push(stationsModel.get(i))
-        const rows = ReorderLogic.buildFilteredRows(
-            stations, root.favoriteNames, root.searchFilter, root.favoritesOnly, fullRepresentation._webHeld)
-        if (ReorderLogic.syncModelToRows(filteredStationsModel, rows)) return
-        filteredStationsModel.clear()
-        for (var r = 0; r < rows.length; r++)
-            filteredStationsModel.append(rows[r])
+        const typed = root.searchFilter.trim()
+        const last = fullRepresentation._savedSearch
+        // A click is possible during the typing delay, before the next directory request.
+        const search = last?.typed === typed ? last : (typed ? _readStationQuery(typed) : null)
+        const results = ReorderLogic.buildFilteredRows(
+            stations, root.favoriteNames, root.searchFilter, root.favoritesOnly, fullRepresentation._webHeld,
+            search, _countryCodeOf)
+        const rows = listPage.unavailableUrl ? results.filter(row => row.hostname !== listPage.unavailableUrl) : results
+        ViewLogic.showRows(fullRepresentation, stationView, filteredStationsModel, rows,
+                           [root.favoritesOnly, root.searchFilter, search?.text, search?.country, search?.audio])
     }
 
     Connections {
         target: stationsModel
         // clear()+append() is how the model reloads (main.qml
-        // reloadStationsModel), so count changes cover every reload. The one
-        // setProperty writer (faviconSelfHeal) always follows with a
-        // _faviconStore config write, and THAT triggers a full reload —
-        // countChanged covers it too; a dataChanged handler would only
-        // double the rebuild.
+        // reloadStationsModel), including when a recovered logo is saved.
         // Qt.callLater coalesces the burst: a 200-station reload used to run
         // the full rebuild once per append — O(n²) on every list load.
         function onCountChanged() { Qt.callLater(rebuildFilteredModel) }
@@ -5146,6 +5189,7 @@ PlasmaExtras.Representation {
             fullRepresentation._webHeld = []
             rebuildFilteredModel()
             webSearchDebounce.restart()
+            fullRepresentation._showGenres()
         }
         function onFavoritesOnlyChanged() { rebuildFilteredModel() }
         // A reorder the view already performed live arrives here as an
@@ -5153,6 +5197,23 @@ PlasmaExtras.Representation {
         // old _favMovedFrom/_favMovedTo index handshake this replaces is
         // gone with all of its bounds-guard edge cases.
         function onFavoriteNamesChanged() { rebuildFilteredModel() }
+        function onFaceShownChanged() { if (!root.faceShown) fullRepresentation._showGenres() }
+    }
+
+    Connections {
+        target: listPage
+        function onSimpleViewChanged() {
+            if (listPage.simpleView) {
+                // Trending and country lists can be open even with an empty field.
+                filterField.clear()
+                fullRepresentation.webScopeCc = ""
+                fullRepresentation.webScopeName = ""
+                fullRepresentation.runWebSearch("")
+                if (root.faceShown) stationView.forceActiveFocus()
+            } else if (!fullRepresentation._rbTags.length) {
+                fullRepresentation._webFetchTags()
+            }
+        }
     }
 
     Component.onCompleted: {
@@ -5170,10 +5231,12 @@ PlasmaExtras.Representation {
         // field, or the list arrives filtered by a string the user cannot
         // see and Esc has nothing visible to clear.
         if (root.searchFilter !== "") {
+            if (!listPage.searchShown) listPage.recoverySearch = true
             filterField.text = root.searchFilter
             webSearchDebounce.restart()
         }
-        _webFetchTags()
+        _showGenres()
+        if (Plasmoid.configuration.simpleView !== true) _webFetchTags()
     }
 
     // True when any text/form input (search field, scheduler SpinBoxes /
@@ -5226,6 +5289,8 @@ PlasmaExtras.Representation {
             // toggle keeps working; M mutes on the other pages only: here it is the
             // first letter of "metal", and typing it muted the radio and searched "etal".
             event.accepted = true
+        } else if (root.view === 0 && !stationView.activeFocus && !_inputFocused()) {
+            ViewLogic.enterList(event, stationView, isPlaying() || root._casting ? lastPlay : -1, ListView.Contain)
         }
     }
 
@@ -5233,7 +5298,7 @@ PlasmaExtras.Representation {
         id: headerArea
 
         focus: true
-        height: Kirigami.Units.gridUnit * 4.5 + navTabs.implicitHeight
+        height: headingRow.height + navTabs.implicitHeight
         background.visible: Plasmoid.userBackgroundHints !== PlasmaCore.Types.ShadowBackground
 
         Heading {
@@ -5241,7 +5306,11 @@ PlasmaExtras.Representation {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            height: Kirigami.Units.gridUnit * 4.5
+            // In a low popup the pages need the room more: below 24 units the heading gives
+            // up what the popup loses, down to the title alone, and for a recovery at once.
+            height: Kirigami.Units.gridUnit
+                    * ((recovery.requested || listPage.recoverySearch) && fullRepresentation.height < Kirigami.Units.gridUnit * 24
+                       ? 2.5 : Math.max(2.5, Math.min(4.5, fullRepresentation.height / Kirigami.Units.gridUnit - 19.5)))
             anchors.leftMargin: Kirigami.Units.smallSpacing * 1.5
             // The heading text stays clear of the corner's buttons.
             anchors.rightMargin: Kirigami.Units.smallSpacing * 1.5 + seatButtons.width
@@ -5267,17 +5336,22 @@ PlasmaExtras.Representation {
         // and the alarms sat three clicks deep on the downloads page.
         PlasmaComponents3.TabBar {
             id: navTabs
+            // Width comes from the heading. The buttons already depend on it.
+            implicitWidth: fullRepresentation._navTabsNeed
+            // Icons alone where the names do not fit, and in the lowest popups once a large font needs their line for the stop button
+            readonly property int tabDisplay: availableWidth / fullRepresentation._visibleTabCount < Kirigami.Units.gridUnit * 3.5
+                                              || (fullRepresentation.height < Kirigami.Units.gridUnit * 22 && tabWords.height >= Kirigami.Units.gridUnit)
+                                              ? QQC2.AbstractButton.IconOnly : QQC2.AbstractButton.TextUnderIcon
+            FontMetrics { id: tabWords; font.pointSize: Kirigami.Theme.smallFont.pointSize - 1 }
+            readonly property real labelSize: ViewLogic.labelSize(Array.from(contentChildren, tab => tab.visible ? tab.text : ""), word => tabWords.advanceWidth(word),
+                                                                  availableWidth / fullRepresentation._visibleTabCount - Kirigami.Units.smallSpacing * 1.5, tabWords.font.pointSize)
             anchors.top: headingRow.bottom
             anchors.left: parent.left
             anchors.right: parent.right
 
             // Two-way sync with root.view, imperative like the SwipeView's:
-            // a declarative binding would break on the first click. The
-            // width measurement waits a beat for the labels to settle.
-            Component.onCompleted: {
-                currentIndex = root.view
-                Qt.callLater(fullRepresentation._measureNavTabs)
-            }
+            // a declarative binding would break on the first click.
+            Component.onCompleted: currentIndex = root.view
             onCurrentIndexChanged: {
                 if (root.view !== currentIndex) root.view = currentIndex
             }
@@ -5304,8 +5378,9 @@ PlasmaExtras.Representation {
                        : 0
                 icon.name: "radio"
                 text: i18n("Stations")
-                display: QQC2.AbstractButton.TextUnderIcon
-                font.pointSize: Kirigami.Theme.smallFont.pointSize - 1
+                display: visible ? navTabs.tabDisplay : QQC2.AbstractButton.IconOnly
+                PlasmaComponents3.ToolTip { text: i18n("Stations") }
+                font.pointSize: navTabs.labelSize
                 leftPadding: Kirigami.Units.smallSpacing / 2
                 rightPadding: Kirigami.Units.smallSpacing / 2
                 // Reachable by Tab, but a MOUSE click must not leave keyboard
@@ -5326,8 +5401,9 @@ PlasmaExtras.Representation {
                        : 0
                 icon.name: "view-media-lyrics"
                 text: i18n("Playing")
-                display: QQC2.AbstractButton.TextUnderIcon
-                font.pointSize: Kirigami.Theme.smallFont.pointSize - 1
+                display: visible ? navTabs.tabDisplay : QQC2.AbstractButton.IconOnly
+                PlasmaComponents3.ToolTip { text: i18n("Playing") }
+                font.pointSize: navTabs.labelSize
                 leftPadding: Kirigami.Units.smallSpacing / 2
                 rightPadding: Kirigami.Units.smallSpacing / 2
                 // Reachable by Tab, but a MOUSE click must not leave keyboard
@@ -5351,8 +5427,9 @@ PlasmaExtras.Representation {
                        : 0
                 icon.name: "folder-music"
                 text: i18n("My Music")
-                display: QQC2.AbstractButton.TextUnderIcon
-                font.pointSize: Kirigami.Theme.smallFont.pointSize - 1
+                display: visible ? navTabs.tabDisplay : QQC2.AbstractButton.IconOnly
+                PlasmaComponents3.ToolTip { text: i18n("My Music") }
+                font.pointSize: navTabs.labelSize
                 leftPadding: Kirigami.Units.smallSpacing / 2
                 rightPadding: Kirigami.Units.smallSpacing / 2
                 // Reachable by Tab, but a MOUSE click must not leave keyboard
@@ -5376,8 +5453,9 @@ PlasmaExtras.Representation {
                        : 0
                 icon.name: "application-rss+xml"
                 text: i18n("Podcasts")
-                display: QQC2.AbstractButton.TextUnderIcon
-                font.pointSize: Kirigami.Theme.smallFont.pointSize - 1
+                display: visible ? navTabs.tabDisplay : QQC2.AbstractButton.IconOnly
+                PlasmaComponents3.ToolTip { text: i18n("Podcasts") }
+                font.pointSize: navTabs.labelSize
                 leftPadding: Kirigami.Units.smallSpacing / 2
                 rightPadding: Kirigami.Units.smallSpacing / 2
                 // Reachable by Tab, but a MOUSE click must not leave keyboard
@@ -5401,8 +5479,9 @@ PlasmaExtras.Representation {
                        : 0
                 icon.name: "clock"
                 text: i18n("Timers")
-                display: QQC2.AbstractButton.TextUnderIcon
-                font.pointSize: Kirigami.Theme.smallFont.pointSize - 1
+                display: visible ? navTabs.tabDisplay : QQC2.AbstractButton.IconOnly
+                PlasmaComponents3.ToolTip { text: i18n("Timers") }
+                font.pointSize: navTabs.labelSize
                 leftPadding: Kirigami.Units.smallSpacing / 2
                 rightPadding: Kirigami.Units.smallSpacing / 2
                 // Reachable by Tab, but a MOUSE click must not leave keyboard
@@ -5474,6 +5553,10 @@ PlasmaExtras.Representation {
                         return root.tsBuffering ? i18n("Paused — still buffering live radio") : i18n("Paused")
                     if (ViewLogic.offlineWord(isConnected, fullRepresentation._localPlayback, fullRepresentation._streamActive))
                         return i18n("Check internet connection…")
+                    else if (root.checkingDirectory)
+                        return i18n("Checking the station directory…")
+                    else if (recovery.requested)
+                        return root._wantsPlaying ? i18n("Reconnecting…") : i18n("Station unavailable")
                     else if (root.isError && !fullRepresentation._awaitingStation)
                         return root._friendlyError !== "" ? root._friendlyError
                              : playMusic.errorString !== "" ? i18n("Error: %1", playMusic.errorString)
@@ -5483,11 +5566,12 @@ PlasmaExtras.Representation {
                             return fullRepresentation._bitrateSourceText || i18n("Bitrate: %1 kb/s", fullRepresentation._nowBitrate)
                         else
                             return fullRepresentation._sounds ? "♪ " + i18n("Playing") : i18n("Connecting…")
-                    } else if (playMusic.mediaStatus === MediaPlayer.LoadingMedia
-                               || playMusic.mediaStatus === MediaPlayer.LoadedMedia)
-                        return i18n("Connecting…")
+                    } else if (ViewLogic.startingUp(playMusic.mediaStatus === MediaPlayer.LoadingMedia
+                               || playMusic.mediaStatus === MediaPlayer.LoadedMedia, isPlaying(), fullRepresentation._awaitingStation))
+                        // Qt reports LoadingMedia again on every retry.
+                        return root._wantsPlaying && root._orderQuietSince > 0
+                             ? i18n("Reconnecting…") : i18n("Connecting…")
                     else if (RetryLogic.betweenKnocks(root._wantsPlaying, root._healRetryAttempts))
-                        // The player idles between knocks and this read as giving up (bench, 2026-09-23).
                         return i18n("Reconnecting…")
                     else if (fullRepresentation._awaitingStation)
                         return i18n("Connecting…")
@@ -5520,6 +5604,7 @@ PlasmaExtras.Representation {
                 iconScale: 0.55
                 checkable: true
                 checked: root._casting
+                keepIconColors: true
                 tooltipText: root._casting
                              ? i18n("Casting to %1 — click to choose or stop", root._castName)
                              : root._castAvailable
@@ -5671,7 +5756,9 @@ PlasmaExtras.Representation {
 
                         ColumnLayout {
                         id: castMenuColumn
-                        width: castMenuScroll.availableWidth
+                        // The bar's width comes off whether it shows or not. The words wrapped beside it, the menu
+                        // grew, the bar went and they fitted again, without end inside one layout: the desktop hung.
+                        width: castMenuScroll.width - castMenuScroll.PlasmaComponents3.ScrollBar.vertical.width
                         spacing: Kirigami.Units.smallSpacing
 
                         // Title row — the menu is the one place everything
@@ -5911,7 +5998,8 @@ PlasmaExtras.Representation {
                                          && Plasmoid.configuration.combineWanted === true)
 
                             PlasmaComponents3.Label {
-                                text: i18n("Sync fine-tune")
+                                text: i18n("Sync fine-tune"); wrapMode: Text.Wrap
+                                Layout.fillWidth: true; Layout.maximumWidth: Math.ceil(implicitWidth)
                                 font: Kirigami.Theme.smallFont
                                 opacity: 0.7
 
@@ -5927,7 +6015,7 @@ PlasmaExtras.Representation {
                             }
                             PlasmaComponents3.Slider {
                                 id: syncSlider
-                                Layout.fillWidth: true
+                                Layout.fillWidth: true; Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; Layout.preferredWidth: Layout.minimumWidth
                                 Accessible.name: i18n("Sync fine-tune")
                                 from: 0
                                 // Matches the calibration's sanity ceiling —
@@ -6069,7 +6157,7 @@ PlasmaExtras.Representation {
                                 text: i18n("Stop")
                                 onClicked: root.sync.calibrateCancel()
                                 PlasmaComponents3.ToolTip {
-                                    text: i18n("Stops the measurement, unmutes every speaker and gives the music back.")
+                                    text: i18n("Stops the measurement and restores the music volume.")
                                 }
                             }
                         }
@@ -6279,10 +6367,9 @@ PlasmaExtras.Representation {
                                     }
                                 }
                                 PlasmaComponents3.Label {
-                                    // Wide enough that "JBL Xtreme 3" and
-                                    // "USB Audio Front…" read whole, not as
-                                    // three dots after two words.
-                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 8
+                                    // Wide enough that "JBL Xtreme 3" and "USB Audio Front…"
+                                    // read whole. In a narrow popup the name gives way first.
+                                    Layout.fillWidth: true; Layout.preferredWidth: Kirigami.Units.gridUnit * 8; Layout.maximumWidth: Layout.preferredWidth
                                     text: root.sync.portUnplugged(balanceRow.modelData)
                                           ? i18n("%1 (nothing plugged in)",
                                                  root.sync.outputDescription(balanceRow.modelData))
@@ -6297,7 +6384,7 @@ PlasmaExtras.Representation {
                                     // Never collapse to a sliver, whatever the
                                     // name label claims — a balance slider you
                                     // cannot grab is not a control.
-                                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5
+                                    Layout.minimumWidth: Kirigami.Units.gridUnit * 3.5; Layout.preferredWidth: Layout.minimumWidth
                                     Accessible.name: i18n("Balance of %1", root.sync.outputDescription(balanceRow.modelData))
                                     from: 5
                                     to: 100
@@ -6461,29 +6548,19 @@ PlasmaExtras.Representation {
                                 // Forget at the FAR LEFT, a full row away from the tick: nobody should guess
                                 // which of two neighbours a click lands on. Two taps, because the road back
                                 // is a fresh pairing, and the first is dropped when the button goes (Escape).
-                                CircleButton {
+                                ConfirmButton {
                                     id: btForgetBtn
-                                    property bool armed: false
                                     Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
                                     Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
                                     Layout.alignment: Qt.AlignVCenter
-                                    iconName: armed ? "dialog-warning" : "user-trash"
+                                    iconName: "user-trash"
                                     iconScale: 0.5
-                                    baseColor: armed ? Kirigami.Theme.negativeTextColor : "transparent"
-                                    opacity: (btRowHover.hovered || armed || activeFocus || btRowDelegate.activeFocus) ? 0.75 : 0.0
+                                    opacity: armed ? 1.0 : ((btRowHover.hovered || activeFocus || btRowDelegate.activeFocus) ? 0.75 : 0.0)
                                     visible: (opacity > 0.0 || activeFocus || btRowDelegate.activeFocus) && root._btConnectingMac === ""
                                              && root._btPairingMac === ""
-                                    onVisibleChanged: if (!visible) armed = false
                                     Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
-                                    tooltipText: armed
-                                                 ? i18n("Tap again to forget — pairing again is the only way back")
-                                                 : i18n("Forget this device (unpair)")
-                                    onClicked: {
-                                        if (!armed) { armed = visible; btForgetDisarm.restart(); return }
-                                        armed = false
-                                        root.btForget(btRow.mac)
-                                    }
-                                    Timer { id: btForgetDisarm; interval: 3000; onTriggered: btForgetBtn.armed = false }
+                                    restingTip: i18n("Forget this device (unpair)")
+                                    onConfirmed: root.btForget(btRow.mac)
                                 }
                             }
                         }

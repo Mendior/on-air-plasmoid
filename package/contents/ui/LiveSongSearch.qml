@@ -14,6 +14,9 @@ QQC2.Dialog {
     // Otherwise partial software repaints can draw station icons through it.
     background.layer.enabled: root.visible
     anchors.centerIn: parent
+    // The desktop style adds an outer margin even at full width. At 288 px
+    // it pushed the close button 18 px past the edge of the player.
+    margins: 0
     width: Math.min(parent ? parent.width : 550, Kirigami.Units.gridUnit * 32)
     height: Math.min(parent ? parent.height : 480, Kirigami.Units.gridUnit * 26)
     standardButtons: QQC2.Dialog.Close
@@ -25,9 +28,18 @@ QQC2.Dialog {
     property string message: ""
     property var _request: null
     property double _retryAt: 0
+    property double _clock: 0
     readonly property bool busy: _request !== null
 
     function makeRequest() { return new XMLHttpRequest() }
+
+    // A station search stays local to the station directories until Search
+    // or Enter in this dialog sends the words to the song service.
+    function openFor(stationQuery) {
+        const seed = stationQuery.trim()
+        if (seed.length && seed.length <= queryBox.maximumLength) queryBox.text = seed
+        open()
+    }
 
     function cancelRequest() {
         deadline.stop()
@@ -77,6 +89,7 @@ QQC2.Dialog {
 
     function expireMatches() {
         const now = Date.now()
+        _clock = now
         const fresh = matches.filter(function(row) { return row.expires > now })
         if (fresh.length !== matches.length) {
             matches = fresh
@@ -113,14 +126,14 @@ QQC2.Dialog {
     function startCapture(station, query, artist, title) { capture.start(station.stationuuid, query, artist, title) }
 
     function selectMatch(row, recordNext) {
-        if (!row || row.station.recordability !== "recordable" || row.expires <= Date.now()) {
+        if (!row || !SongSearchLogic.playable(row) || row.expires <= Date.now()) {
             expireMatches()
             return
         }
         message = ""
         get("stations/" + row.station.stationuuid + "/now-playing", function(body) {
             var current = SongSearchLogic.matchRow(body, Date.now())
-            if (!SongSearchLogic.sameSong(row, current) || current.station.recordability !== "recordable") {
+            if (!SongSearchLogic.sameSong(row, current) || !SongSearchLogic.playable(current)) {
                 // By station and not by object: the list hands its row over as
                 // a copy, no stored row is that object, and the row stayed.
                 matches = matches.filter(function(other) { return other.station.stationuuid !== row.station.stationuuid })
@@ -150,6 +163,12 @@ QQC2.Dialog {
     SongCapture { id: capture; musicDir: root.musicDir; trimSpeech: trimBox.checked }
 
     Timer { id: expiry; onTriggered: root.expireMatches() }
+    Timer {
+        running: root.visible && root.matches.length > 0
+        interval: 1000
+        repeat: true
+        onTriggered: root._clock = Date.now()
+    }
     Timer {
         id: deadline
         interval: 8000
@@ -196,12 +215,12 @@ QQC2.Dialog {
             Layout.fillHeight: true
             clip: true
             model: root.matches
-            QQC2.ScrollBar.vertical: QQC2.ScrollBar {}
+            QQC2.ScrollBar.vertical: QQC2.ScrollBar { id: songBar }
             delegate: QQC2.ItemDelegate {
                 id: resultButton
                 required property var modelData
-                width: ListView.view.width
-                enabled: modelData.station.recordability === "recordable" && !root.busy
+                width: Math.max(0, ListView.view.width - songBar.implicitWidth)
+                enabled: SongSearchLogic.playable(modelData) && !root.busy
                 Accessible.name: i18n("Play %1 on %2", modelData.title, modelData.station.name)
                 onClicked: root.selectMatch(modelData)
                 contentItem: RowLayout {
@@ -213,21 +232,49 @@ QQC2.Dialog {
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
+                        spacing: 1
                         QQC2.Label {
                             objectName: "liveSongTitle"
                             Layout.fillWidth: true
                             text: resultButton.modelData.artist + " – " + resultButton.modelData.title
                             textFormat: Text.PlainText
+                            maximumLineCount: 2
+                            wrapMode: Text.Wrap
                             elide: Text.ElideRight
                         }
                         QQC2.Label {
                             Layout.fillWidth: true
-                            readonly property var station: resultButton.modelData.station
-                            text: station.name + (station.bitrate > 0 ? " · " + i18n("%1 kb/s", station.bitrate) : "")
-                                  + (station.recordability === "recordable" ? "" : " · " + i18n("Playback unavailable"))
+                            text: resultButton.modelData.station.name
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
-                            opacity: 0.75
+                            opacity: 0.85
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: resultButton.width < Kirigami.Units.gridUnit * 18 ? 1 : 2
+                            rowSpacing: 0
+                            QQC2.Label {
+                                objectName: "liveSongDetails"
+                                readonly property var station: resultButton.modelData.station
+                                Layout.fillWidth: true
+                                text: [station.countrycode, station.codec, station.bitrate > 0
+                                      ? i18n("%1 kb/s", station.bitrate) : ""].filter(Boolean).join(" · ")
+                                textFormat: Text.PlainText
+                                font: Kirigami.Theme.smallFont
+                                elide: Text.ElideRight
+                                opacity: 0.75
+                            }
+                            QQC2.Label {
+                                objectName: "liveSongAge"
+                                readonly property double confirmed: resultButton.modelData.expires - SongSearchLogic.maxAgeMs
+                                Layout.maximumWidth: resultButton.width * (parent.columns === 1 ? 0.6 : 0.45)
+                                text: SongSearchLogic.playable(resultButton.modelData)
+                                      ? i18n("Confirmed %1 s ago", Math.max(0, Math.floor((root._clock - confirmed) / 1000)))
+                                      : i18n("Playback unavailable")
+                                font: Kirigami.Theme.smallFont
+                                elide: Text.ElideRight
+                                opacity: 0.8
+                            }
                         }
                     }
                     // An icon, with its words in the tooltip. They are 17

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A title whose bytes only half read as UTF-8 is rewritten anyway.
+
+history:
+  Names such as "MAE" with its tilde or "Sao Paulo" go back into bytes that
+  are not UTF-8; replacing what does not read would ruin them.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+              repaired = raw.decode("utf-8")
+
+replace:
+              repaired = raw.decode("utf-8", "replace")
+
+expect:
+  Killed by tests/test_reader_double_utf8.py::test_any_other_name_stays_as_sent.
+  Line-neutral.

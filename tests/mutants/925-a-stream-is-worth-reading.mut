@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Sound counts as something to read whole.
+history:
+  A stream has no end to read to.
+target:
+  package/contents/ui/HeaderLogic.js
+find:
+  /^(text|image)\/|html|
+replace:
+  /^(text|image|audio)\/|html|
+expect:
+  Killed by tests/qml/tst_headerlogic.qml::test_only_what_has_an_end_is_read and
+  tests/test_header_ask.py::test_a_playlist_address_that_is_the_stream_is_handed_to_the_player.

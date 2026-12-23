@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Accept a confirmation older than the selected result.
+history:
+  A second look can come from an older cache. It cannot confirm what the station plays now.
+target:
+  package/contents/ui/SongSearchLogic.js
+find:
+  after.expires >= before.expires && before.station.stationuuid
+replace:
+  before.station.stationuuid
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_older_confirmation_does_not_start_or_record_a_station.

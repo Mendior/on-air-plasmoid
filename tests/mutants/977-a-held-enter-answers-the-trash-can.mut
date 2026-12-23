@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Holding Enter on a trash can asks and answers in one go.
+
+history:
+  A held key starts repeating after about 600 ms, later than a double
+  click lasts, so the first repeat counted as the second press.
+
+target:
+  package/contents/ui/CircleButton.qml
+
+find:
+      Keys.onPressed: (event) => { if (enabledState) ViewLogic.pressRow(event, circleRoot) }
+
+replace:
+      Keys.onPressed: (event) => { if (enabledState && event.key === Qt.Key_Return) circleRoot.clicked() }
+
+expect:
+  Killed by tests/test_invariants.py::test_a_key_held_down_is_one_press.

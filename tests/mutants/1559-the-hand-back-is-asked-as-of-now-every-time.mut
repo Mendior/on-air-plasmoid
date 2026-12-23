@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Each retry of a level still owed carries a new moment, and so is a new name.
+
+history:
+  Every engine on the panel keeps every command name it is handed, so a command
+  the widget repeats on its own takes its names from a ring.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+  "now": _heldAsOf || (_heldAsOf = Date.now()),
+
+replace:
+  "now": Date.now(),
+
+expect:
+  Killed by tests/qml/tst_syncengine.qml::test_the_hand_back_takes_its_names_from_a_ring_and_still_knows_a_later_switch_off.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  End the sleep timer without a word to a station that is between two taps.
+
+history:
+  An audition on a relay was heard again after the timer had run out: while its tap was
+  being built no player was playing, so the timer found nothing to stop.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (isPlaying() || _casting || _wantsPlaying || timeshift.waitingForTap || timeshift.directOwed || (root._tsPaused && timeshift.slide)) stopWithFade();
+
+replace:
+  if (isPlaying() || _casting || _wantsPlaying || (root._tsPaused && timeshift.slide)) stopWithFade();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_an_audition_in_the_gap_is_silenced_by_the_sleep_timer). Line-neutral.

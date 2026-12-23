@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Send a Vorbis or Opus start the moment its first audio page lands.
+
+history:
+  FFmpeg keeps the newest page back. A station with one-second pages had 0.9 s out
+  and ran dry 0.1 s before its next one.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+              if lossy >= LOSSY_BURST_SEC or time.monotonic() - heard_at >= LOSSY_WAIT_SEC:
+
+replace:
+              if lossy >= 0:
+
+expect:
+  Killed by tests/test_relayserve.py::test_the_first_second_of_a_station_with_long_pages_waits_for_the_next.
+  Line-neutral.

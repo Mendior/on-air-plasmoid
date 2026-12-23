@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The shell that waits for a read keeps the whole command in view.
+
+history:
+  A read of a playlist or a page ends in a pipe, and the shell waits for it.
+  With the address no longer curl's word it still stood in that shell's own
+  command line for up to twelve seconds.
+
+target:
+  package/contents/ui/HeaderLogic.js
+
+find:
+  "exec sh /dev/fd/5 5<<'ONAIR_READ'\n"
+
+replace:
+  "sh /dev/fd/5 5<<'ONAIR_READ'\n"
+
+expect:
+  Killed by tests/test_header_ask.py::test_the_address_is_on_no_command_line_while_the_station_thinks[read] and
+  tests/qml/tst_headerlogic.qml::test_a_body_is_cut_one_byte_past_its_limit_and_the_connection_with_it.
+  Line-neutral.

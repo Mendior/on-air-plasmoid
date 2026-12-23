@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The wish to keep the recording is lost between the pause and the stop.
+
+history:
+  The audition asks transport to pause and to leave the recording; a stop that
+  never hears the second half ends it like the listener's own.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  stopWithFade(keepRecording);
+
+replace:
+  stopWithFade();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads. Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The alarm row's trash removes the alarm on the first click.
+
+history:
+  A wake-up time somebody had set was gone at a slip of the pointer, with nothing
+  to bring it back.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  onConfirmed: root.removeAlarm(alarmItem.index)
+
+replace:
+  onClicked: root.removeAlarm(alarmItem.index)
+
+expect:
+  Killed by tests/test_confirm_delete.py, in test_an_alarm_or_a_schedule_is_removed_on_the_second_click.

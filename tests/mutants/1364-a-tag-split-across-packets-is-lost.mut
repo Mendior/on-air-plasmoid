@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A TS segment is searched as it lies, packet headers and all.
+
+history:
+  A tag longer than one 188-byte packet has other packets and headers inside it, and its title came out broken or not at all.
+
+target:
+  package/contents/ui/hlstitle.py
+
+find:
+  if data[:1] != b"G" or data[188:189] != b"G":
+
+replace:
+  if True:
+
+expect:
+  Killed by tests/test_hlstitle.py::test_a_ts_segments_tag_split_across_packets_is_read_whole.

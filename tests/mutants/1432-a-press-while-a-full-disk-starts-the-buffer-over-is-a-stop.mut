@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The relay that starts over because the disk is full counts as the station's
+  first start.
+
+history:
+  refreshServer reads waitingForTap as a start on its way. A press in the third
+  of a second before the new tap answered was the Stop of a station that had
+  already gone quiet.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+              if (armRelay(streamUrl, name, nowMs)) directOwed = true;
+
+replace:
+              if (armRelay(streamUrl, name, nowMs)) waitingForTap = true;
+
+expect:
+  Killed by
+  tests/test_relay_roads.py::test_relay_roads (test_a_press_while_the_relay_starts_over_is_a_play).

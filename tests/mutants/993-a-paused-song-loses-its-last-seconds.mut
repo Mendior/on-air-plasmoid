@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The tap closes a song's connection as soon as its last bytes are queued.
+
+history:
+  A paused player reads nothing and the kernel gives a closed connection a few
+  minutes: after a pause of five minutes a 44.1 kHz FLAC station came back
+  4.6 s and 19.7 s short, a 192 kHz one 4.9 s short after twelve.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+          if _heard_out(last):
+              last.close()
+
+replace:
+          last.close()
+
+expect:
+  Killed by tests/test_relayserve_chains.py::test_a_song_is_not_closed_before_the_player_has_all_of_it.

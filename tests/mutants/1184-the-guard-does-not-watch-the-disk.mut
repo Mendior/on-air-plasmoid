@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The writer's guard is started without the floor, so nothing looks at the
+  disk while it writes.
+
+history:
+  The check before a writer starts cannot say what a station it has never
+  heard will write, and a buffer that filled the disk to the end took the
+  listener's other programs with it.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+      return { args: " 5 " + q(dirPath) + " " + Math.floor(floorKiB) + " " + note,
+
+replace:
+      return { args: "",
+
+expect:
+  Killed by
+  tests/test_timeshift_disk.py::test_a_writer_is_ended_before_the_disk_goes_under_its_floor
+  and tests/qml/tst_timeshiftlogic.qml::test_the_guard_is_given_the_floor.

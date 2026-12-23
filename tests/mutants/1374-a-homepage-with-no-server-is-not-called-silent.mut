@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A page request nobody answered is not reported as silence.
+
+history:
+  A station whose domain has lapsed gets status 0 at once, and every icon
+  path on it was still asked for in turn.
+
+target:
+  package/contents/ui/LogoHunt.qml
+
+find:
+              finish(text, from, xhr.readyState === xhr.DONE && xhr.status === 0);
+
+replace:
+              finish(text, from);
+
+expect:
+  Killed by tests/qml/tst_logohunt.qml::test_a_name_that_does_not_exist_is_not_asked_for_icons.

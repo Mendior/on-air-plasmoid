@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Simple mode hides the replacement query.
+history:
+  Find similar must leave the temporary query visible and editable in the simple layout.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+  readonly property bool searchShown: recoverySearch || (!shortNotice && !simpleView && Plasmoid.configuration.showSearchRow !== false)
+replace:
+  readonly property bool searchShown: !shortNotice && !simpleView && Plasmoid.configuration.showSearchRow !== false
+expect:
+  Killed by tests/test_simple_view.py::test_simple_view_can_be_left_as_it_was_entered.

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The time limit is looked at only when a whole block has arrived.
+history:
+  read() waits until its buffer is full, so a trickle ran past any limit
+  without the clock being asked.
+target:
+  package/contents/ui/directorysearch.py
+find:
+              chunk = response.read1(128 * 1024)
+replace:
+              chunk = response.read(128 * 1024)
+expect:
+  Killed by tests/test_directorysearch.py::test_the_clock_is_checked_as_each_packet_arrives.

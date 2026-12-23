@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A search result being tried out goes silent when its server closes the
+  connection, with no retry and no word of why.
+
+history:
+  2026-12-22: an HLS station that went away in its first minute. The name was
+  gone, nothing was said and the big button went on saying Stop.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                if (wasStream && root._previewUrl !== "" && !root._casting) {
+
+replace:
+                if (false) {
+
+expect:
+  Killed by tests/test_up_next.py, by its
+  test_a_stream_that_ends_has_a_road_back.

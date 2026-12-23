@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recording that is still reading its station's list is held to the end of the
+  one before it.
+
+history:
+  Its entry deleted in those seconds, it was stopped as overrun and the next
+  recording was marked as interrupted.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  if (recording && !_recOpening && _recScheduled
+
+replace:
+  if (recording && _recScheduled
+
+expect:
+  Killed by
+  tests/qml/tst_recordingengine.qml::test_an_entry_deleted_while_its_list_is_read_is_not_an_overrun.

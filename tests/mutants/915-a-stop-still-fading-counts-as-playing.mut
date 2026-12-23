@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Count a player whose Stop is still fading out as playing.
+
+history:
+  A Play inside the fade was answered "nothing to do" and a PlayPause stopped again, so the
+  room stayed quiet with the last command being Play (8 of 14 tries on the desk).
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  return isPlaying() && !fadeOutAnimation.running;
+
+replace:
+  return isPlaying();
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes
+  (a_row_clicked_while_its_stop_fades), tests/test_up_next.py::test_up_next
+  (a_row_tapped_while_its_stop_fades) and tests/test_invariants.py (the harness copy).
+  Line-neutral.

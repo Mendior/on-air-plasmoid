@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Count a retry as another day of unavailable service.
+history:
+  Retries can cross midnight within a few minutes of the first outage.
+target:
+  package/contents/ui/StationHealth.js
+find:
+  t - times[times.length - 1] >= DAY
+replace:
+  t - times[times.length - 1] > 0
+expect:
+  Killed by tests/qml/tst_stationhealth.qml::test_midnight_and_retries_do_not_count_as_another_day.

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Wait for the first stall before relaying the Vorbis stream.
+history:
+  The extensionless 64 kbit/s stream stopped at 966 ms in Qt. A relay
+  from the first packet played through the same point.
+target:
+  package/contents/ui/KindLogic.js
+find:
+  url === "https://streams.radiomast.io/ref-64k-ogg-vorbis-stereo"
+replace:
+  url === "https://streams.radiomast.io/ref-64k-ogg-opus-stereo"
+expect:
+  Killed by tests/qml/tst_kindlogic.qml::test_radiomast_vorbis_plays_past_the_initial_packets.

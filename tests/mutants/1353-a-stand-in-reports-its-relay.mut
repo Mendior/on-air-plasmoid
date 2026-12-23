@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station that plays directly still reports that it could not be relayed.
+
+history:
+  The listener had not asked for a relay, and the station played.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                      const quiet = away || _quietStandIn;
+
+replace:
+                      const quiet = away;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_stand_in_that_cannot_relay_says_nothing. Line-neutral.

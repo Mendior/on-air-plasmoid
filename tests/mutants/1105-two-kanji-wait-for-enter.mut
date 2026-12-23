@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Two characters of Japanese wait for Enter like two Latin letters.
+
+history:
+  The length gate kept back a whole word such as a city name, and the list
+  said that nothing matched.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  return q !== "" && (entered === true || (String(q).match(CJK) || []).length >= 2);
+
+replace:
+  return q !== "" && entered === true;
+
+expect:
+  Killed by tests/test_short_search.py::test_a_short_word_says_how_to_search_the_web.

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Forget which station the listener tried on a shared stream.
+history:
+  When the second station failed to play, the first one sank to the bottom.
+target:
+  package/contents/ui/SearchLogic.js
+find:
+      const id = stationUuidKey(previewUuid);
+replace:
+      const id = "";
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_a_failed_preview_marks_only_that_station_on_a_shared_stream.

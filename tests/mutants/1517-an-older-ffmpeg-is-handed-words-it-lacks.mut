@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The words for reading ahead go to an FFmpeg that does not know them.
+
+history:
+  It would refuse the whole command, and no segmented station would play.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  return `ahead=; if ffmpeg ${READ_AHEAD} -version >/dev/null 2>&1; then ahead="${READ_AHEAD}"; fi; `;
+
+replace:
+  return `ahead="${READ_AHEAD}"; `;
+
+expect:
+  Killed by tests/test_hls_capture.py::test_hls_buffer_reads_ahead_when_supported.

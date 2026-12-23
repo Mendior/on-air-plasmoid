@@ -14,10 +14,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-                  if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now()) && !timeshift.partEnds(Date.now())) root.metadata = "";
+                  if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now()) && !timeshift.partEnds(Date.now()) && !root._routeChange()) root.metadata = "";
 
 replace:
-                  if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now())) root.metadata = "";
+                  if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now()) && !root._routeChange()) root.metadata = "";
 
 expect:
   Killed by tests/test_relay_roads.py::test_relay_roads, in the case

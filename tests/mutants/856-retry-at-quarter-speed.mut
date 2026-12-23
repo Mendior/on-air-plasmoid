@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Treat a quarter-speed interval as a stall.
+history:
+  A live decoder can catch up after a short dip. The retry needs two
+  intervals strictly below a quarter of the elapsed time.
+target:
+  package/contents/ui/StandLogic.js
+find:
+  (posMs - mem.pos) * 4 < elapsed
+replace:
+  (posMs - mem.pos) * 4 <= elapsed
+expect:
+  Killed by tests/qml/tst_standlogic.qml::test_live_relay_needs_two_consecutive_slow_intervals.

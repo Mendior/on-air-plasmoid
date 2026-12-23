@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A speaker an earlier teardown already turned down is turned down once more.
+
+history:
+  35 % times a group at 15 % is 6 %. Taken again it is 1 %, and the radio that
+  was switched off and on a few times has gone silent for good.
+
+target:
+  package/contents/ui/LevelHold.js
+
+find:
+          + " [ \"$v\" = \"$(was \"$1\")\" ] && return;"
+
+replace:
+          + ""
+
+expect:
+  Killed by tests/test_level_hold.py::test_a_second_switch_off_does_not_turn_down_twice.
+  Line-neutral.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A disk that cannot give a part of a file back is asked again for every
+  piece.
+
+history:
+  Not every filesystem can do it, and each refusal costs a process.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+                      gone = sent if _give_back(gone, sent) else -1
+
+replace:
+                      if _give_back(gone, sent): gone = sent
+
+expect:
+  Killed by
+  tests/test_relayserve.py::test_a_disk_that_gives_nothing_back_costs_no_sound.

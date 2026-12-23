@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A wake-up's notice goes out as a plain one, with nothing to press.
+
+history:
+  A ringing alarm could be stopped from the Playing page only.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (ring) { ring.sendEvent(); return; }
+
+replace:
+              if (ring && !ring) { ring.sendEvent(); return; }
+
+expect:
+  Killed by tests/test_notices.py::test_notify_picks_the_notice.

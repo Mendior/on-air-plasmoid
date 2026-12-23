@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stream title is shown with the station's stray spaces.
+
+history:
+  Stations send titles with runs of blanks in them and around them. The
+  header, the history and the liked list showed them as sent.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              root.title = raw = TrackLogic.tidyTitle(raw); // stations pad titles with runs of blanks
+
+replace:
+              root.title = raw; // stations pad titles with runs of blanks
+
+expect:
+  Killed by tests/test_station_title.py::test_a_title_is_shown_and_parsed_without_stray_spaces.

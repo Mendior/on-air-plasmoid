@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The first arrow starts on the first row although a station is playing.
+
+history:
+  The popup opened with the keyboard on the header, and Down and Enter did
+  nothing until a click or a letter.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+            if (view.model.get(i).originalIndex === playing) { row = i; break }
+
+replace:
+            break
+
+expect:
+  Killed by tests/test_popup_keys.py::test_the_arrows_work_from_the_moment_the_popup_opens.

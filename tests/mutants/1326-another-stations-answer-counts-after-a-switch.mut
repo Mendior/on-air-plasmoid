@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Within a run of route changes an answer is taken whatever station it was
+  asked about.
+
+history:
+  The station of the last question must be the one playing: a reader asked
+  for the station just left is out when the new one's question goes.
+
+target:
+  package/contents/ui/TitlePollLogic.js
+
+find:
+      return gen === current || (sameStation === true && routeFrom >= 0 && gen >= routeFrom);
+
+replace:
+      return gen === current || (routeFrom >= 0 && gen >= routeFrom);
+
+expect:
+  Killed by tests/qml/tst_titlepolllogic.qml, in the case
+  test_a_change_of_road_keeps_the_readers_already_out.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The popup's trash before the first Play leaves the mark on the first row.
+
+history:
+  Found in review of 2026.46: a refused write puts the mark on the first row,
+  and before the first Play every write of the popup counted as refused.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (!kept) lastPlay = 0;
+              _markLastStation();
+
+replace:
+              if (!kept) lastPlay = 0;
+
+expect:
+  Killed by tests/test_last_station.py::test_last_station, in
+  test_an_edit_before_the_first_play (the popup's trash on the last).

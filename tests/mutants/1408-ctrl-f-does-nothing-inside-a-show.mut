@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Ctrl+F does nothing while a show's episodes are open.
+
+history:
+  The search field is out of sight inside a show, and its own shortcut
+  sleeps with it, so the key that searches everywhere else did nothing.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                      hiddenByPage: podcastPage.showingEpisodes && root.view === 3
+
+replace:
+                      hiddenByPage: false
+
+expect:
+  Killed by tests/test_popup_pages.py::test_ctrl_f_reaches_the_search_field_in_front.
+  Line-neutral.

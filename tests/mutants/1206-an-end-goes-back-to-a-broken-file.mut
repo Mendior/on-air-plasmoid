@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An episode heard to its end is followed by a download that failed to play
+  earlier.
+
+history:
+  Continuous listening has two roads to the next episode, the death of one and
+  the end of one.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                          var nextFile = podcastEngine.continueFile(endedFeed, endedKey);
+
+replace:
+                          var nextFile = PodcastLogic.nextUnplayed(root._podDownloads, endedFeed, root._podPlayed, endedKey);
+
+expect:
+  Killed by tests/test_up_next.py::test_up_next.

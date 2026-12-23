@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The address is handed to curl as a word of its command line.
+
+history:
+  A listener's key often rides in the address, and any account on the computer
+  could read it from the process list for the up to six seconds a station may
+  take to answer.
+
+target:
+  package/contents/ui/HeaderLogic.js
+
+find:
+          + "-A " + PodcastLogic.shQuote(agent) + " -K /dev/fd/4" + _handed(jar) + _papers(address, jar);
+
+replace:
+          + "-A " + PodcastLogic.shQuote(agent) + " --url " + PodcastLogic.shQuote(wireAddress(address)) + _handed(jar) + _papers(address, jar);
+
+expect:
+  Killed by tests/test_header_ask.py::test_the_address_is_on_no_command_line_while_the_station_thinks and
+  tests/qml/tst_headerlogic.qml::test_the_address_is_no_word_of_curl.

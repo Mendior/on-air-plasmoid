@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The player's clock moving asks nothing, so a live station that stays at
+  BufferingMedia shows its song only at the poll's first tick.
+
+history:
+  The shipped shape until 2026.46. On Qt 6.12 a live stream often stays at
+  BufferingMedia for minutes, and the only early question hung on
+  BufferedMedia: measured, 16 of 39 stations showed the name 5.3 to 5.8 s
+  after the command with the sound there in 0.2 to 0.4 s.
+
+target:
+  package/contents/ui/NamePoll.qml
+
+find:
+          function onPositionChanged() { if (names.player.position > 0) names._moved(false) }
+
+replace:
+          function onPositionChanged() { }
+
+expect:
+  Killed by tests/test_name_roads.py::test_name_roads, in the case
+  test_the_name_is_asked_for_when_the_clock_first_moves.

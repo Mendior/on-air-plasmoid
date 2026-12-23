@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The Playing page reads an unnamed picture with XMLHttpRequest again.
+history:
+  abort() cuts the reply off from the network thread without stopping it, so a
+  stream given as a station's icon stayed open after the page had moved on.
+target:
+  package/contents/ui/CoverBytes.qml
+find:
+      var xhr = asker.bounded(byteLimit, true, 12000);
+replace:
+      var xhr = new XMLHttpRequest();
+expect:
+  Killed by tests/test_header_ask.py::test_a_playing_page_picture_that_never_ends_is_let_go.

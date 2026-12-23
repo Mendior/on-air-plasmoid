@@ -83,6 +83,51 @@ def test_an_artist_search_does_not_capture_someone_elses_song_title(tmp_path):
     assert reply["result"] != "saved"
 
 
+def test_a_song_found_with_an_apostrophe_can_air_without_it(tmp_path: Path) -> None:
+    title = "You’re My Heart"
+    broadcast = title.replace("’", "")
+    feed = (
+        block(1, "Other - Opening")
+        + block(2, f"Modern Talking - {broadcast}")
+        + block(3, "Modern Talking - Brother Louie")
+    )
+    reply = songcapture.capture(
+        io.BytesIO(feed),
+        FRAME_SIZE * 4,
+        broadcast,
+        tmp_path,
+        "Modern Talking",
+        title,
+    )
+    assert reply["result"] == "saved"
+    assert (tmp_path / reply["name"]).read_bytes() == block(3, None)[:-1]
+
+
+@pytest.mark.parametrize("mark", list("'‘’´ʼ＇`"))
+def test_changing_an_apostrophe_does_not_split_a_song(
+    tmp_path: Path, mark: str
+) -> None:
+    title = f"You{mark}re My Heart"
+    feed = (
+        block(1, "Other - Opening")
+        + block(2, f"Modern Talking - {title}")
+        + block(3, "Modern Talking - " + title.replace(mark, ""))
+        + block(4, "Modern Talking - Brother Louie")
+        + block(5, "Other - Next")
+    )
+    reply = songcapture.capture(
+        io.BytesIO(feed),
+        FRAME_SIZE * 4,
+        "Modern Talking",
+        tmp_path,
+        "Modern Talking",
+        "You're My Heart",
+    )
+    assert reply["result"] == "saved"
+    saved = (tmp_path / reply["name"]).read_bytes()
+    assert saved == block(3, None)[:-1] + block(4, None)[:-1]
+
+
 @pytest.mark.parametrize("following", [b"StreamTitle='Other - Following'", b"StreamTitle=Other - Following;"])
 def test_last_icy_field_can_end_without_a_semicolon(tmp_path, following):
     size = (len(following) + 15) // 16

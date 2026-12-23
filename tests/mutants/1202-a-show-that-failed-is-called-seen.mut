@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A show whose answer was not handled is remembered as read, so its new
+  episodes are never news again.
+
+history:
+  The newest key is written down before the work on it, and the work is what
+  can fail.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+              else seen[job.feed] = before;
+
+replace:
+              else before = seen[job.feed];
+
+expect:
+  Killed by
+  tests/qml/tst_podcastengine.qml::test_an_answer_that_cannot_be_handled_does_not_hold_up_the_refresh.

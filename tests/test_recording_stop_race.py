@@ -52,6 +52,8 @@ TOOLS = (
     "stat",
     "cat",
     "mkdir",
+    "mv",
+    "rmdir",
     "rm",
     "sleep",
 )
@@ -95,7 +97,11 @@ TestCase {
         var e = engineComp.createObject(tc, { app: app, cfg: {
             recSchedules: "[]", recordFormat: "original", recordMaxMinutes: 120 } });
         e._recStart("Alpha FM", %(url)s, 60, false);
+        var output = e._recFilePath;
+        var part = e._recPart || output;
+        var tracks = e._recTracksPath;
         e.handleExec(tc.sent[0], "__REC_URL_OK__", "", 0);
+        e.noteTrack(e._recUrl, "Alpha", "First song");
         e.recStop();
         var alpha = tc.sent;
         var token = e._recToken;
@@ -116,7 +122,8 @@ TestCase {
         tc.sent = [];
         e.start();
         console.log("ONAIR_REC " + JSON.stringify({
-            write: alpha[0], capture: alpha[1], stop: alpha[2], token: token,
+            write: alpha[0], capture: alpha[1], track: alpha[2], stop: alpha[3], token: token,
+            output: output, tracks: tracks, part: part,
             nextWrite: beta[0], nextCapture: beta[1],
             oldWrite: pair[0], oldCleanup: pair[1], newWrite: pair[2], newCapture: pair[3],
             oldFile: oldFile, newFile: newFile, sessionStart: tc.sent[0],
@@ -308,7 +315,7 @@ def _read_pipe(path: Path, limit: float = 15.0) -> str:
     pytest.fail("nothing was written to %s" % path.name)
 
 
-def _rig(tmp_path: Path, live: bool) -> Iterator[Rig]:
+def _rig(tmp_path: Path, live: bool, stall: bool = False) -> Iterator[Rig]:
     for tool in TOOLS:
         if shutil.which(tool) is None:
             pytest.skip("%s is not installed" % tool)
@@ -327,6 +334,9 @@ def _rig(tmp_path: Path, live: bool) -> Iterator[Rig]:
             try:
                 if not live:
                     self.wfile.write(FRAME * int(10 * FRAMES_PER_SEC))
+                    if stall:
+                        self.wfile.flush()
+                        off.wait(20)
                     return
                 # Two seconds up front, as a real server bursts on connect.
                 sent = int(2 * FRAMES_PER_SEC)
@@ -391,6 +401,69 @@ def test_without_a_stop_the_capture_is_written(rig: Rig) -> None:
     # The address was on no command line, and is on no disk afterwards.
     assert "127.0.0.1" not in rig.cmd["capture"]
     assert sorted(p.name for p in rig.run.iterdir()) == []
+
+
+@pytest.mark.parametrize("existing", [b"", b"an earlier recording"])
+def test_a_collision_never_claims_or_removes_another_recording(
+    rig: Rig, existing: bytes
+) -> None:
+    rig.out.mkdir()
+    audio = Path(rig.cmd["output"])
+    tracks = Path(rig.cmd["tracks"])
+    audio.write_bytes(existing)
+    tracks.write_text("before")
+    rig.release_df()
+    result = rig.ended(rig.start_capture())
+    assert "__REC_DONE__" not in result
+    assert audio.read_bytes() == existing
+    assert tracks.read_text() == "before"
+    assert rig.run_files() == []
+
+
+def test_a_title_seen_during_preflight_belongs_to_the_saved_file(rig: Rig) -> None:
+    capture = rig.start_capture()
+    assert _until((rig.tmp / "df-entered").exists)
+    rig.run_now("track")
+    rig.release_df()
+    assert "__REC_DONE__" in rig.ended(capture)
+    assert Path(rig.cmd["tracks"]).read_text() == "[0:00] Alpha - First song\n"
+    assert Path(rig.cmd["output"]).is_file()
+    assert rig.run_files() == []
+
+
+def test_the_destination_can_be_taken_while_recording(live_rig: Rig) -> None:
+    rig = live_rig
+    rig.release_df()
+    capture = rig.start_capture()
+    part = Path(rig.cmd["part"])
+    assert _until(part.exists)
+    audio = Path(rig.cmd["output"])
+    audio.write_bytes(b"other")
+    rig.stop()
+    assert "__REC_KEPT__" in rig.ended(capture)
+    assert audio.read_bytes() == b"other"
+    assert part.stat().st_size > 0
+    assert rig.run_files() == []
+
+
+@pytest.fixture
+def stalled_rig(tmp_path: Path) -> Iterator[Rig]:
+    """Send a burst, then hold the socket open without sending another byte."""
+    yield from _rig(tmp_path, live=False, stall=True)
+
+
+def test_stop_finishes_the_mp3_while_the_station_is_still_silent(
+    stalled_rig: Rig,
+) -> None:
+    rig = stalled_rig
+    rig.release_df()
+    capture = rig.start_capture()
+    assert _until(Path(rig.cmd["part"]).exists)
+    rig.stop()
+    result = rig.ended(capture, within=2.5)
+    assert "__REC_DONE__" in result
+    assert Path(rig.cmd["output"]).stat().st_size > 100000
+    assert rig.run_files() == []
 
 
 def test_a_stop_during_the_preparation_records_nothing(rig: Rig) -> None:
@@ -465,7 +538,7 @@ def test_a_stop_after_the_file_exists_closes_it(live_rig: Rig) -> None:
     rig.release_df()
     capture = rig.start_capture()
     # Its existence and not its size: ffmpeg writes in 256 KiB blocks.
-    assert _until(rig.recordings), "the capture never opened its file"
+    assert _until(Path(rig.cmd["part"]).exists), "the capture never opened its file"
     rig.stop()
     out = rig.ended(capture)
     done = re.search(r"__REC_DONE__ rc=255 bytes=(\d+)", out)

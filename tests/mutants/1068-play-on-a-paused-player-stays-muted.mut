@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Play on a player paused in place leaves the listener's mute standing.
+
+history:
+  The same silence one road over: a pause behind live, and a My Music file kept by
+  a pause, only go on.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  root._pausedFile = null; _liftOwnMute(); playMusic.play(); }
+
+replace:
+  root._pausedFile = null; playMusic.play(); }
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_the_listeners_play_ends_a_mute_on_a_kept_player.

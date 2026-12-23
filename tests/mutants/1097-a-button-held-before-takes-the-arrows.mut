@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A row button the keyboard held before gets it back with the first arrow.
+
+history:
+  A star reached with Tab kept the list's focus, so after the arrows Return
+  starred a station instead of playing the chosen one.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+        view.currentItem.focus = true
+
+replace:
+        // the keys stay where they were
+
+expect:
+  Killed by tests/test_popup_keys.py::test_the_arrows_work_from_the_moment_the_popup_opens.

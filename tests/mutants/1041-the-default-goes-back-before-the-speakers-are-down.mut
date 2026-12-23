@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The system default is handed back to the speaker before the speaker's level
+  is lowered.
+
+history:
+  Every program that follows the default moves the moment the default does, at
+  whatever level the speaker stands at then: the whole group level louder.
+
+target:
+  package/contents/ui/LevelHold.js
+
+find:
+          + " [ -e " + o.park + " ] || timeout 1.5 sh -c " + _q(script) + " sh \"$d\" \"$cm\";"
+          + (o.before !== "" ? " [ \"$d\" = " + _q(o.group) + " ] && pactl set-default-sink " + _q(o.before) + " 2>/dev/null;" : "")
+
+replace:
+          + (o.before !== "" ? " [ \"$d\" = " + _q(o.group) + " ] && pactl set-default-sink " + _q(o.before) + " 2>/dev/null;" : "")
+          + " [ -e " + o.park + " ] || timeout 1.5 sh -c " + _q(script) + " sh \"$d\" \"$cm\";"
+
+expect:
+  Killed by tests/test_level_hold.py::test_the_speaker_is_turned_down_before_anything_reaches_it.
+  Line-neutral.

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Where curl cannot reach the server nothing else is tried.
+history:
+  curl does not see a proxy the desktop knows and Qt does, so playlists and
+  logos would stop loading behind one.
+target:
+  package/contents/ui/HeaderAsk.qml
+find:
+              if (said.status < 0 || said.unreached) { readPlainly(); return }
+replace:
+              if (said.status < 0) { readPlainly(); return }
+expect:
+  Killed by tests/test_header_ask.py::test_pages_pictures_and_lists_read_the_same_by_either_road.

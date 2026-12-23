@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The idle clock asks about the group's own speakers and not about the one the
+  sound goes back to.
+
+history:
+  That one is turned down too, with whoever plays in it.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+  _combineRealSinks().concat(_combinePrevDefault, _combinePrevOutput)
+
+replace:
+  _combineRealSinks()
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_idle_teardown_waits_for_a_call_in_a_speaker_it_turns_down.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A small logo the listener typed in is replaced from the homepage.
+
+history:
+  A saved row does not say whether its logo was typed in. Only an address the
+  directory itself lists is safe to replace; anything else may be the
+  listener's own picture.
+
+target:
+  package/contents/ui/LogoBackfill.qml
+
+find:
+              else if (home === "" || backfill.metered
+                       || logos.indexOf(FaviconLogic.webUrlOrEmpty(job.before)) < 0)
+
+replace:
+              else if (home === "" || backfill.metered)
+
+expect:
+  Killed by tests/qml/tst_logobackfill.qml::test_a_logo_the_listener_typed_in_is_never_replaced.

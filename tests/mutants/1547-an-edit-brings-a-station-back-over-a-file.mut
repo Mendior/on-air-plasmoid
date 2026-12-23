@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A file of the listener's own played last, and an edit marks a station again.
+
+history:
+  Nothing on the list is marked while a file of one's own is on, and that is
+  what keeps the row lights dark.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (_currentOrigUrl === "" && lastPlay >= 0) lastPlay = TransportLogic
+
+replace:
+          if (_currentOrigUrl === "") lastPlay = TransportLogic
+
+expect:
+  Killed by tests/test_last_station.py::test_last_station, in
+  test_what_has_played_since_goes_before_the_kept_station.

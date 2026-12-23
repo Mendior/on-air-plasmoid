@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An answer whose text cannot be read is not handed back to the refresh at
+  all.
+
+history:
+  The refresh waits for one word from every show before it asks the next.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+                  console.warn("[ARP] podcast feed could not be read: " + error);
+
+replace:
+                  return;
+
+expect:
+  Killed by
+  tests/qml/tst_podcastengine.qml::test_an_answer_that_cannot_be_read_does_not_hold_up_the_refresh.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A start no longer records which address it is looking up.
+
+history:
+  Without it Apply cannot tell a freshly clicked playlist station from the
+  one that was on before it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          root._lookingUp = home;
+
+replace:
+          // the lookup stays anonymous
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads.
+  Line-neutral.

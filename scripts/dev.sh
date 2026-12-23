@@ -189,7 +189,7 @@ for p in sys.argv[1:]: compile(open(p).read(), p, "exec")' "$PKG/contents/ui/rea
     # freely and must not fail the gate).
     if command -v xgettext >/dev/null 2>&1; then
       potfresh="$(mktemp)"; potlist="$(mktemp)"
-      ( cd "$REPO_DIR" && find "package/contents" -name '*.qml' | sort > "$potlist" \
+      ( cd "$REPO_DIR" && find "package/contents" -name '*.qml' | LC_ALL=C sort > "$potlist" \
         && xgettext --from-code=UTF-8 -C -kde -ci18n -ki18n:1 -ki18nc:1c,2 -ki18np:1,2 -ki18ncp:1c,2,3 \
           --no-wrap -o "$potfresh" --files-from="$potlist" 2>/dev/null )
       fresh_ids="$(msgattrib --no-wrap --no-obsolete "$potfresh" 2>/dev/null | grep '^msgid ' | sort -u)"
@@ -358,10 +358,11 @@ for p in sys.argv[1:]: compile(open(p).read(), p, "exec")' "$PKG/contents/ui/rea
       # false positives is a gate people learn to skip, which is the whole
       # reason this one exists. Sting is an artist, versioon marks an
       # Estonian recording version, and foto is a station's logo filename.
+      # inFront and onTop are properties, Maco is part of an artist's name.
       if (cd "$REPO_DIR" && git ls-files \
             | grep -vE '^(po/|LICENSES/|LICENSE$|screenshots/)' \
             | grep -vE '\.(png|ogg)$' \
-            | xargs -d '\n' codespell --ignore-words-list='unparseable,retuned,te,derails,parem,nd,hart,alph,rade,caf,setts,Sting,versioon,foto' -q 3); then
+            | xargs -d '\n' codespell --ignore-words-list='unparseable,retuned,te,derails,parem,nd,hart,alph,rade,caf,setts,Sting,versioon,foto,inFront,onTop,Maco' -q 3); then
         echo "codespell OK"
       else echo "preflight FAILED: codespell"; fail=1; fi
     else echo "NB: codespell not installed"; fi
@@ -445,7 +446,7 @@ for p in sys.argv[1:]: compile(open(p).read(), p, "exec")' "$PKG/contents/ui/rea
     # the repo. The kde-format flags make msgfmt --check actually validate
     # %1/%2 placeholders in translations from now on.
     tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT
-    ( cd "$REPO_DIR" && find "package/contents" -name '*.qml' | sort > "$tmp" \
+    ( cd "$REPO_DIR" && find "package/contents" -name '*.qml' | LC_ALL=C sort > "$tmp" \
       && xgettext --from-code=UTF-8 -C -kde -ci18n -ki18n:1 -ki18nc:1c,2 -ki18np:1,2 -ki18ncp:1c,2,3 \
         --flag=i18n:1:kde-format --flag=i18nc:2:kde-format \
         --flag=i18np:1:kde-format --flag=i18np:2:kde-format \
@@ -628,36 +629,62 @@ for p in sys.argv[1:]: compile(open(p).read(), p, "exec")' "$PKG/contents/ui/rea
     # 3. install vs the running panel. ctime, never mtime: rsync -a preserves
     # the SOURCE mtime, so an installed file's mtime can predate the install
     # by days. ctime is when this machine's inode was written, i.e. the
-    # install moment. And the marker must come from the CURRENT plasmashell —
-    # an older pid's line would happily "prove" a shell that no longer runs.
+    # install moment.
+    #
+    # The panel side is when the shell started, worked out from its age. It
+    # used to be the journal's stamp on "[ARP] widget loaded", and that stamp
+    # is whatever the wall clock said. On 2026-12-14 the work machine booted
+    # with local time in the RTC, two hours fast, and timesyncd set the clock
+    # right 35 s later, after the widget had loaded: the journal put the load
+    # at 21:44 instead of 19:44, and an install written at 21:19 with no
+    # restart read as running. ps counts etimes on the boot clock, which a
+    # clock step does not move and a suspend does not stop.
     pshell_pid="$(systemctl --user show -P ExecMainPID plasma-plasmashell 2>/dev/null || echo 0)"
     # A missing install tree is a normal answer on a machine that never
     # installed the widget, and `find` on it exits nonzero.
     newest_inst="$( { find "$INSTALL_DIR/contents" -path '*/locale/*' -prune -o -type f \
                         \( -name '*.qml' -o -name '*.js' \) -printf '%C@\n' 2>/dev/null || true; } \
                     | sort -rn | head -1 | cut -d. -f1)"
-    # The marker is asked for only once the shell is known to run, and the
-    # no-match case is neutralised: a journal that has rotated past the load
-    # is "cannot tell", not a reason to stop talking.
-    loaded_at=""
+    # The marker now only proves that this shell loaded the widget. _PID,
+    # because an older shell's line would happily prove one that no longer
+    # runs, and -b 0, because plasmashell gets much the same pid on every
+    # boot. Neither read may stop doctor: a rotated journal, a boot it has no
+    # record of (journalctl then exits 1) or a pid that has just gone is
+    # "cannot tell".
+    marker=""
+    age=""
     if [ -n "${pshell_pid:-}" ] && [ "${pshell_pid:-0}" != "0" ]; then
-      loaded_at="$(journalctl --user _PID="$pshell_pid" -o short-unix --no-pager 2>/dev/null \
-                     | { grep -F '[ARP] widget loaded' || true; } | tail -1 | cut -d. -f1)"
+      marker="$( { journalctl --user -b 0 _PID="$pshell_pid" --no-pager 2>/dev/null || true; } \
+                 | { grep -F '[ARP] widget loaded' || true; } | tail -1)"
+      age="$( { ps -o etimes= -p "$pshell_pid" 2>/dev/null || true; } | tr -d ' ')"
     fi
+    # Ten digits is three centuries of uptime. Anything longer is not an age,
+    # and past 2^63 bash wraps it round: 2^64-1 comes out as -1, a shell
+    # that starts a second from now.
+    age_re='^[0-9]{1,10}$'
     if [ "${pshell_pid:-0}" = "0" ] || [ -z "${pshell_pid:-}" ]; then
       echo "panel   : plasmashell is not running — cannot tell what is loaded"
       if [ "$doctor_rc" -eq 0 ]; then doctor_rc=2; fi
     elif [ -z "$newest_inst" ]; then
       echo "panel   : nothing installed at $INSTALL_DIR — cannot tell what the panel runs"
       if [ "$doctor_rc" -eq 0 ]; then doctor_rc=2; fi
-    elif [ -z "$loaded_at" ]; then
-      echo "panel   : no '[ARP] widget loaded' from pid $pshell_pid — the widget may not be on a panel, or the journal has rotated"
+    elif [ -z "$marker" ]; then
+      echo "panel   : no '[ARP] widget loaded' from pid $pshell_pid in this boot — the widget may not be on a panel, or the journal has rotated"
       if [ "$doctor_rc" -eq 0 ]; then doctor_rc=2; fi
-    elif [ "$loaded_at" -ge "$newest_inst" ]; then
-      echo "panel   : running the installed QML (loaded $(date -d "@$loaded_at" '+%F %H:%M:%S'), newest install $(date -d "@$newest_inst" '+%F %H:%M:%S'))"
+    elif ! [[ "$age" =~ $age_re ]]; then
+      echo "panel   : cannot tell when pid $pshell_pid started — ps gave no usable age"
+      if [ "$doctor_rc" -eq 0 ]; then doctor_rc=2; fi
     else
-      echo "panel   : STALE — installed at $(date -d "@$newest_inst" '+%F %H:%M:%S') but the panel loaded at $(date -d "@$loaded_at" '+%F %H:%M:%S'); run: scripts/dev.sh restart"
-      doctor_rc=1
+      # 10#, or a leading zero would make the age octal. Both sides are whole
+      # seconds, so a restart in the same second as the install counts as
+      # running: `install && restart` lands there often enough.
+      started_at=$(( $(date +%s) - 10#$age ))
+      if [ "$started_at" -ge "$newest_inst" ]; then
+        echo "panel   : running the installed QML (shell started $(date -d "@$started_at" '+%F %H:%M:%S'), newest install $(date -d "@$newest_inst" '+%F %H:%M:%S'))"
+      else
+        echo "panel   : STALE — installed at $(date -d "@$newest_inst" '+%F %H:%M:%S') but the panel's shell started at $(date -d "@$started_at" '+%F %H:%M:%S'); run: scripts/dev.sh restart"
+        doctor_rc=1
+      fi
     fi
 
     case "$doctor_rc" in

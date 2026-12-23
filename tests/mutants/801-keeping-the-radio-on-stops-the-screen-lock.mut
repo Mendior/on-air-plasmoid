@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Playing music also stops the screen locking.
+history:
+  The listener wanted the computer to keep playing after the screen locks.
+  The portal has separate flags for suspending and idling.
+target:
+  package/contents/ui/SleepInhibitor.qml
+find:
+  types: KGuiAddons.SystemInhibitor.Suspend
+replace:
+  types: KGuiAddons.SystemInhibitor.Suspend | KGuiAddons.SystemInhibitor.Idle
+expect:
+  Killed by tests/qml/tst_playbacksleepcontrol.qml::test_the_installed_backend_requests_only_suspend.

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The settings pages wait for every row of the list again.
+
+history:
+  5000 stations, a row at a time, held the settings window for 100 to 300 ms
+  before anything showed.
+
+target:
+  package/contents/ui/RowFill.qml
+
+find:
+          _feed(piece)
+          if (_at < _rows.length) start()
+
+replace:
+          _feed(rows.length)
+          if (_at < _rows.length) start()
+
+expect:
+  Killed by tests/qml/tst_rowfill.qml and
+  tst_stationspage.qml::test_a_long_list_opens_before_every_row_is_in.

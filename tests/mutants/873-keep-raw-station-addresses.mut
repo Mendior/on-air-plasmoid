@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Store an address beside the local digests.
+history:
+  An invalid key in old settings must disappear when writing the next
+  observation. The stream address can contain a temporary ticket.
+target:
+  package/contents/ui/StationHealth.js
+find:
+  if (!digest(key)) continue;
+replace:
+  if (key === "") continue;
+expect:
+  Killed by tests/qml/tst_stationhealth.qml::test_only_digests_and_valid_times_survive_a_write.

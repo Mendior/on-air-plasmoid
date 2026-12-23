@@ -54,6 +54,10 @@ TestCase {
         tryVerify(() => list.itemAtIndex(0) !== null)
         waitForRendering(content)
         compare(dialog.width, 288)
+        verify(dialog.x >= 0 && dialog.x + dialog.width <= test.width + 0.5,
+               "song dialog ends at " + (dialog.x + dialog.width) + " of " + test.width)
+        verify(dialog.y >= 0 && dialog.y + dialog.height <= test.height + 0.5,
+               "song dialog bottom at " + (dialog.y + dialog.height) + " of " + test.height)
         for (let i = 0; i < content.children.length; ++i) {
             const child = content.children[i]
             verify(!child.visible || child.x + child.width <= content.width + 0.5,

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An empty UUID reply prevents the next name lookup.
+history:
+  An earlier query answered but the name search timed out. Treating the
+  partial lookup as complete stopped all further searches for ten minutes.
+target:
+  package/contents/ui/HealLogic.js
+find:
+  if (!run.uuidAnswered || !run.nameAnswered) return "directory";
+replace:
+  if (!run.uuidAnswered) return "directory";
+expect:
+  Killed by tests/test_heal_lookup.py::test_station_lookup.

@@ -20,15 +20,14 @@ function canTimeshift(url) {
     return RecLogic.canRecordUrl(url);
 }
 
-// The shell the RELAY buffer gets, judged from the address alone. Ogg
-// only for streams the URL itself proves Ogg-family — ffmpeg refuses to
-// mux mp3 into Ogg, and a writer that dies at birth hands the player a
-// tap serving an empty file (issue #11) — and Matroska for the rest.
-// The engine trusts a directory-reported codec over this when the caller
-// passes one in: the address often cannot say (radiomast serves FLAC
-// from a path with no extension at all).
-function relayExtension(url) {
+// A live HLS reader needs the AAC headers from the very first packet.
+// Matroska finalizes them when the writer closes, too late for HE-AAC.
+// NUT keeps the packets readable while the file grows. For other streams
+// a known codec takes precedence over a guess from the address (issue #11).
+function relayExtension(url, oggFamily) {
     var fmt = StreamLogic.streamFormat(url, true);
+    if (fmt === "hls") return "nut";
+    if (oggFamily !== undefined) return oggFamily ? "ogg" : "mka";
     return (fmt === "ogg" || fmt === "opus" || fmt === "flac") ? "ogg" : "mka";
 }
 
@@ -63,7 +62,7 @@ function titleRoad(misses, icyRefused, url) {
 // .mp3 shell breaks the moment the codec is anything else; unknown codecs
 // go into mka, which holds anything.
 function bufferExtension(url) {
-    var extMap = { "mp3": "mp3", "aac": "aac", "ogg": "ogg", "opus": "opus", "flac": "flac" };
+    var extMap = { "mp3": "mp3", "aac": "aac", "ogg": "ogg", "opus": "opus", "flac": "flac", "hls": "nut" };
     return extMap[StreamLogic.streamFormat(url, true)] || "mka";
 }
 
@@ -94,14 +93,65 @@ function clampSeekMs(targetPosMs, capturedMs, edgeGuardMs) {
     return targetPosMs;
 }
 
-// What the writer's disk pre-flight demands, in KiB. Two honest rates:
-// plain compressed radio runs ≈2 MiB per minute (the recorder's measured
-// estimate), but a relay shell exists precisely for the Ogg family and
-// can hold FLAC — measured live 2026-08-05 at ~135 KB/s, near 8 MiB per
-// minute. The old flat 2 MiB figure let a four-hour FLAC arm start with
-// a quarter of the disk it was actually going to eat.
-function bufferNeedKiB(windowMin, isRelay) {
-    return Math.max(1, Math.floor(windowMin)) * (isRelay ? 8192 : 2048);
+// What the writer's disk pre-flight demands, in KiB. A station whose
+// earlier buffer showed what it writes is judged by that: a 192 kHz FLAC
+// runs 36-40 MB a minute. An unknown one keeps two honest rates: plain
+// compressed radio runs ≈2 MiB per minute (the recorder's measured
+// estimate), FLAC about 135 KB/s, measured live 2026-08-05, near 8 MiB per
+// minute. The old flat 2 MiB figure let a four-hour FLAC arm start with a
+// quarter of the disk it was actually going to eat. An Ogg relay may hold
+// either: it is let in at the compressed rate, and the writer is told
+// whether there is room for FLAC (buildBufferCommands).
+function bufferNeedKiB(windowMin, lossless, kibPerMin) {
+    var rate = kibPerMin > 0 ? kibPerMin : (lossless ? 8192 : 2048);
+    return Math.max(1, Math.floor(windowMin)) * Math.ceil(rate);
+}
+
+// What the disk keeps free: 500 MiB. A buffer is not started under it,
+// and the writer's guard ends one before the disk gets there. The largest
+// possible rate is not asked for up front; the guard watches instead.
+var LOW_DISK_KIB = 512000;
+
+function preflightKiB(windowMin, lossless, kibPerMin) {
+    return Math.max(LOW_DISK_KIB, bufferNeedKiB(windowMin, lossless, kibPerMin));
+}
+
+// What a writer wrote per minute, in KiB, from the bytes its exit reports.
+// 0 after less than a minute: a server's opening burst would read as the
+// station's rate.
+function writtenKiBPerMinute(bytes, ms) {
+    if (!(bytes > 0) || !(ms >= 60000)) return 0;
+    return Math.ceil(bytes / 1024 / (ms / 60000));
+}
+
+// True in the shell when the disk has less than needKiB left; $avail is
+// spaceCheck's. What the buffer being replaced holds counts as free: its
+// stop takes it off the disk a second later, so at the hour's end a nearly
+// full disk refused the next one for no reason.
+function _tooTight(needKiB, retiring) {
+    var q = PodcastLogic.shQuote;
+    var need = Math.floor(needKiB);
+    var tight = "[ -n \"$avail\" ] && [ \"$avail\" -lt " + need + " ] 2>/dev/null";
+    if (retiring && retiring.length)
+        tight += " && [ $((avail + $(du -skc -- " + retiring.map(q).join(" ")
+                 + " 2>/dev/null | awk 'END{print $1+0}'))) -lt " + need + " ] 2>/dev/null";
+    return tight;
+}
+
+// The pre-flight of a writer.
+function spaceCheck(dirPath, needKiB, retiring) {
+    return "avail=$(df -Pk " + PodcastLogic.shQuote(dirPath) + " 2>/dev/null | awk 'NR==2{print $4}'); "
+           + "if " + _tooTight(needKiB, retiring) + "; then cln; echo __TS_NOSPACE__; exit 0; fi; ";
+}
+
+// The floor under a running writer. args go to tsguard.sh's watch after the
+// pids; the guard leaves a note beside the buffer when it ends the writer,
+// and report turns the note into a line of the writer's answer.
+function diskFloor(dirPath, outPath, floorKiB) {
+    if (!(floorKiB > 0)) return { args: "", report: "" };
+    var q = PodcastLogic.shQuote, note = q(outPath + ".low");
+    return { args: " 5 " + q(dirPath) + " " + Math.floor(floorKiB) + " " + note,
+             report: "if [ -e " + note + " ]; then rm -f " + note + "; echo __TS_LOW_DISK__; fi; " };
 }
 
 // Coming back to the broadcast, the title and the sleeve on screen are
@@ -185,12 +235,11 @@ function buildBufferCommands(o) {
     // mkdir lives HERE, not only in the run command — the config write is
     // the first thing to touch the directory, and without it the very
     // first arm on a machine failed before the writer ever existed. The
-    // find sweep clears leftovers of crashed sessions. Six hours keeps
-    // every buffer a living session could still come back for (the window
-    // cap ends a shift at four) — a day of panel restarts used to stack
-    // nine dead generations of buffers before the old sweep woke up.
+    // find sweep clears leftovers of crashed sessions. The longest writer
+    // runs thirteen hours, and stopping one reads its url and pid files,
+    // so nothing younger than fifteen goes.
     var writeUrl = ": TS_URL; umask 077; mkdir -p " + q(o.dirPath) + " 2>/dev/null; "
-        + "find " + q(o.dirPath) + " -maxdepth 1 -type f -mmin +360 -delete 2>/dev/null; "
+        + "find " + q(o.dirPath) + " -maxdepth 1 -type f -mmin +900 -delete 2>/dev/null; "
         + "printf '%s' " + q(cfgLine)
         + " > " + q(o.cfgPath)
         + " && echo __TS_URL_OK__ || echo __TS_URL_FAIL__; true # " + o.seq;
@@ -201,26 +250,35 @@ function buildBufferCommands(o) {
     // by their sample durations; the encoded audio stays untouched.
     var ogg = String(o.outPath).endsWith(".ogg");
     var vorbis = ogg && RecLogic.vorbisMount(o.url);
-    var writer;
+    // curl's later word wins. A station nothing has come from is asked once, as the direct road asks it.
+    var once = o.once ? " --retry 0" : "";
+    var writer, flacRoom = "";
     if (ogg && !vorbis && !hls) {
+        // Only the station's first page says whether this is FLAC, so the
+        // writer that reads the page is told here when there is no room for
+        // it. A station measured before was asked for by what it wrote.
+        if (!o.measured)
+            flacRoom = "if " + _tooTight(bufferNeedKiB(windowSec / 60, true), o.retiring)
+                + "; then export ONAIR_NO_FLAC_ROOM=1; fi; ";
         // A new lossless format needs its own STREAMINFO page. FFmpeg can
         // copy the next frames while repeating the previous chain's format.
         const intense = o.url === "http://secure.live-streams.nl/flac.ogg" || o.url === "https://secure.live-streams.nl/flac.ogg";
         const helper = decodeURIComponent(Qt.resolvedUrl("flacbuffer.py").toString().substring(7));
         writer = `python3 ${q(helper)} ${windowSec} ${q(o.outPath)}`
-            + (intense ? RecLogic.packetClock("0") : "") + " " + RecLogic.captureInput(false, o.cfgPath, true);
+            + (intense ? RecLogic.packetClock("0") : "") + " " + RecLogic.captureInput(false, o.cfgPath, true) + once;
     } else {
         writer = RecLogic.captureInput(hls, o.cfgPath, vorbis);
         if (vorbis) {
+            // curl gathers a pipe's worth before it passes anything on.
+            writer += " --no-buffer" + once;
             // FFmpeg applies -t before output bitstream filters. Start the
             // window on the corrected Ogg timeline or a station clock jump
             // cuts it short even after the packets sound continuous.
             writer = `exec 4< <(${writer}); reader=$!; ${RecLogic.vorbisPacketStream()}`
                 + " <&4 | { ffmpeg -hide_banner -nostdin -loglevel error -f ogg -probesize 2048 -analyzeduration 1 -i pipe:0";
         }
-        // Release small HLS clusters to both live and paused readers.
-        writer += (hls ? " -cluster_time_limit 100 -cluster_size_limit 4100" : "")
-            + ` -c copy -flush_packets 1 -t ${windowSec} -y `;
+        // Short pages for the Vorbis mount too: FFmpeg holds one back.
+        writer += ` -c copy ${vorbis ? "-page_duration 20000 " : ""}-flush_packets 1 -t ${windowSec} -y `;
         if (vorbis) {
             // The muxer has filled its window. A silent station might never
             // write again to tell curl that its pipe has closed.
@@ -229,14 +287,14 @@ function buildBufferCommands(o) {
         }
         writer += q(o.outPath);
     }
+    var floor = diskFloor(o.dirPath, o.outPath, o.floorKiB);
     var run = ": TS_RUN; cln() { rm -f " + q(o.cfgPath) + "; }; "
         + "if ! command -v ffmpeg >/dev/null 2>&1; then cln; echo __TS_NO_TOOL__; exit 0; fi; "
         + (hls ? "" : "if ! command -v curl >/dev/null 2>&1; then cln; echo __TS_NO_TOOL__; exit 0; fi; ")
         + "mkdir -p " + q(o.dirPath) + " || { cln; echo __TS_FAIL__; exit 0; }; "
-        + "avail=$(df -Pk " + q(o.dirPath) + " 2>/dev/null | awk 'NR==2{print $4}'); "
-        + "if [ -n \"$avail\" ] && [ \"$avail\" -lt " + Math.floor(o.needKiB)
-        + " ] 2>/dev/null; then cln; echo __TS_NOSPACE__; exit 0; fi; "
+        + spaceCheck(o.dirPath, o.needKiB, o.retiring) + flacRoom
         + "if [ ! -r " + q(o.cfgPath) + " ]; then exit 0; fi; "
+        + (hls ? RecLogic.readAheadCheck() : "")
         + "exec 3<" + q(o.cfgPath) + "; "
         + "timeout --signal=INT --kill-after=30 " + wallSec + " "
         + writer
@@ -250,8 +308,9 @@ function buildBufferCommands(o) {
         // off the host's pipe, or the run's ack would wait on its last tick.
         + " & pid=$!; echo \"$pid $$ $PPID\" > " + q(o.pidPath) + "; "
         + "[ -e " + q(o.cfgPath) + " ] || kill -TERM \"$pid\" 2>/dev/null; "
-        + (o.guardPath ? "bash " + q(o.guardPath) + " watch \"$$\" \"$PPID\" \"$pid\" >/dev/null 2>&1 & " : "")
-        + "wait $pid; rc=$?; rm -f " + q(o.pidPath) + " " + q(o.cfgPath) + "; "
+        + (o.guardPath ? "bash " + q(o.guardPath) + " watch \"$$\" \"$PPID\" \"$pid\"" + floor.args
+                         + " >/dev/null 2>&1 & " : "")
+        + "wait $pid; rc=$?; rm -f " + q(o.pidPath) + " " + q(o.cfgPath) + "; " + floor.report
         + "bytes=$(stat -c %s " + q(o.outPath) + " 2>/dev/null || echo 0); "
         + "echo \"__TS_EXIT__ rc=$rc bytes=$bytes\"; true # " + o.seq;
     return { writeUrl: writeUrl, run: run };
@@ -292,7 +351,7 @@ function _stopTap(pidPath, portPath, bufPath) {
 // matched ANY listener on that number and answered UP with no ss at all.
 function buildServeCommands(o) {
     var q = PodcastLogic.shQuote;
-    const writerConfig = o.cfgPath && String(o.bufPath).endsWith(".ogg")
+    const writerConfig = o.cfgPath && (o.hls || String(o.bufPath).endsWith(".ogg"))
         ? ` --writer-config ${q(o.cfgPath)}` : "";
     var run = ": TS_SRV; "
         + "if ! command -v python3 >/dev/null 2>&1; then echo __TS_SRV_DOWN__; exit 0; fi; "
@@ -300,12 +359,13 @@ function buildServeCommands(o) {
         // retry road) would fake an instant UP with a dead port in it.
         + "rm -f " + q(o.portPath) + "; "
         + "python3 " + q(o.scriptPath) + " " + q(o.bufPath) + " " + q(o.portPath)
-        + (o.hls ? " hls" : writerConfig)
+        + (o.hls ? (o.forgets ? " hls-live" : " hls") : "") + writerConfig
         + " >/dev/null 2>&1 & echo $! > " + q(o.srvPidPath) + "; "
-        + "i=0; while [ $i -lt 40 ]; do "
+        // Python is ready within a tenth of a second.
+        + "i=0; while [ $i -lt 200 ]; do "
         + "if [ -s " + q(o.portPath) + " ]; then "
         + "p=$(cat " + q(o.portPath) + "); echo \"__TS_SRV_UP__ port=$p\"; exit 0; fi; "
-        + "i=$((i+1)); sleep 0.25; done; "
+        + "i=$((i+1)); sleep 0.05; done; "
         // No port file within ten seconds (python crashed at bind, disk
         // refused the write): a stuck tap would hold its seat forever —
         // reap it and let the player stand pat.
@@ -343,5 +403,6 @@ function buildStopCommand(pidPath, outPath, cfgPath, seq, srvPidPath, srvPortPat
     return ": TS_STOP; " + srv + "if [ -f " + q(cfgPath) + " ]; then { rm -f " + q(cfgPath) + "; "
         + "[ -f " + q(pidPath) + " ] && read -r p _ < " + q(pidPath)
         + " && [ \"/proc/$p/fd/3\" -ef /proc/self/fd/3 ] && " + killReader + " 2>/dev/null; } 3<"
-        + q(cfgPath) + "; fi; sleep 1; rm -f " + q(outPath) + " " + q(pidPath) + " " + q(cfgPath) + "; true # " + seq;
+        + q(cfgPath) + "; fi; sleep 1; rm -f " + q(outPath) + " " + q(pidPath) + " " + q(cfgPath) + " "
+        + q(outPath + ".head") + " " + q(outPath + ".head.tmp") + "; true # " + seq;
 }

@@ -9,9 +9,12 @@
 # measured live 2026-08-05). The same station then ran eight minutes on
 # the untouched bytes. Qt's FFmpeg backend needs a fresh decoder at a new
 # FLAC identification page, even when the sample rate and bit depth match.
+import fcntl
 import os
 import socket
+import subprocess
 import sys
+import termios
 import time
 from collections.abc import Iterator
 from contextlib import suppress
@@ -20,8 +23,12 @@ from typing import BinaryIO
 from flactap import ChainReader
 
 buf_path, port_file = sys.argv[1], sys.argv[2]
-hls = sys.argv[3:] == ["hls"]
-writer_cfg = sys.argv[4] if len(sys.argv) == 5 and sys.argv[3] == "--writer-config" else ""
+# "hls-live": nobody can go back in this buffer, so what the player has been
+# sent leaves the disk.
+forgets = sys.argv[3:4] == ["hls-live"]
+hls = forgets or sys.argv[3:4] == ["hls"]
+options = sys.argv[4 if hls else 3:]
+writer_cfg = options[1] if len(options) == 2 and options[0] == "--writer-config" else ""
 
 # A head start before the first byte, the same trick Icecast plays on its
 # own clients (burst-on-connect) and for the same reason. The first tap
@@ -55,21 +62,36 @@ LEAD_SEC = 1.5
 # fair trade against the micro-cuts they reported through its first ten.
 FAT_RATE = 50 * 1024
 MAX_LEAD_SEC = 5.0
-# For six-megabit FLAC, 512 KiB holds less than 0.7 s of sound. In the
-# player a 1.2 s delivery delay still dipped the audio with a 2.25 s lead.
-# Slow arrivals keep the original byte limit once the time is spent.
-HIGH_FLAC_BPS = 6_000_000
+# At 3.57 Mbit/s the player fell silent during a 1.5 s delivery gap.
+# Measure playable seconds on fast FLAC once the first 512 KiB arrive.
+FLAC_BUFFER_BPS = 3_000_000
 FLAC_AUDIO_SEC = 2.5
 FLAC_START_LIMIT = 3.0
-# Below six megabits, build some reserve within the first two seconds
-# if the usual byte limit holds less than a second of audio.
+# If collecting the first 512 KiB already took two seconds, only extend
+# the wait for rates where that buffer holds less than 0.7 s of sound.
 MID_FLAC_START_LIMIT = 2.0
+LATE_FLAC_BPS = 6_000_000
 # A corrupt file can contain thousands of empty pages before any audio.
 FLAC_PROBE_PAGES = 1024
+# A Vorbis or Opus header says on the first page that the stream is thin, so
+# the clock above has nothing to protect. FFmpeg still holds the newest page
+# back, and a station with one-second pages sends nothing more for a second:
+# released at once, its first second runs dry before the next is in. So the
+# first audio waits this long for what follows, and a burst longer than any
+# such page goes at once.
+LOSSY_WAIT_SEC = 0.3
+LOSSY_BURST_SEC = 1.2
+# The direct road gives a station this long for its first byte.
+FIRST_BYTE_SEC = 15.0
 # The wait between "the file has nothing new" and the next look. At 200 ms
 # this was itself a stall the player could hear once its own buffer ran
 # thin; the read costs nothing when the answer is empty.
 IDLE_SLEEP = 0.05
+
+# The start of a buffer stays on the disk: the loudness reading and the
+# broadcast's clock open the file from there. The rest goes a piece at a time.
+KEPT_START = 8 * 1024 * 1024
+HEARD_PIECE = 4 * 1024 * 1024
 
 # The kernel picks the port. The first tap took a number derived from the
 # widget's global exec counter — which every metadata poll advances, so the
@@ -96,6 +118,13 @@ def _publish(path: str, text: str) -> None:
 def _clear_chain() -> None:
     with suppress(FileNotFoundError):
         os.unlink(chain_file)
+
+
+def _note_empty() -> None:
+    """Tell the widget that this body ends with nothing in it. A tap that only
+    closed was built again and again, two minutes before the direct road."""
+    with suppress(OSError):
+        _publish(chain_file, "[General]\nempty=1\n")
 
 
 _clear_chain()
@@ -137,18 +166,42 @@ def _flac_rate(head: bytes) -> int:
     return int.from_bytes(head[55:58], "big") >> 4
 
 
+def _lossy_audio(path: str, size: int) -> float | None:
+    """Seconds of Vorbis or Opus on the buffer's whole pages, -1 while it holds no
+    audio page yet. None for anything else: that keeps the byte and clock limits."""
+    with open(path, "rb") as stream:
+        head = stream.read(58)
+        if head[:6] != b"OggS\x00\x02":
+            return None
+        if head[26:37] == b"\x01\x13OpusHead\x01" and head[46:47] == b"\x00" and head[37] in (1, 2):
+            # The mapping-family-zero header ends at byte 47. Opus positions
+            # always count at 48 kHz, regardless of the input rate. A packet
+            # holds 120 ms at most.
+            stream.seek(47)
+            rate, longest = 48_000, 5760
+        elif head[26:39] == b"\x01\x1e\x01vorbis\x00\x00\x00\x00":
+            rate, longest = int.from_bytes(head[40:44], "little"), 8192
+        else:
+            return None
+        # The first page may start at any place in the broadcast. A jump beyond
+        # what its packets can hold proves nothing from there on.
+        first = previous = 0
+        for _, sample, packets in _page_times(stream, size, head[14:18]):
+            if sample <= 0:
+                continue
+            if not first:
+                first = sample
+            elif not 0 < sample - previous <= packets * longest:
+                break
+            previous = sample
+        return (previous - first) / rate if first and rate else -1.0
+
+
 def _burst_lead(path: str, size: int, flac_seconds: float) -> bool | None:
     """True if ready, False for a short FLAC burst, None for the ordinary byte and clock limits."""
     with open(path, "rb") as stream:
         head = stream.read(58)
         if head[:6] != b"OggS\x00\x02":
-            return None
-        if head[26:39] == b"\x01\x1e\x01vorbis\x00\x00\x00\x00":
-            rate = int.from_bytes(head[40:44], "little")
-            samples = (sample for _, sample, _ in _page_times(stream, size, head[14:18]) if sample > 0)
-            first = next(samples, 0)
-            if rate and first and any(sample - first >= rate * LEAD_SEC for sample in samples):
-                return True
             return None
         head += stream.read(21)
         rate = _flac_rate(head)
@@ -174,7 +227,7 @@ def _burst_lead(path: str, size: int, flac_seconds: float) -> bool | None:
         return False
 
 
-def _missing_flac_seconds(path: str, size: int, midrate_budget: float) -> float:
+def _missing_flac_seconds(path: str, size: int, threshold_bps: int) -> float:
     """Seconds of head start missing from a measured high-rate FLAC capture."""
     with open(path, "rb") as stream:
         # The muxer's first page holds the FLAC mapping header and STREAMINFO.
@@ -198,11 +251,40 @@ def _missing_flac_seconds(path: str, size: int, midrate_budget: float) -> float:
                 return 0.0
             if end <= LEAD_BYTES:
                 bytes_per_second = (end - first[0]) * rate / length
-        if bytes_per_second * 8 >= HIGH_FLAC_BPS:
+        if bytes_per_second * 8 >= threshold_bps:
             return FLAC_AUDIO_SEC - length / rate
-        if bytes_per_second > LEAD_BYTES:
-            return max(0.0, min(midrate_budget, LEAD_SEC - length / rate))
         return 0.0
+
+
+def _starved_flac(path: str, size: int) -> bool:
+    """Even at the largest block size, is there less than a quarter second?"""
+    with open(path, "rb") as stream:
+        head = stream.read(79)
+        rate = _flac_rate(head)
+        block = int.from_bytes(head[47:49], "big")
+        if not rate or block < 16:
+            return False
+        end = len(head)
+        samples = 0
+        for page_end, sample, packets in _page_times(stream, size, head[14:18]):
+            end = page_end
+            if sample > 0:
+                # The first timestamp can be hours into a song. Only count
+                # packets that are actually present in this connection.
+                samples += packets * block
+                if samples * 4 >= rate:
+                    return False
+        # A partial page or a new chain needs the normal reader.
+        return end == size
+
+
+def _give_back(start: int, end: int) -> bool:
+    """Take these bytes of the buffer off the disk. The file keeps its size."""
+    try:
+        return not subprocess.run(["fallocate", "--punch-hole", "--offset", str(start), "--length", str(end - start), buf_path],
+                                  stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2).returncode
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def _send_parkable(sock: socket.socket, chunk: bytes) -> bool:
@@ -243,10 +325,32 @@ def _request(sock: socket.socket) -> tuple[bytes, bool]:
     return b"", False
 
 
-def _next_player(chain: int) -> tuple[socket.socket, bool] | None:
+def _heard_out(sock: socket.socket) -> bool:
+    """Nothing more has to reach this player: it has acknowledged every byte, or
+    it has gone. A reset leaves the queue at its old size, so ask for that too."""
+    try:
+        if sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR):
+            return True
+        return not int.from_bytes(fcntl.ioctl(sock, termios.TIOCOUTQ, bytes(4)), sys.byteorder)
+    except OSError:
+        return True  # closed already
+
+
+def _finish(sock: socket.socket) -> None:
+    """End the body and keep the socket. The kernel gives a closed one a few
+    minutes and then drops what is still queued, and a paused player reads
+    nothing: a FLAC song paused near its end came back seconds short."""
+    with suppress(OSError):
+        sock.shutdown(socket.SHUT_WR)
+
+
+def _next_player(chain: int, last: socket.socket) -> tuple[socket.socket, bool] | None:
     target = f"/?chain={chain}".encode()
+    _finish(last)
     srv.settimeout(0.5)
     while os.path.exists(buf_path):
+        if _heard_out(last):
+            last.close()
         try:
             client, _ = srv.accept()
         except TimeoutError:
@@ -256,6 +360,7 @@ def _next_player(chain: int) -> tuple[socket.socket, bool] | None:
             path, chunked = _request(client)
             if path == target and os.path.exists(buf_path):
                 client.sendall(_CHUNKED if chunked else _OK)
+                last.close()  # a player that asks for the next song is done with this one
                 return client, chunked
             client.sendall(b"HTTP/1.0 404 Not Found\r\nContent-Length: 0\r\n\r\n")
         except OSError:
@@ -265,11 +370,12 @@ def _next_player(chain: int) -> tuple[socket.socket, bool] | None:
     return None
 
 
-def serve(sock: socket.socket) -> None:
-    """Stream the buffer to the player until one of them goes away."""
+def serve(sock: socket.socket) -> bool:
+    """Stream the buffer to the player until one of them goes away. True when the
+    body ended without a byte and the widget has been told."""
     path, chunked = _request(sock)
     if not path:
-        return
+        return False
     sock.sendall(_CHUNKED if chunked else _OK)
     # The writer creates the file a beat after this tap launches — wait
     # for it, but not forever: a writer that never wrote has failed, and
@@ -280,30 +386,43 @@ def serve(sock: socket.socket) -> None:
     # change bought nothing and only moved a proven behaviour.
     waited = 0.0
     while not os.path.exists(buf_path):
-        time.sleep(0.1)
-        waited += 0.1
-        if waited > 30.0:
-            return
+        time.sleep(0.05)
+        waited += 0.05
+        if waited > FIRST_BYTE_SEC:
+            _note_empty()
+            return True
     # Let the writer get ahead before the player hears anything (see the
     # constants). A buffer that vanishes mid-wait is a torn-down arm: the
     # open below fails and the caller's handler ends this tap.
     lead = 0.0
+    last_growth = 0.0
     checked = 0
     thin = False
+    heard_at = 0.0
     flac_until = tap_started + FLAC_START_LIMIT
-    # The HLS writer already has whole segments and paces them at media
-    # speed. Its short Matroska clusters can go straight to the live player.
+    # The HLS writer reads ahead itself. Forward the first packets immediately.
     while not hls and lead < MAX_LEAD_SEC:
         try:
             have = os.path.getsize(buf_path)
         except OSError:
             break
+        if have > checked:
+            last_growth = lead
+        lossy = _lossy_audio(buf_path, have)
+        if lossy is not None and lossy >= 0:
+            heard_at = heard_at or time.monotonic()
+            if lossy >= LOSSY_BURST_SEC or time.monotonic() - heard_at >= LOSSY_WAIT_SEC:
+                break
+            time.sleep(0.05)
+            lead += 0.05
+            continue
         if have >= LEAD_BYTES:
             now = time.monotonic()
             if now >= flac_until:
                 break
             if have != checked:
-                missing = _missing_flac_seconds(buf_path, have, tap_started + MID_FLAC_START_LIMIT - now)
+                late_start = checked < LEAD_BYTES and now - tap_started >= MID_FLAC_START_LIMIT
+                missing = _missing_flac_seconds(buf_path, have, LATE_FLAC_BPS if late_start else FLAC_BUFFER_BPS)
                 if not missing:
                     break
                 # Wait at most one wall-clock second per missing second of audio.
@@ -320,10 +439,33 @@ def serve(sock: socket.socket) -> None:
             if ready or (thin and ready is None):
                 break
             checked = have
-        time.sleep(0.1)
-        lead += 0.1
+        # A lossy header means the first audio is about to land, and into an
+        # empty file it can land together with its header.
+        pace = 0.1 if lossy is None and have else 0.05
+        time.sleep(pace)
+        lead += pace
+    # Four frames followed by a silent connection left Qt waiting for
+    # more data with the player already marked as playing. End the empty
+    # response while the widget can still reconnect the live station.
+    if writer_cfg and lead >= MAX_LEAD_SEC and os.path.exists(writer_cfg):
+        size = os.path.getsize(buf_path)
+        # A late burst can straddle the deadline. Give a recovering writer
+        # the rest of the short lead, without delaying a silent connection.
+        if size > checked:
+            last_growth = lead
+        while size < LEAD_BYTES and _starved_flac(buf_path, size):
+            if lead - last_growth >= LEAD_SEC:
+                if chunked:
+                    sock.sendall(b"0\r\n\r\n")
+                return False
+            time.sleep(0.1)
+            lead += 0.1
+            if not os.path.exists(writer_cfg):
+                break
+            size = os.path.getsize(buf_path)
     idle = 0.0
     sent = 0
+    gone = KEPT_START if forgets else -1  # how far the file is empty, -1 for one that stays whole
     parkable = hls or buf_path.endswith(".ogg")
     if parkable:
         sock.settimeout(1.0)  # wake only to check a blocked, paused reader's buffer
@@ -340,10 +482,12 @@ def serve(sock: socket.socket) -> None:
                 body = f"{len(chunk):x}\r\n".encode() + chunk + b"\r\n" if chunked else chunk
                 if parkable:
                     if not _send_parkable(sock, body):
-                        return
+                        return False
                 else:
                     sock.sendall(body)
                 sent += len(chunk)
+                if 0 <= gone <= sent - HEARD_PIECE:
+                    gone = sent if _give_back(gone, sent) else -1
                 if pending:
                     _clear_chain()
                     pending = False
@@ -358,10 +502,9 @@ def serve(sock: socket.socket) -> None:
                 _publish(chain_file, marker)
                 if chunked:
                     _send_parkable(sock, b"0\r\n\r\n")
-                sock.close()
-                client = _next_player(chain)
+                client = _next_player(chain, sock)
                 if client is None:
-                    return
+                    return False
                 sock, chunked = client
                 pending = True
                 continue
@@ -372,14 +515,15 @@ def serve(sock: socket.socket) -> None:
                 # and removed the config. A partial final header is an error.
                 if chunked and f.tell() == os.fstat(f.fileno()).st_size:
                     _send_parkable(sock, b"0\r\n\r\n")
-                return
+                break
             time.sleep(IDLE_SLEEP)
             idle += IDLE_SLEEP
             try:
                 os.stat(buf_path)
             except FileNotFoundError:
-                return               # the stop road took the buffer
-            if writer_cfg and sent and reader.page is not None and not os.path.exists(writer_cfg):
+                return False         # the stop road took the buffer
+            # Vorbis and Opus need EOF too. Only FLAC tracks page boundaries.
+            if writer_cfg and sent and not os.path.exists(writer_cfg):
                 # More bytes might have arrived after the empty read above.
                 # Drain them before telling the decoder its last body is complete.
                 writer_done = True
@@ -392,15 +536,24 @@ def serve(sock: socket.socket) -> None:
             # seconds is far past any lead-in; close instead, so the
             # player gets an honest end and the engine's recovery wakes.
             if sent == 0 and idle > 10.0:
-                return               # writer never wrote a byte
+                _note_empty()
+                return True          # writer never wrote a byte
             if idle > 900.0:
-                return               # writer long dead, nobody re-armed
+                break                # writer long dead, nobody re-armed
+    # No song follows this one, but its player may still have it to hear.
+    srv.close()
+    _finish(sock)
+    while os.path.exists(buf_path) and not _heard_out(sock):
+        time.sleep(0.5)
+    return False
 
 
+empty = False
 try:
-    serve(conn)
+    empty = serve(conn)
 except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
     pass
 finally:
     srv.close()
-    _clear_chain()
+    if not empty:
+        _clear_chain()

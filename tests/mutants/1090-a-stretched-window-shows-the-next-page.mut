@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let the pages' list read the open page from its offset while the width changes.
+
+history:
+  Restoring a maximised window, 1200 px wide, to 312 px opened Stations
+  instead of My Music: the list still had the offset of the old width, and
+  the page it found there was another one.
+
+target:
+  package/contents/ui/PageKeeper.qml
+
+find:
+        list.highlightRangeMode = ListView.NoHighlightRange
+
+replace:
+        list.highlightRangeMode = ListView.StrictlyEnforceRange
+
+expect:
+  Killed by tests/test_page_keeper.py::test_a_new_size_leaves_the_open_page_in_place.

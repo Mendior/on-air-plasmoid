@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The remove button of a station row no longer says which station it takes.
+
+history:
+  A screen reader heard "Edit", "Hide" and "Remove" on every row of the
+  Stations page, with nothing to say whose buttons they were.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+                          text: i18n("Remove %1", listItem.spokenName)
+
+replace:
+                          text: i18n("Remove")
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_the_row_buttons_name_their_station_and_its_state.

@@ -34,6 +34,9 @@ Item {
     property bool lapsed: false
     // What the alarm engine and the heal road's head read and write.
     property bool _wantsPlaying: false
+    property bool fadeStopInProgress: false
+    readonly property bool tsOnPausableTap: timeshift.relay && timeshift.relayUrl !== ""
+        && timeshift.relayUrl === String(playMusic.source)
     property string _currentOrigUrl: ""
     property bool _castLocalPlay: false
     property int _healSeq: 0
@@ -47,6 +50,8 @@ Item {
     readonly property var healRetryTimerRef: restTimer
     readonly property var netResumeTimerRef: restTimer
     readonly property var connectWatchdogRef: restTimer
+    // Every stand-down also hands the alarm's speakers back; no group plays here.
+    readonly property var sync: QtObject { function ringOver() {} }
 
     function i18n(s) { return s; }
     function notify(title, text, icon) {}
@@ -72,6 +77,7 @@ Item {
         return true;
     }
     function _previewRetryByIdentity() { log.push("identity road"); }
+    function _retryLowerBitrate(src) { return false; }
 
     QtObject {
         id: playMusic
@@ -89,23 +95,44 @@ Item {
         property string relayUrl: ""
         property bool shifted: false
         property string streamUrl: ""
-        function disarm() { root.log.push("buffer ended"); }
+        property bool hlsRelay: false
+        property bool spent: false
+        property int outputTimeout: -1
+        function probeOutput() { return 1; }
+        function relayPlaybackFell(nowMs, positionMs, callerDisarms) {
+            if (spent && !callerDisarms) disarm();
+            return false;
+        }
+        function disarm() {
+            root.log.push("buffer ended");
+            relay = false;
+            relayUrl = "";
+            streamUrl = "";
+        }
     }
     QtObject { id: errorTimer; function restart() { root.log.push("error shown"); } }
-    QtObject { id: healTimer; function restart() { root.log.push("heal armed"); } function stop() {} }
+    QtObject { id: healTimer; function restart() { root.log.push("heal armed"); } function stop() { root.log.push("heal stopped"); } }
     QtObject { id: restTimer; function stop() {} }
 
     function _streamDied() {
         if (_retrySavedDoor()) return;
+        var loadingUrl = playMusic.mediaStatus === MediaPlayer.LoadingMedia ? _icyStreamTarget(playMusic.source) : "";
         var audition = root._healPendingUrl !== "" && _icyStreamTarget(playMusic.source) === root._healPendingUrl;
+        var erred = standWatch.erred;
         playMusic.stop();
+        if (loadingUrl) { playMusic.source = ""; if (timeshift.hlsRelay) timeshift.dropSilentTap(); }   // its writer's end would start the station again
         isError = true;
         errorTimer.restart();
         if (audition) {
             root._healClearPending();
             root._healAdvance();
+        } else if (loadingUrl && _retryLowerBitrate(loadingUrl)) {
+            return;
         } else if (root._previewUrl !== "") {
             _previewRetryByIdentity();
+        } else if (erred) {
+            healTimer.stop();
+            Qt.callLater(root._tryHealStation);
         } else {
             healTimer.restart();
         }
@@ -142,6 +169,7 @@ Item {
             timeshift.relay = false;
             timeshift.relayUrl = "";
             timeshift.streamUrl = "";
+            timeshift.spent = false;
             root._healPendingUrl = "";
             root.hasFirstDoor = false;
             root._previewUrl = "";
@@ -177,6 +205,54 @@ Item {
             root._currentOrigUrl = saved;
             alarmEngine._alarmStandingOrder = true;
             alarmEngine._alarmFiredAt = Date.now() - (agoMs || 0);
+        }
+
+        function test_a_station_that_closed_the_connection_is_knocked_on_at_once() {
+            // Bench, 2026-12-14: the station closes 30 s in, the player says so and its last sound ends a
+            // second later. The heal's 2.5 s after the verdict were silence with nothing to wait for.
+            root._wantsPlaying = true;
+            root._currentOrigUrl = saved;
+            playMusic.source = saved;
+            playMusic.playbackState = MediaPlayer.PlayingState;
+            var t0 = Date.now(), handed = -1;
+            for (var t = 5000; t <= 30000; t += 5000) {
+                playMusic.position = t;
+                verify(!standWatch._look(t0 + t))
+            }
+            standWatch._erred(t0 + 30100);
+            for (t = 30250; t <= 40000 && handed < 0; t += 250) {
+                playMusic.position = Math.min(t, 31000);
+                if (standWatch._look(t0 + t)) handed = t;
+            }
+            compare(handed, 31750)
+            compare(root.log, ["asked", "buffer ended", "stop", "error shown", "heal stopped"])
+            // The knock comes with the next turn of the event loop, by the heal road's own door.
+            tryCompare(root, "log", ["asked", "buffer ended", "stop", "error shown", "heal stopped", "asked", "knock"])
+        }
+
+        function test_a_position_that_stands_with_no_word_from_the_player_keeps_the_heals_beat() {
+            root._wantsPlaying = true;
+            root._currentOrigUrl = saved;
+            compare(standsAfterHalfAMinute(saved), 50)
+            compare(root.log, ["asked", "buffer ended", "stop", "error shown", "heal armed"])
+            wait(20);
+            compare(root.log.length, 5)
+        }
+
+        function test_an_audition_and_a_preview_keep_their_roads_after_the_players_error() {
+            // The player's error changes how soon the saved station is knocked on, and nothing about the others.
+            root._healPendingUrl = "http://other.example/live";
+            playMusic.source = root._healPendingUrl;
+            playMusic.playbackState = MediaPlayer.PlayingState;
+            var t0 = Date.now();
+            playMusic.position = 5000;
+            standWatch._look(t0 + 5000);
+            standWatch._erred(t0 + 5100);
+            verify(standWatch.erred)
+            root._streamDied();
+            compare(root.log, ["stop", "error shown", "pending cleared", "ladder advanced"])
+            wait(20);
+            compare(root.log.length, 4)
         }
 
         function test_an_alarm_station_that_falls_silent_for_good_ends_in_the_tone() {
@@ -298,8 +374,29 @@ Item {
             compare(root.log, ["asked", "buffer ended", "saved door replay"])
         }
 
+        function test_a_stalled_replacement_keeps_its_station_identity_data() {
+            return [{tag: "ended writer", spent: false}, {tag: "spent retries", spent: true}];
+        }
+
+        function test_a_stalled_replacement_keeps_its_station_identity(data) {
+            root._wantsPlaying = true;
+            timeshift.relay = true;
+            timeshift.spent = data.spent;
+            timeshift.relayUrl = "http://127.0.0.1:34567/";
+            timeshift.streamUrl = "http://new.radio.ee/live.flac";
+            root._healPendingUrl = timeshift.streamUrl;
+            playMusic.source = timeshift.relayUrl;
+            playMusic.playbackState = MediaPlayer.PlayingState;
+            playMusic.position = 85;
+            verify(!standWatch._look(5000));
+            verify(!standWatch._look(10000));
+            verify(standWatch._look(15000));
+            compare(root._healPendingUrl, "");
+            compare(root.log, ["asked", "stop", "error shown", "pending cleared", "ladder advanced", "buffer ended"]);
+        }
+
         function test_an_audition_heard_through_the_tap_is_still_the_audition() {
-            // The relay is not this watch's, so the connect watchdog's hand-over is made by hand.
+            // A direct handover from another timer still knows its station.
             timeshift.relay = true;
             timeshift.relayUrl = "http://127.0.0.1:34567/";
             timeshift.streamUrl = "http://new.radio.ee/live.flac";

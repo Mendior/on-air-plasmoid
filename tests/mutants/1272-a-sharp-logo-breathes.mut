@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A logo shown in its own pixels is scaled up and down with the cover's breath.
+
+history:
+  The breath is one per cent. On a cover nobody sees the resampling, on a
+  32-pixel logo with hard edges it softens them all the time.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                          scale: artImage.framed ? 1 : breath
+                          SequentialAnimation on breath {
+                              loops: Animation.Infinite
+                              running: fullRepresentation._streamActive && root.view === 1 && root.faceShown && !root.thrifty && !artImage.framed
+
+replace:
+                          scale: breath
+                          SequentialAnimation on breath {
+                              loops: Animation.Infinite
+                              running: fullRepresentation._streamActive && root.view === 1 && root.faceShown && !root.thrifty
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_framed_logo_does_not_breathe_and_a_cover_still_does.
+  Line-neutral.

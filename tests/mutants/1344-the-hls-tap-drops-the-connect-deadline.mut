@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An HLS tap drops the connect deadline as the other taps do.
+
+history:
+  A playlist whose segments were not there kept the listener on a silent tap for half a minute and more,
+  where the direct player gave up after fifteen seconds.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (!timeshift.hlsRelay) connectWatchdog.stop(); else if (!connectWatchdog.running) connectWatchdog.restart();
+
+replace:
+          connectWatchdog.stop();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_an_hls_tap_keeps_the_connect_deadline. Line-neutral.

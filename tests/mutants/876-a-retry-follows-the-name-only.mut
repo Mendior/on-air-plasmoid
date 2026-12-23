@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A retry follows the name only.
+history:
+  A station with the same name can be moved above the failed row.
+target:
+  package/contents/ui/StationCare.qml
+find:
+  if (row.hostname === problem.url && row.name === problem.name) return i
+replace:
+  if (row.name === problem.name) return i
+expect:
+  Killed by tests/qml/tst_stationcare.qml::test_identity_survives_reordering_but_not_an_edit.

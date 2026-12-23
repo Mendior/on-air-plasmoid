@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The show's minute dial ends at 55 again and the last four minutes cannot be typed.
+
+history:
+  58 typed for the minute became 05 or 55, and the wake-up came at another time.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  from: 0; to: 59; value: 0; stepSize: 5; Layout.fillWidth: true
+
+replace:
+  from: 0; to: 55; value: 0; stepSize: 5; Layout.fillWidth: true
+
+expect:
+  Killed by tests/test_clock_boxes.py and tests/test_invariants.py.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Apply forgets the station a start is still looking up.
+
+history:
+  A row is marked the moment it is clicked and its address arrives only when
+  the playlist has answered. Judged by the address in hand, Apply moved the
+  mark back to the station before, and the new one then played unmarked.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                      "was": stationsModel.get(lastPlay), "index": lastPlay, "sole": _stationNameByHost[_currentOrigUrl], "pending": _wantsPlaying ? _lookingUp : "",
+
+replace:
+                      "was": stationsModel.get(lastPlay), "index": lastPlay, "sole": _stationNameByHost[_currentOrigUrl], "pending": "",
+
+expect:
+  Killed by tests/test_settings_apply.py::test_apply_keeps_the_station_on_the_air.
+  Line-neutral.

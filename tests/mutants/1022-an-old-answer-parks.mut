@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Act on an answer to a question the room has moved on from.
+history:
+  A song or a rebuild between the question and the answer restarts the fifteen
+  minutes; the old answer must not cut them short.
+target:
+  package/contents/ui/SyncEngine.qml
+find:
+  if (cmd.indexOf(": PW_IDLEQ " + _parkAsk + ";") === 0)
+replace:
+  if (true)
+expect:
+  Killed by tests/qml/tst_syncengine.qml::test_idle_teardown_drops_an_answer_that_is_out_of_date.

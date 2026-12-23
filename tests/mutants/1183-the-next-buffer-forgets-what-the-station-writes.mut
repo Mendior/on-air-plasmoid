@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station seen to write 39 MiB a minute is checked against the flat figure
+  again.
+
+history:
+  A 192 kHz FLAC station writes 36-40 MB a minute and the check before an
+  hour's buffer asked for 480 MiB, a fifth of what it goes on to take.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+              needKiB: TimeshiftLogic.preflightKiB(forgets ? 5 : windowMin, isRelay === true && ext !== "ogg", _rateKiB[url]),
+
+replace:
+              needKiB: TimeshiftLogic.preflightKiB(forgets ? 5 : windowMin, isRelay === true && ext !== "ogg"),
+
+expect:
+  Killed by
+  tests/qml/tst_timeshiftengine.qml::test_a_flac_stations_next_buffer_asks_for_what_it_wrote.

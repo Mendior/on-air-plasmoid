@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A comment packet read on its own is cut into blocks like the 4 MB window.
+
+history:
+  The packet has no header in front of it, so the fallback for a cut-off window
+  took the "title=" inside "subtitle=" for the previous song's and left the
+  artist outside the block. A long FLAC song was named without its artist.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+      return _ogg_title(comment_packet(fd, start), whole_block=True) if start >= 0 else ""
+
+replace:
+      return _ogg_title(comment_packet(fd, start)) if start >= 0 else ""
+
+expect:
+  Killed by tests/test_reader_flac_title.py::test_artist_and_title_are_read_whatever_stands_between_them.
+  Line-neutral.

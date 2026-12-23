@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The copy asks for the picture in another size, so the network is asked again.
+
+history:
+  A picture is found in memory only under the size it was loaded in.
+
+target:
+  package/contents/ui/LogoInk.qml
+
+find:
+  sourceSize: picture.sourceSize,
+
+replace:
+  sourceSize: Qt.size(99, 99),
+
+expect:
+  Killed by
+  tests/test_list_logos.py::test_a_see_through_logo_the_colour_of_the_theme_reads_in_the_list.

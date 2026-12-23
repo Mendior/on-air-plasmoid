@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The title reader's short road reads replies as plain HTTP again, so an
+  "ICY 200 OK" is a bad status line.
+
+history:
+  Old SHOUTcast servers answer "ICY 200 OK"; the station played and never
+  showed a song title.
+
+target:
+  package/contents/ui/icyhttp.py
+
+find:
+          conn.response_class = RadioResponse
+
+replace:
+          conn.response_class = http.client.HTTPResponse
+
+expect:
+  Killed by tests/test_reader_http.py::test_an_old_shoutcast_answer_gives_its_title.

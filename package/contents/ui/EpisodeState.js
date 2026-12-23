@@ -48,7 +48,9 @@ function markUnplayed(playedMap, key) {
 function prunePlayed(playedMap, cap) {
     var keys = Object.keys(playedMap || {})
     if (keys.length <= cap) return playedMap || {}
-    keys.sort(function(a, b) { return (playedMap[b] || 0) - (playedMap[a] || 0) })
+    // Marks recovered from an older config carry the old time in .at.
+    function stamp(v) { return Number(v && v.at !== undefined ? v.at : v) || 0 }
+    keys.sort(function(a, b) { return stamp(playedMap[b]) - stamp(playedMap[a]) })
     var out = {}
     for (var i = 0; i < cap; i++) out[keys[i]] = playedMap[keys[i]]
     return out

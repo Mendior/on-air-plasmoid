@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let the list scroll after the current row once the rows have changed.
+
+history:
+  A row that a change moved out of view pulled the list after it, and the rows
+  the listener was reading slid away.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+    if (!view.moving) view.contentY = isNaN(from) ? view.contentY : foot.y - from
+
+replace:
+    if (!isNaN(from)) view.contentY = foot.y - from
+
+expect:
+  Killed by tests/test_list_keeps_place.py::test_a_change_keeps_the_list_where_it_was.

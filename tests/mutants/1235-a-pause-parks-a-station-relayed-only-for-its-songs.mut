@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Park a station that is on the relay only so that its songs do not go silent.
+
+history:
+  With the pause buffer off a Vorbis station still parked: the big button's press set it
+  down, and the next Play went on from there instead of the broadcast.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (liveOnly) return -1;
+
+replace:
+          // parks as any relay does
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_station_relayed_for_its_songs_keeps_its_stop). Line-neutral.

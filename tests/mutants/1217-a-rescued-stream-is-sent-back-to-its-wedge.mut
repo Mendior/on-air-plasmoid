@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Count a rescue's tap as one the player was waiting for.
+
+history:
+  The rescue keeps the player on the direct stream it is wedged on until the tap is up. An
+  empty tap then handed it back to the same socket, with nothing left to notice it.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                      _tapAwaited = waitingForTap || directOwed;
+
+replace:
+                      _tapAwaited = true;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml
+  test_a_rescue_whose_tap_is_empty_is_not_sent_back_to_the_wedge. Line-neutral.

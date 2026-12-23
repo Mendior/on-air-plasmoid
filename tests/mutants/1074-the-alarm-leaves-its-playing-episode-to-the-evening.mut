@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An alarm that finds its episode on the player does not start it.
+
+history:
+  Fallen asleep to the episode and stopped: inside the Stop's fade the alarm only
+  raised the level, the fade went on, and the room was silent until the tone.
+
+target:
+  package/contents/ui/AlarmEngine.qml
+
+find:
+                  app.playPodcastEpisode(furl, meta.title || f, meta.key || "",
+
+replace:
+                  if (!app.isPlaying()) app.playPodcastEpisode(furl, meta.title || f, meta.key || "",
+
+expect:
+  Killed by tests/qml/tst_alarmengine.qml, in test_the_alarm_starts_its_episode_over_the_same_one.

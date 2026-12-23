@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A failed logo is asked again after ten seconds instead of ten minutes.
+
+history:
+  A listener scrolling up and down a long list passes the same rows many
+  times a minute; a short rest is no rest at all.
+
+target:
+  package/contents/ui/FaviconLogic.js
+
+find:
+  var LOGO_REST_MS = 10 * 60 * 1000;
+
+replace:
+  var LOGO_REST_MS = 10 * 1000;
+
+expect:
+  Killed by tests/qml/tst_faviconlogic.qml::test_a_failed_logo_rests_for_ten_minutes.

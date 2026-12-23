@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station the listener just added waits the startup beat like the rest.
+
+history:
+  The 12 s are for startup, when the popup, the cache sync and a settings
+  page want the bus first. After adding a station the row stood without a logo
+  for all of it.
+
+target:
+  package/contents/ui/LogoQueue.js
+
+find:
+      if (!job || (holding && !job.added) || (running >= ROWS_AT_ONCE && !job.express)) return null;
+
+replace:
+      if (!job || holding || (running >= ROWS_AT_ONCE && !job.express)) return null;
+
+expect:
+  Killed by tests/qml/tst_logobackfill.qml::test_a_station_just_added_is_looked_up_at_once.

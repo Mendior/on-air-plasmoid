@@ -626,15 +626,76 @@ function silenceAt(silences, posSec, pad) {
     return null
 }
 
+// A GUID is only as unique as its publisher makes it. Keep the original
+// key in the queue and the file ledger, which already carry a feed. The
+// history maps need both parts in one key. The separator cannot occur in
+// XML, and JSON quotes any separators in a feed address.
+function historyPrefix(feed) {
+    return `\u001f${JSON.stringify(feedKey(feed))}:`
+}
+
+function historyKey(key, feed) {
+    return key ? historyPrefix(feed) + key : ""
+}
+
+// Older bookmarks carried no show. A single known owner can recover them,
+// but an inferred played mark is never enough evidence to delete a file.
+function recoverHistory(map, downloads, queue, seen, played) {
+    const owners = Object.create(null)
+    function note(key, feed) {
+        if (!key || !feed || !Object.prototype.hasOwnProperty.call(map, key)) return
+        const id = historyKey(key, feed)
+        if (owners[key] === undefined) owners[key] = id
+        else if (owners[key] !== id) owners[key] = ""
+    }
+    for (const file in downloads) {
+        const row = downloads[file]
+        if (row) note(row.key, row.feed)
+    }
+    for (let i = 0; i < queue.length; i++) note(queue[i].key, queue[i].feed)
+    for (const feed in seen) {
+        const k = typeof seen[feed] === "string" ? seen[feed] : seen[feed]?.newest
+        if (typeof k === "string" && k.indexOf("t:") !== 0) note(k, feed)
+    }
+    let changed = false
+    for (const key of Object.keys(map)) {
+        if (key[0] === "\u001f") continue
+        // Keep unresolved history separate. A later download or removal
+        // cannot establish who owned an old mark on the day of upgrade.
+        const target = owners[key] || `\u001f?${key}`
+        if (map[target] === undefined)
+            map[target] = played ? { at: Number(map[key]) || 0 } : map[key]
+        delete map[key]
+        changed = true
+    }
+    return changed
+}
+
+function moveHistory(map, oldFeed, newFeed) {
+    const before = historyPrefix(oldFeed), after = historyPrefix(newFeed)
+    if (before === after) return false
+    let moved = false
+    for (const key of Object.keys(map)) {
+        if (key.indexOf(before) !== 0) continue
+        const dest = after + key.substring(before.length)
+        if (map[dest] === undefined) map[dest] = map[key]
+        delete map[key]
+        moved = true
+    }
+    return moved
+}
+
 // The next episode continuous play should start when one ends: same show,
 // downloaded, unplayed, not the one that just finished — oldest first, so
-// a serial plays forward. Returns the ledger FILENAME or "".
-function nextUnplayed(ledger, feed, playedMap, exceptKey) {
+// a serial plays forward. broken holds, by historyKey, the ones whose file
+// failed to play. Returns the ledger FILENAME or "".
+function nextUnplayed(ledger, feed, playedMap, exceptKey, broken) {
     var best = "", bestAt = Infinity
     for (var f in (ledger || {})) {
         var e = ledger[f]
-        if (!e || e.feed !== feed || !e.key || e.key === exceptKey) continue
-        if (playedMap && playedMap[e.key] !== undefined) continue
+        if (!e || feedKey(e.feed) !== feedKey(feed) || !e.key || e.key === exceptKey) continue
+        if (playedMap && playedMap[historyKey(e.key, feed)] !== undefined) continue
+        if (broken && broken[historyKey(e.key, feed)] !== undefined) continue
         var at = Number(e.at) || 0
         if (at < bestAt) { bestAt = at; best = f }
     }
@@ -649,10 +710,10 @@ function newestForAlarm(ledger, feed, playedMap) {
     var bestAny = "", bestAnyAt = -1
     for (var f in (ledger || {})) {
         var e = ledger[f]
-        if (!e || e.feed !== feed) continue
+        if (!e || feedKey(e.feed) !== feedKey(feed)) continue
         var at = Number(e.at) || 0
         if (at > bestAnyAt) { bestAnyAt = at; bestAny = f }
-        if (e.key && (!playedMap || playedMap[e.key] === undefined)
+        if (e.key && (!playedMap || playedMap[historyKey(e.key, feed)] === undefined)
             && at > bestUnplayedAt) { bestUnplayedAt = at; bestUnplayed = f }
     }
     return bestUnplayed !== "" ? bestUnplayed : bestAny
@@ -670,24 +731,25 @@ function cleanCandidates(ledger, playedMap, nowMs, keepPerShow, maxAgeDays) {
     // podcast alarm's "everything heard -> the newest plays again" promise
     // rests on it, and a weekly show would otherwise have NOTHING on disk
     // by Thursday for a Friday alarm.
-    var newestOf = {}
+    var newestOf = Object.create(null)
     for (var nf in (ledger || {})) {
         var ne = ledger[nf]
         if (!ne) continue
-        var nshow = ne.feed || ""
+        const nshow = feedKey(ne.feed)
         if (newestOf[nshow] === undefined
             || (Number(ne.at) || 0) > (Number(ledger[newestOf[nshow]].at) || 0))
             newestOf[nshow] = nf
     }
-    var byShow = {}
+    var byShow = Object.create(null)
     var out = []
     for (var f in (ledger || {})) {
         var e = ledger[f]
         if (!e) continue
-        if (newestOf[e.feed || ""] === f) continue
-        var played = !!(e.key && playedMap && playedMap[e.key] !== undefined)
+        const show = feedKey(e.feed)
+        if (!show || newestOf[show] === f) continue
+        const mark = e.key && playedMap && playedMap[historyKey(e.key, e.feed)]
+        const played = typeof mark === "number" && mark > 0
         if (played && (Number(e.at) || 0) < nowMs - maxAge) { out.push(f); continue }
-        var show = e.feed || ""
         if (!byShow[show]) byShow[show] = []
         byShow[show].push({ f: f, at: Number(e.at) || 0, played: played })
     }
@@ -786,19 +848,27 @@ function parseChapters(text, cap) {
 
 // The Up-next queue's pure halves: find by key, add-with-cap (a full queue
 // sheds its OLDEST pick — the listener's newest word wins).
-function upNextIndex(list, key) {
+function upNextIndex(list, key, feed) {
     var a = list || []
     for (var i = 0; i < a.length; i++)
-        if (a[i] && a[i].key === key) return i
+        if (a[i] && a[i].key === key && feedKey(a[i].feed) === feedKey(feed)) return i
     return -1
 }
 
 function upNextAdd(list, entry, cap) {
     var a = (list || []).slice()
     var lim = cap > 0 ? cap : 50
-    if (!entry || !entry.key || upNextIndex(a, entry.key) >= 0) return a
+    if (!entry || !entry.key || upNextIndex(a, entry.key, entry.feed) >= 0) return a
     a.push(entry)
     while (a.length > lim) a.shift()
+    return a
+}
+
+// What a run that heard nothing took off the head, back ahead of what is
+// left, under the queue's own rules: one of each, and at most fifty.
+function upNextPutBack(taken, queue) {
+    var all = (taken || []).concat(queue || []), a = []
+    for (var i = 0; i < all.length; i++) a = upNextAdd(a, all[i], 50)
     return a
 }
 

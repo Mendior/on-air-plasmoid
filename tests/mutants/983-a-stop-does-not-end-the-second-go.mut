@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recording stopped just as its container refused the stream starts again.
+
+history:
+  The second go is started by the engine and not by the listener, so a Stop
+  that arrives between the two has to be read there.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          if (!asked.narrow || _recStopRequested || !RecLogic.refusedContainer(stdout, stderr))
+
+replace:
+          if (!asked.narrow || !RecLogic.refusedContainer(stdout, stderr))
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_stop_ends_the_second_go_too.
+  Line-neutral.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A scheduled recording keeps to the front door after it has given nothing.
+
+history:
+  Playback leaves a dead door for the saved address (KinHunt.routeFailed). A
+  schedule with no such way back loses a programme its saved address could
+  still have served.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          if (!doors || !cfg.autoHeal || _recDoorEmpty[key]) return "";
+
+replace:
+          if (!doors || !cfg.autoHeal) return "";
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_door_that_gave_nothing_hands_the_next_go_to_the_saved_address.
+  Line-neutral.

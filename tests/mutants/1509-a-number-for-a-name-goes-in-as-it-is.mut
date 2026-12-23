@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station's name goes into the popup's list as it was saved, a number too.
+
+history:
+  The list holds text only: the name was shown empty, and with the row above it
+  deleted a click played the station below.
+
+target:
+  package/contents/ui/ReorderLogic.js
+
+find:
+  name: String(s.name || ""),
+
+replace:
+  name: s.name || "",
+
+expect:
+  Killed by
+  tests/qml/tst_reorderlogic.qml::test_a_number_for_a_name_still_points_at_its_station.

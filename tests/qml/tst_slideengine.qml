@@ -51,14 +51,16 @@ Item {
             property bool _tsPaused: false
             property bool _wantsPlaying: true
             property string metadata: ""
+            property int lifted: 0      // times a press of the listener's own lifted their mute
+            function _liftOwnMute() { lifted++ }
             function tsPlayBuffer(url, pos) { _tsPaused = false; played.push({ kind: "buffer", url: url, pos: pos }); }
             // The engine under test, for a tsPlayLive that goes on as the
             // widget's does: startWithFade asks an engine that holds this
             // station to note the live playback, and arms one that does not.
             property var engine: null
-            function tsPlayLive(url) {
+            function tsPlayLive(url, asked) {
                 _tsPaused = false;
-                played.push({ kind: "live", url: url, pos: -1 });
+                played.push({ kind: "live", url: url, pos: -1, asked: asked === true });
                 if (!engine) return;
                 if (engine.active && engine.streamUrl === url) engine.noteLivePlayback(1);
                 else engine.armForStation(url, "Jazz FM", 1);
@@ -201,7 +203,7 @@ Item {
                 url: "http://s1.radio.ee/live.flac", cfgPath: r.mock.bufDir + "/url-1.cfg",
                 outPath: r.mock.bufDir + "/buffer-1.flac", pidPath: r.mock.bufDir + "/writer-1.pid",
                 dirPath: r.mock.bufDir, windowSec: 3600, guardPath: r.e.guardScriptPath,
-                needKiB: TL.bufferNeedKiB(60, false), seq: 1 }).run;
+                needKiB: TL.preflightKiB(60, false), floorKiB: TL.LOW_DISK_KIB, seq: 1 }).run;
             compare(r.mock.execLog[1].replace("export LC_ALL=C LANGUAGE=C; ", ""), old);
             // A kind already learnt for a bare address.
             r = rig();
@@ -730,6 +732,7 @@ Item {
             compare(r.mock.played.length, 1);
             compare(r.mock.played[0].kind, "live");
             compare(r.mock.played[0].url, stream);
+            compare(r.mock.lifted, 1, "a Play that lands on live keeps the mute");
             verify(!r.e.shifted);
             compare(r.e.shiftPosMs, -1);
             // The buffer itself is not at fault and goes on sliding.
@@ -742,6 +745,7 @@ Item {
             r.e.resumeGesture();
             r.e.handleExec(last(r, "TS_HAVE"), "__TS_HAVE__ first=-1 last=-1\n", now);
             compare(r.mock.played[0].kind, "live");
+            verify(r.mock.played[0].asked, "a Play that lands on live would leave a mute standing");
         }
 
         function test_a_folder_that_never_answers_ends_on_the_single_file() {
@@ -754,6 +758,7 @@ Item {
             r.e._wishLate();
             compare(r.mock.played.length, 1);
             compare(r.mock.played[0].kind, "live");
+            verify(r.mock.played[0].asked, "a Play that lands on live would leave a mute standing");
             verify(r.e.slideOff);
             verify(last(r, "TS_STOP").indexOf("buffer-1.hls") !== -1);
             // A late answer opens nothing.
@@ -778,6 +783,7 @@ Item {
             r.e.handleExec(last(r, "TS_LIST"), "__TS_LIST_FAIL__\n", now);
             compare(r.mock.played.length, 1);
             compare(r.mock.played[0].kind, "live");
+            verify(r.mock.played[0].asked, "a Play that lands on live would leave a mute standing");
             verify(r.e.slideOff);
             verify(!r.e.shifted);
         }
@@ -1099,6 +1105,7 @@ Item {
             var now = opened(r, 0, 49);
             verify(r.e.listPlaybackFell(now + 500));
             compare(r.mock.played[1].kind, "live");
+            verify(!r.mock.played[1].asked, "a list that failed by itself would lift a mute");
             verify(r.e.slideOff);
             // Nothing of it is taken while the listener is on the broadcast.
             r = rig();
@@ -1149,6 +1156,7 @@ Item {
             verify(r.e.playerEndOfMedia(12000, now + 3000));
             compare(r.mock.played.length, 2);
             compare(r.mock.played[1].kind, "live");
+            compare(r.mock.lifted, 0, "the list's own end lifted the listener's mute");
             verify(!r.e.shifted);
             verify(r.e.slide);
         }
@@ -1170,7 +1178,8 @@ Item {
             verify(r.e.cut && r.e.active && r.e.writerUp);
             verify(!r.e.slide);
             verify(last(r, "TS_RUN").indexOf("--codec") !== -1);
-            verify(last(r, "TS_RUN").indexOf("/buffer-1.hls") === -1);
+            // The old folder is only measured for the room it gives back.
+            verify(last(r, "TS_RUN").indexOf("/buffer-1.hls/") === -1);
             compare(r.mock.played.length, 0);
             // Its clock is its own: nothing of the three hundred seconds.
             r.e.handleExec(last(r, "TS_KIND"), "__TS_KIND__ slide mp3\n", now + 600);
@@ -1202,6 +1211,58 @@ Item {
             r.e.armForStation("http://other.example/live", "Other", now + 9500);
             r.e.handleExec(last(r, "TS_URL"), "__TS_URL_OK__", now + 9500);
             verify(r.e.cut);
+        }
+
+        // ── the disk under the buffer ───────────────────────────────────
+
+        readonly property string lowDisk: "__TS_LOW_DISK__\n__TS_EXIT__ rc=255 bytes=0\n"
+
+        function test_a_sliding_buffer_stops_for_a_filling_disk_and_is_not_rebuilt() {
+            var r = rig();
+            sliding(r);
+            var now = run(r, t0, 120);
+            r.e.handleExec(last(r, "TS_RUN"), lowDisk, now);
+            verify(!r.e.active);
+            verify(last(r, "TS_STOP").indexOf("buffer-1.hls") !== -1);
+            compare(count(r, "TS_URL"), 1);
+            compare(r.mock.notes.length, 1);
+        }
+
+        function test_a_listener_in_a_sliding_buffer_keeps_it_on_a_filling_disk() {
+            var r = rig();
+            var now = opened(r, 0, 49);
+            r.e.handleExec(last(r, "TS_RUN"), lowDisk, now);
+            verify(r.e.slideFrozen && r.e.shifted);
+            compare(count(r, "TS_STOP"), 0);
+            compare(r.mock.notes.length, 1);
+        }
+
+        // Neither MP3 nor AAC, and only the stream could say: the single file
+        // it then writes is measured, and the next look asks for that much.
+        function test_a_looking_writers_single_file_is_measured_too() {
+            var r = rig();
+            verify(r.e.armForStation(stream, "Jazz FM", t0));
+            r.e.handleExec(last(r, "TS_URL"), "__TS_URL_OK__", t0);
+            r.e.handleExec(last(r, "TS_KIND"), "__TS_KIND__ file\n", t0 + 400);
+            var oldRun = last(r, "TS_RUN");
+            r.e.disarm();
+            r.e.handleExec(oldRun, "__TS_EXIT__ rc=255 bytes=" + (39 * 1024 * 1024 * 30), t0 + 30 * 60000);
+            var later = t0 + 40 * 60000;
+            verify(r.e.armForStation(stream, "Jazz FM", later));
+            r.e.handleExec(last(r, "TS_URL"), "__TS_URL_OK__", later);
+            var cmd = last(r, "TS_RUN");
+            verify(cmd.indexOf("\"$avail\" -lt " + (60 * 39 * 1024) + " ") !== -1, cmd);
+        }
+
+        function test_a_new_sliding_buffer_counts_the_old_folder_as_free() {
+            var r = rig();
+            sliding(r);
+            var now = run(r, t0, 300);
+            r.e.handleExec(last(r, "TS_RUN"), "__TS_EXIT__ rc=28 bytes=0\n", now);
+            r.e.handleExec(last(r, "TS_URL"), "__TS_URL_OK__", now + 100);
+            var cmd = last(r, "TS_RUN");
+            verify(cmd.indexOf("du -skc -- '" + r.mock.bufDir + "/buffer-1.hls'") !== -1, cmd);
+            verify(cmd.indexOf("5 '" + r.mock.bufDir + "' 512000 ") !== -1, "no floor under the guard");
         }
 
         function test_a_cutting_writer_that_ends_in_silence_is_not_replaced() {
@@ -1291,7 +1352,7 @@ Item {
             // of its own, and can be parked in by the player that joined
             // the broadcast with it.
             verify(r.e.cut);
-            verify(last(r, "TS_RUN").indexOf("--codec") !== -1 && last(r, "TS_RUN").indexOf("/buffer-1.hls") === -1);
+            verify(last(r, "TS_RUN").indexOf("--codec") !== -1 && last(r, "TS_RUN").indexOf("/buffer-1.hls/") === -1);
             r.e.handleExec(last(r, "TS_KIND"), "__TS_KIND__ slide mp3\n", now + 1400);
             now = run(r, now + 1400, 100);
             compare(r.e.pauseGesture(now, 100500), 100500 - SL.PARK_LAG_MS);

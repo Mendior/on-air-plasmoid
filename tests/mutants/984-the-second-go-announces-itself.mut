@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A scheduled programme that needs its second go says it has started twice.
+
+history:
+  One programme is one recording to the listener: the refused go is silent
+  and so is the start of the one that replaces it.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              "announce": scheduled && !anyCodec && !told,
+
+replace:
+              "announce": scheduled && !told,
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_refused_container_is_tried_once_more_in_matroska
+  and tests/test_recording_containers.py. Line-neutral.

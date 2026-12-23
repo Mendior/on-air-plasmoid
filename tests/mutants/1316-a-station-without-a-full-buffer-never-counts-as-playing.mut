@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A live station that never fills the buffer is never counted as playing: no
+  logo, no click, no healed address saved.
+
+history:
+  The shipped shape until 2026.46. The logo lookup, the catalog click and the
+  station's failure note all waited for BufferedMedia alone.
+
+target:
+  package/contents/ui/PlayProof.qml
+
+find:
+              if (crossed.heard) proof.app._stationPlays()
+
+replace:
+              if (crossed.heard) console.log(crossed)
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_two_seconds_of_audio_count_as_playing_once.

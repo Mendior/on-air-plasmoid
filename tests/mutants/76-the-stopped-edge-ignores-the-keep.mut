@@ -13,10 +13,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-                  if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now()) && !timeshift.partEnds(Date.now())) root.metadata = "";
+                  if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now()) && !timeshift.partEnds(Date.now()) && !root._routeChange()) root.metadata = "";
 
 replace:
-                  if (!root._tsPaused && !timeshift.shifted && !timeshift.partEnds(Date.now())) root.metadata = "";
+                  if (!root._tsPaused && !timeshift.shifted && !timeshift.partEnds(Date.now()) && !root._routeChange()) root.metadata = "";
 
 expect:
   Killed by test_invariants::test_a_return_to_live_keeps_the_header_until_live_speaks.

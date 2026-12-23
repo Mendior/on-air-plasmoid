@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The popup's floor forgets the Playing page's row of station buttons.
+
+history:
+  Only the tab bar set the minimum width. With few tabs switched on the
+  floor fell to 16 grid units, and the six station buttons need more: the
+  record button at the end of the row was cut in half.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  , actionsRow.implicitWidth + Kirigami.Units.smallSpacing * 2)
+
+replace:
+  )
+
+expect:
+  Killed by tests/test_popup_window.py::test_the_narrowest_popup_holds_the_action_row.

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The logo commands are no longer cut to a size sh can be handed.
+
+history:
+  The whole download list went to sh as one argument. From about 1300
+  stations it was over 128 KB, the kernel refused it and not one logo was
+  saved.
+
+target:
+  package/contents/ui/FaviconLogic.js
+
+find:
+  var _COMMAND_BYTES = 100000;
+
+replace:
+  var _COMMAND_BYTES = 100000000;
+
+expect:
+  Killed by tests/test_favicon_sync.py::test_every_logo_of_a_long_list_is_saved
+  and tst_faviconlogic test_every_command_fits_in_one_sh_argument.
+  Line-neutral.

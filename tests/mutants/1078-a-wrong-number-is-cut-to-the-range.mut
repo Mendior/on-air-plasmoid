@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A number that is not a time becomes the nearest time instead of being refused.
+
+history:
+  75 typed for the minute rang the alarm at 55, and 25 for the hour at 23.
+
+target:
+  package/contents/ui/ClockLogic.js
+
+find:
+      return { value: kept, kept: kept, refused: true };
+
+replace:
+      return { value: n > to ? to : kept, kept: kept, refused: true };
+
+expect:
+  Killed by tests/qml/tst_clocklogic.qml and tests/test_clock_boxes.py.

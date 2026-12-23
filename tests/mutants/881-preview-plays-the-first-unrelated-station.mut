@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Accept any station in the response to a preview's ID lookup.
+history:
+  A preview went on to play the first address even when the response
+  did not carry the station ID the listener had selected.
+target:
+  package/contents/ui/main.qml
+find:
+  var pvRow = DoorLogic.logoRecord(rows, root._previewUuid);
+replace:
+  var pvRow = rows[0];
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes.

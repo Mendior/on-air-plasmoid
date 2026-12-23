@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The search page starts its audition without telling the widget.
+history:
+  A station auditioned in the settings played on top of the one the widget
+  was already playing.
+target:
+  package/contents/ui/config/configSearch.qml
+find:
+  if (root._gate) root._gate.trigger()
+replace:
+  // the widget is not told
+expect:
+  Killed by tests/qml/tst_configaudiosearch.qml::test_an_audition_is_never_heard_over_the_widget.

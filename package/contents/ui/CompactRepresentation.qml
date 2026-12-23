@@ -191,7 +191,7 @@ MouseArea {
             barColor: root.accentBright
         }
 
-        // Pulsing red dot while a recording is running — visible even when the
+        // Blinking red dot while a recording is running — visible even when the
         // popup is closed, so a recording is never forgotten.
         Rectangle {
             id: recDot
@@ -204,18 +204,20 @@ MouseArea {
             color: "#E0463C"
             visible: root.recording
 
-            SequentialAnimation on opacity {
-                loops: Animation.Infinite
+            // It blinks and does not breathe: a smooth pulse repainted the panel
+            // sixty times a second, 5.5 % of a core for as long as it recorded.
+            Timer {
+                interval: 900
+                repeat: true
                 // longDuration is 0 when animations are disabled system-wide.
-                // On battery the dot stays lit instead of breathing: a scheduled
-                // recording can run for hours with the popup shut, and a pulse
+                // On battery the dot stays lit instead of blinking: a scheduled
+                // recording can run for hours with the popup shut, and a blink
                 // nobody is watching is the panel repainting for nothing. Solid
                 // red still says "recording" — that is the part that matters.
                 running: recDot.visible && Kirigami.Units.longDuration > 0 && !root.thrifty
-                NumberAnimation { from: 1.0; to: 0.35; duration: 900; easing.type: Easing.InOutSine }
-                NumberAnimation { from: 0.35; to: 1.0; duration: 900; easing.type: Easing.InOutSine }
-                // Speed flipped to Instant mid-cycle: restore full dot, not a dim one
-                onStopped: recDot.opacity = 1.0
+                onTriggered: recDot.opacity = recDot.opacity < 1 ? 1.0 : 0.35
+                // Stopped while dim: back to full, not left at a third.
+                onRunningChanged: if (!running) recDot.opacity = 1.0
             }
         }
     }
@@ -285,6 +287,9 @@ MouseArea {
         id: tooltip
 
         anchors.horizontalCenter: parent.horizontalCenter
+        // Off while the popup is open, as Plasma does for its own: a tip
+        // shown then stayed on top of the popup
+        active: !root.expanded
         onAboutToShow: {
             setToolTip();
         }

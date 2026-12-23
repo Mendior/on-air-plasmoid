@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every see-through logo that reads under 3 to 1 gets a new tray, colours and all.
+
+history:
+  A tray of 40% text colour under every logo was tried: a green one on the
+  light theme fell from 1.9 to 1.0 on it. Coloured logos keep their tray.
+
+target:
+  package/contents/ui/LogoInk.qml
+
+find:
+      property bool neutralOnly: true
+
+replace:
+      property bool neutralOnly: false
+
+expect:
+  Killed by tests/test_list_logos.py::test_a_logo_with_colours_of_its_own_keeps_its_tray.
+  Line-neutral.

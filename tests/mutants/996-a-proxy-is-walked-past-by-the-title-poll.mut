@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The title reader asks a station directly although the environment names a
+  proxy.
+
+history:
+  requests took the proxy from the environment. The short road knows none,
+  so with one named it has to stand aside, or titles stop behind a proxy.
+
+target:
+  package/contents/ui/icyhttp.py
+
+find:
+      if any(value and name.lower() in _PROXIES for name, value in os.environ.items()):
+
+replace:
+      if any(value and name.lower() in () for name, value in os.environ.items()):
+
+expect:
+  Killed by tests/test_reader_http.py::test_a_proxy_named_in_the_environment_is_asked.
+  Line-neutral.

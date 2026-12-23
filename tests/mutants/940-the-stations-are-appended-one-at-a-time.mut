@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The station list is refilled a row at a time again.
+
+history:
+  Every star, reorder and fetched logo refills the list. A row at a time, the
+  station boxes of the timer and the alarm recounted after each of them.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  if (server.active)
+                      rows.push(DoorLogic.normalize(server));
+
+replace:
+                  if (server.active)
+                      stationsModel.append(DoorLogic.normalize(server));
+
+expect:
+  Killed by tests/test_station_list_reload.py::test_a_reload_fills_the_list_in_one_step.
+  Line-neutral.

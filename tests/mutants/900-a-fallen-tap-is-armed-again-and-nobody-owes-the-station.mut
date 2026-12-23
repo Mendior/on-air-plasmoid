@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Arm the tap again after it has fallen without owing the listener the direct stream.
+
+history:
+  A FLAC or Ogg station closed while a listener was behind live, and the new writer found
+  nothing there. The engine had taken the recovery, so no timer knocked and no player ran:
+  silent until the listener pressed Play, on a station that was back a minute later.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (armRelay(streamUrl, stationName, nowMs)) directOwed = true;
+          return true;
+
+replace:
+          armRelay(streamUrl, stationName, nowMs);
+          return true;
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_an_arm_that_fails_on_a_fallen_tap_goes_direct). Line-neutral.

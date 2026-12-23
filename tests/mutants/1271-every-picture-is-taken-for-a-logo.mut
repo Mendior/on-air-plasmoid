@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station that has a logo gets every picture drawn as one.
+
+history:
+  An empty kind is as true of a show's picture as of a logo, so which of the
+  two is on the page has to come from the choice of the address itself.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+      readonly property bool _artIsLogo: _logoUrl !== "" && _bestArtUrl === _logoUrl
+
+replace:
+      readonly property bool _artIsLogo: _logoUrl !== ""
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_song_cover_and_a_show_picture_fill_the_frame_as_before.
+  Line-neutral.

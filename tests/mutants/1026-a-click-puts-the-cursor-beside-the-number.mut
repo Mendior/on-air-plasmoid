@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Select the old number at once, before the click has placed the cursor.
+history:
+  55 typed into an alarm volume of 40% after a click gave 100%, and 15 into the
+  start hour gave 23.
+target:
+  package/contents/ui/NumberBox.qml
+find:
+  Qt.callLater(box._selectNumber, shown)
+replace:
+  box._selectNumber(shown)
+expect:
+  Killed by tests/test_minute_fields.py.

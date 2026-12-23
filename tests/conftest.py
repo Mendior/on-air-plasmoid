@@ -3,6 +3,7 @@
 """Shared test fixtures: load the plasmoid's Python helpers from package/."""
 import ast
 import importlib.util
+import os
 import pathlib
 
 import pytest
@@ -27,6 +28,26 @@ def cast():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+@pytest.fixture(params=["no-proxy", "behind-a-proxy"])
+def reader_road(request, monkeypatch, tmp_path):
+    """reader.py asks a station one of two ways, and a proxy named in the
+    environment picks the second. Loopback is excused from the proxy, so both
+    reach the test's station directly. No netrc of the developer's, no CA
+    bundle of theirs and no proxy of theirs gets in."""
+    for name in list(os.environ):
+        if name.lower() in ("http_proxy", "https_proxy", "all_proxy", "no_proxy"):
+            monkeypatch.delenv(name)
+    for name in ("REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("NETRC", str(tmp_path / "no-netrc"))
+    monkeypatch.setenv("PYTHONIOENCODING", "utf-8")
+    monkeypatch.setenv("no_proxy", "127.0.0.1,localhost,localhost.")
+    if request.param == "behind-a-proxy":
+        monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+        monkeypatch.setenv("https_proxy", "http://127.0.0.1:9")
+    return request.param
 
 
 @pytest.fixture(scope="session")

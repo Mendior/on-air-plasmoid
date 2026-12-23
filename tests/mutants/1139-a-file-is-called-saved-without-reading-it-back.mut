@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An export counts as saved without its file being read back.
+
+history:
+  The message says the configuration was saved, which is only known once the
+  file holds what the page sent.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+                  if (exitCode === 0 && stdout === root._export.text) {
+
+replace:
+                  if (exitCode === 0) {
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_a_file_that_reads_back_differently_is_not_called_saved.

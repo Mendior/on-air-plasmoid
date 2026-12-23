@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A row kept in place takes a new logo and nothing else of what changed.
+
+history:
+  The settings page keeps a station's country, codec and old address as well.
+
+target:
+  package/contents/ui/ReorderLogic.js
+
+find:
+  for (const role in r)
+
+replace:
+  for (const role of ["favicon", "active", "originalIndex"])
+
+expect:
+  Killed by
+  tests/qml/tst_reorderlogic.qml::test_every_role_a_row_brings_is_written_in_place.

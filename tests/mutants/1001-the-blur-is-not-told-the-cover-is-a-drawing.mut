@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A large drawing whose address does not say so is read as a raster by the blur.
+
+history:
+  The cover reads such a drawing by its shape, and a read by any other size is a
+  second request for a file of more than 2 MB.
+
+target:
+  package/contents/ui/PlayerBackdrop.qml
+
+find:
+              preparedDrawing: backdrop.largeDrawing
+
+replace:
+              preparedDrawing: false
+
+expect:
+  Killed by tests/test_cover_backdrop_fetch.py::test_the_blur_asks_for_nothing_the_cover_has.
+  Line-neutral.

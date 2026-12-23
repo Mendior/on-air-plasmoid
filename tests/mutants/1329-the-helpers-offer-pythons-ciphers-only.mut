@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The helpers offer only Python's own cipher list again.
+
+history:
+  Happy U takes only an RSA key exchange. The player and curl offered it, the
+  helpers did not, and the station never showed a name.
+
+target:
+  package/contents/ui/stationtls.py
+
+find:
+          ctx.set_ciphers(":".join(own + [_ADDED]))
+
+replace:
+          ctx.set_ciphers(":".join(own))
+
+expect:
+  Killed by tests/test_station_tls.py::test_the_reader_names_a_station_that_takes_only_rsa_key_exchange.
+  Line-neutral.

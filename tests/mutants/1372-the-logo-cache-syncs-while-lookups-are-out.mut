@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The logo cache is filled while stations are still being looked up.
+
+history:
+  A sync starts a download for every logo not yet on disk. One in the middle
+  of a run is started again by the next, over the files still coming.
+
+target:
+  package/contents/ui/LogoBackfill.qml
+
+find:
+          if (!_uncached || _running > 0 || _waiting.length > 0 || gatherTimer.running) return;
+
+replace:
+          if (!_uncached) return;
+
+expect:
+  Killed by tests/qml/tst_logobackfill.qml::test_the_cache_is_filled_once_when_the_lookups_are_through.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The hourly HLS writer that finds nothing is not owed the direct player.
+
+history:
+  The new writer died before its tap answered and nobody started the station again: silence.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                      if (armRelay(streamUrl, stationName, nowMs) && hlsRelay) directOwed = true;
+
+replace:
+                      armRelay(streamUrl, stationName, nowMs);
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_an_hls_relay_that_brings_nothing_goes_direct.

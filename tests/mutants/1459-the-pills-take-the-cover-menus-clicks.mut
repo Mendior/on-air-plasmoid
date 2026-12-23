@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The rows below the cover are drawn over its open menu.
+
+history:
+  A menu taller than its cover lay under the pills, and a click on an entry
+  went back to live.
+
+target:
+  package/contents/ui/CoverTouch.qml
+
+find:
+          when: touch.linksOpen
+
+replace:
+          when: false
+
+expect:
+  Killed by
+  tests/test_popup_sizes.py::test_the_cover_menu_lies_over_the_pills_below_it.

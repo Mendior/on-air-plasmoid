@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An HLS station's playlist is asked for ICY titles.
+
+history:
+  A playlist carries no ICY interleave, so iHeart, SomaFM and others showed no song at all.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+  line = _within(8, lambda: hlstitle.title(url))
+
+replace:
+  line = None
+
+expect:
+  Killed by tests/test_hlstitle.py::test_names_in_the_playlist_need_no_segment.

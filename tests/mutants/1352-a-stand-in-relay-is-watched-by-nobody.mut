@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stand-in HLS relay is left out of the watch over a standing position.
+
+history:
+  A station that stalled through the tap stayed silent with the player still called playing.
+
+target:
+  package/contents/ui/StandWatch.qml
+
+find:
+      readonly property bool standIn: !!engine && engine.standIn === true
+
+replace:
+      readonly property bool standIn: false
+
+expect:
+  Killed by tests/qml/tst_standwatch.qml::test_a_stand_in_relay_is_watched_as_the_direct_stream_was. Line-neutral.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The window keeps every copy a logo was read from.
+
+history:
+  The copy belongs to the window, so nothing else ever deletes it.
+
+target:
+  package/contents/ui/LogoInk.qml
+
+find:
+              var asker = copy.asker
+              copy.destroy()
+
+replace:
+              var asker = copy.asker
+              copy.objectName = ""
+
+expect:
+  Killed by
+  tests/test_list_logos.py::test_rows_that_go_while_their_logos_are_read_leave_the_panel_up.

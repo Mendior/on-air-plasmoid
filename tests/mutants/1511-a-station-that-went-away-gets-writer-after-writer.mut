@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station the relay has carried goes through a live start again when its
+  writer finds nothing.
+
+history:
+  2026-12-22: the tap had answered before the writer ended, so the start armed
+  the relay again at once. 184 writers in thirty seconds without a server.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                    if ((waitingForTap || directOwed || hlsRelay || away) && _directOnFailure()) {
+
+replace:
+                    if ((waitingForTap || directOwed || hlsRelay) && _directOnFailure()) {
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_station_that_goes_away_gets_one_writer_not_one_after_another.

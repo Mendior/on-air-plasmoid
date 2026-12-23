@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The bounded read loses its byte limit and only the clock stops it.
+history:
+  Without head the only stop left is the time limit, and a fast endless answer
+  puts tens of megabytes into the widget before it.
+target:
+  package/contents/ui/HeaderLogic.js
+find:
+          + " | head -c " + (limit + 1) + (bytes ? " | base64" : "")
+replace:
+          + (bytes ? " | base64" : "")
+expect:
+  Killed by tests/qml/tst_headerlogic.qml::test_a_body_is_cut_one_byte_past_its_limit_and_the_connection_with_it.

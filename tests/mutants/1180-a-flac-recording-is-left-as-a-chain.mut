@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A finished recording is never handed to the helper that joins it.
+
+history:
+  A five-minute recording of a FLAC station held three Ogg streams of 284.6,
+  8.7 and 6.8 s, ffprobe gave no length for it and some players stopped after
+  the first.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              if (finish !== "") app.exec(finish + " # " + app.nextSeq());
+
+replace:
+              if (finish !== "") finish = "";
+
+expect:
+  Killed by
+  tests/qml/tst_recordingengine.qml::test_a_flac_recording_is_finished_after_it_ends.

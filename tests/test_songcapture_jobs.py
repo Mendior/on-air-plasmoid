@@ -18,6 +18,7 @@ def test_close_or_cancel_before_and_after_publication(tmp_path):
     if not os.access(runner, os.X_OK):
         pytest.skip("Qt 6 qmltestrunner unavailable")
     shutil.copy(UI / "SongCapture.qml", tmp_path)
+    shutil.copy(UI / "CommandRunner.qml", tmp_path)
     shutil.copy(UI / "LiveSongSearch.qml", tmp_path)
     for module in UI.glob("*.js"):
         (tmp_path / module.name).symlink_to(module)

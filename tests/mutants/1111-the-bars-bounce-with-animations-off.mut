@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The equalizer bars keep moving when animations are switched off.
+
+history:
+  Every other animation on the desktop stood still; the bars went on.
+
+target:
+  package/contents/ui/EqBars.qml
+
+find:
+          running: eqRoot._moving && Kirigami.Units.longDuration > 1
+
+replace:
+          running: eqRoot._moving
+
+expect:
+  Killed by tests/test_still_bars.py::test_the_bars_stand_still_without_animations.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A press on Live leaves the mute standing on a station that plays through the reader.
+
+history:
+  The direct road goes through a start, which lifts the mute. The reader's road sets
+  no level of its own.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (asked) app._liftOwnMute();   // the relay road sets no level of its own
+
+replace:
+          // the roads that set a level lift the mute
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_the_listeners_live_from_a_park_ends_a_mute.

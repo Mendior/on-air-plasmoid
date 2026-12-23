@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The network coming back does not clear the page's list of failed covers.
+
+history:
+  A network lost for a moment while a song's cover was on its way left the
+  song without it, on the page until the next song.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+          function onIsConnectedChanged() { if (root.isConnected) fullRepresentation._brokenArtUrls = {} }
+
+replace:
+          function onIsConnectedChanged() {}
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_song_cover_lost_with_the_network_is_asked_for_again_when_it_returns.
+  Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Each lookup that failed moves the settings page on another directory mirror.
+
+history:
+  Three at once time out on the same mirror. Three rotations over three
+  mirrors end on the one that had just failed them.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+          if (failed !== _apiServer) return;
+
+replace:
+          if (!failed) return;
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_searches_that_fail_together_move_on_one_mirror.

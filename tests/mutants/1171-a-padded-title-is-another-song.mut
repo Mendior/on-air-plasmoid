@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The reader's title is compared with the shown one as it arrived.
+history:
+  A title with doubled blanks looked like another song than the one on the
+  page, and its sleeve came one poll late.
+target:
+  package/contents/ui/CoverLogic.js
+find:
+          && TrackLogic.tidyTitle(record.split("\t")[0]) !== TrackLogic.tidyTitle(shown);
+replace:
+          && record.split("\t")[0] !== shown;
+expect:
+  Killed by tests/qml/tst_coverlogic.qml::test_doubled_blanks_in_a_title_do_not_make_it_another_song.

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Playback holds the computer awake with the setting switched off.
+history:
+  Keeping a laptop awake is a choice each listener makes. Turning the option
+  off during a broadcast should release the request immediately.
+target:
+  package/contents/ui/PlaybackSleepControl.qml
+find:
+  supported && preventSleep && (playing || casting)
+replace:
+  supported && (playing || casting)
+expect:
+  Killed by tests/qml/tst_playbacksleepcontrol.qml::test_the_preference_follows_local_and_cast_playback.

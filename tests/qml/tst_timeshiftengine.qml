@@ -8,6 +8,7 @@ import QtQuick
 import QtTest
 
 import "../../package/contents/ui"
+import "../../package/contents/ui/SeqLogic.js" as SeqLogic
 
 Item {
     id: harness
@@ -41,7 +42,8 @@ Item {
                 execLog.push(m ? m[1] + "export LC_ALL=C LANGUAGE=C; " + s.slice(m[1].length)
                                : "export LC_ALL=C LANGUAGE=C; " + s);
             }
-            function nextSeq() { return ++seqN; }
+            property var rings: ({})
+            function nextSeq(ring) { return ring ? (rings[ring] = SeqLogic.next(rings[ring] || 0)) : ++seqN; }
             property var notes: []
             function notify(t, x, i) { notes.push({ title: t, text: x }); }
             property string bufDir: "/home/egon/.cache/onair/timeshift"
@@ -62,8 +64,8 @@ Item {
             property var engine: null
             property bool _wantsPlaying: true
             property string metadata: "Artist - Song\t"
-            function tsPlayLive(url) {
-                played.push({ kind: "live", url: url, pos: -1,
+            function tsPlayLive(url, asked) {
+                played.push({ kind: "live", url: url, pos: -1, asked: asked === true,
                               keep: engine ? engine.sleeveKept(1200000) : false });
             }
             // What the real door does on the way: its stop of a player that
@@ -87,6 +89,9 @@ Item {
             property int orders: 0
             function _orderGiven() { orders++; _wantsPlaying = true; }
             property bool fadeStopInProgress: false
+            property var playMusicRef: ({ position: 0 })
+            property int releases: 0
+            function tsReleaseDirect() { releases++; }
         }
     }
 
@@ -765,6 +770,118 @@ Item {
             verify(!r.e.active);
         }
 
+        // ── the disk under the buffer ───────────────────────────────────
+
+        readonly property string gold: "http://s1.radio.ee/gold.flac"
+        readonly property string lowDisk: "__TS_LOW_DISK__\n__TS_EXIT__ rc=255 bytes=90000000\n"
+
+        function lastOf(r, tag) {
+            var hit = r.mock.execLog.filter(function(c) { return c.indexOf(": " + tag + ";") === 0; });
+            return hit.length ? hit[hit.length - 1] : "";
+        }
+
+        function needOf(cmd) { return Number(/"\$avail" -lt (\d+) /.exec(cmd)[1]); }
+
+        function test_a_flac_stations_next_buffer_asks_for_what_it_wrote() {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            var oldRun = lastOf(r, "TS_RUN");
+            verify(needOf(oldRun) <= 512000);   // the flat figure, while nothing is known
+            verify(oldRun.indexOf("ONAIR_NO_FLAC_ROOM") !== -1);
+            // Half an hour at 39 MiB a minute, then the station is changed.
+            r.e.disarm();
+            r.e.handleExec(oldRun, "__TS_EXIT__ rc=255 bytes=" + (39 * 1024 * 1024 * 30), 1000000 + 30 * 60000);
+            verify(r.e.armRelay(gold, "Gold", 3000000));
+            r.e.handleExec(lastOf(r, "TS_URL"), "__TS_URL_OK__", 3000000);
+            compare(needOf(lastOf(r, "TS_RUN")), 60 * 39 * 1024);
+            // Known to write that much, it is not turned away by the flat FLAC figure as well.
+            compare(lastOf(r, "TS_RUN").indexOf("ONAIR_NO_FLAC_ROOM"), -1);
+        }
+
+        // A raw FLAC station whose address does not say so is buffered into
+        // a .mka, and it writes as much as any other FLAC.
+        function test_a_plain_buffer_is_measured_whatever_its_name_is() {
+            var r = rig();
+            var url = "http://s1.radio.ee:8000/stream";
+            verify(r.e.armForStation(url, "Raw", 1000000));
+            r.e.handleExec(lastOf(r, "TS_URL"), "__TS_URL_OK__", 1000000);
+            verify(r.e.bufPath.endsWith(".mka"));
+            var oldRun = lastOf(r, "TS_RUN");
+            r.e.disarm();
+            r.e.handleExec(oldRun, "__TS_EXIT__ rc=255 bytes=" + (39 * 1024 * 1024 * 30), 1000000 + 30 * 60000);
+            verify(r.e.armForStation(url, "Raw", 3000000));
+            r.e.handleExec(lastOf(r, "TS_URL"), "__TS_URL_OK__", 3000000);
+            compare(needOf(lastOf(r, "TS_RUN")), 60 * 39 * 1024);
+        }
+
+        function test_the_hour_cap_counts_the_outgoing_buffer_as_free() {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            var old = r.e.bufPath;
+            r.e.handleExec(lastOf(r, "TS_RUN"), "__TS_EXIT__ rc=124 bytes=400000000\n", 4600000);
+            r.e.handleExec(lastOf(r, "TS_URL"), "__TS_URL_OK__", 4600100);
+            var run = lastOf(r, "TS_RUN");
+            verify(run.indexOf("du -skc -- '" + old + "'") !== -1, run);
+        }
+
+        function test_a_live_buffer_ends_before_the_disk_fills() {
+            var r = rig();
+            armed(r);
+            r.e.handleExec(r.mock.execLog[1], lowDisk, 1100000);
+            verify(!r.e.active);
+            verify(lastOf(r, "TS_STOP") !== "", "the buffer stayed on the disk");
+            compare(r.mock.notes.length, 1);
+            compare(r.mock.notes[0].title, "Not enough free disk space");
+            compare(r.mock.played.length, 0);    // the station plays on
+        }
+
+        function test_a_parked_listener_keeps_what_the_full_disk_let_it_catch() {
+            var r = rig();
+            armed(r);
+            r.e.pauseGesture(1100000);
+            r.mock._tsPaused = true;
+            r.e.handleExec(r.mock.execLog[1], lowDisk, 1200000);
+            verify(r.e.active && r.e.windowFull);
+            compare(lastOf(r, "TS_STOP"), "");
+            compare(r.mock.notes.length, 1);
+            verify(r.e.resumeGesture(1210000));
+        }
+
+        function test_a_relayed_station_gets_a_new_buffer_or_hears_why_not() {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.e.handleExec(lastOf(r, "TS_RUN"), lowDisk, 1100000);
+            verify(r.e.active && r.e.directOwed);
+            verify(!r.e.waitingForTap, "a press meanwhile is the station's Stop, not a second start");
+            compare(r.mock.notes.length, 0);
+            r.e.handleExec(lastOf(r, "TS_URL"), "__TS_URL_OK__", 1100100);
+            // The new writer's own check finds no room either.
+            r.e.handleExec(lastOf(r, "TS_RUN"), "__TS_NOSPACE__", 1100200);
+            compare(r.mock.notes.length, 1);
+            compare(r.mock.played[r.mock.played.length - 1].kind, "direct");
+        }
+
+        function test_a_full_disk_does_not_bring_up_a_station_nobody_hears() {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.mock.playingNow = false;
+            var urls = lastOf(r, "TS_URL");
+            r.e.handleExec(lastOf(r, "TS_RUN"), lowDisk, 1100000);
+            compare(lastOf(r, "TS_URL"), urls);
+            verify(!r.e.active);
+            compare(r.mock.played.filter(function(p) { return p.kind === "direct"; }).length, 0);
+            compare(r.mock.notes.length, 1);
+        }
+
+        function test_a_full_disk_after_three_new_buffers_tries_the_station_directly() {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.e._relayRestarts = 3;
+            r.e.handleExec(lastOf(r, "TS_RUN"), lowDisk, 1100000);
+            compare(r.mock.played[r.mock.played.length - 1].kind, "direct");
+            compare(r.mock.notes.length, 1);
+        }
+
         function test_the_ogg_tap_parks_at_the_listeners_decoded_frame() {
             var r = rig();
             relayed(r);
@@ -772,19 +889,150 @@ Item {
             compare(r.e.pauseGesture(1040000, 36217), 36217);
         }
 
-        function test_groove_fm_starts_on_the_relay_with_timeshift_off() {
+        // Qt's own HLS reader waits out the segments a playlist lists before the
+        // live edge, and FFmpeg 9.1 can abort the process when Stop lands while a
+        // segment is on its way. The relay reads the playlist instead, so every HLS
+        // station goes there, with the pause buffer off as well.
+        function test_every_hls_station_starts_on_the_relay_with_timeshift_off() {
             var r = rig({ timeshiftEnabled: false });
-            verify(r.e.wantsHlsRelay("https://aud-stream-groove.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8"));
-            verify(!r.e.wantsHlsRelay("https://aud-stream-groove.nm-elemental.nelonenmedia.fi/playlist-128000.m3u8"));
-            verify(!r.e.wantsHlsRelay("https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8"));
-            verify(!r.e.wantsHlsRelay("https://radio.example/playlist-256000.m3u8"));
-            verify(!r.e.wantsHlsRelay("https://aud-stream-hitmix.nm-elemental.nelonenmedia.fi.example/playlist-256000.m3u8"));
+            for (const host of ["groove", "hitmix", "loop", "suomipop"])
+                verify(r.e.wantsHlsRelay("https://aud-stream-" + host + ".nm-elemental.nelonenmedia.fi/playlist-256000.m3u8"), host);
+            verify(r.e.wantsHlsRelay("https://radio.example/live.m3u8"));
+            verify(r.e.wantsHlsRelay("http://radio.example/a/master.M3U8?token=1"));
+            verify(!r.e.wantsHlsRelay("https://radio.example/live.mp3"));
+            verify(!r.e.wantsHlsRelay("https://radio.example/live.aac"));
+            verify(!r.e.wantsHlsRelay("https://radio.example/list.m3u"));
+            verify(!r.e.wantsHlsRelay("https://radio.example/list.pls"));
+            verify(!r.e.wantsHlsRelay(""));
             verify(rig({ timeshiftEnabled: true }).e.wantsHlsRelay("https://radio.example/live.m3u8"));
+        }
+
+        readonly property string hlsStream: "https://radio.example/live.m3u8"
+        // An HLS station on the relay, the tap answering and the player sent to it.
+        function onHls(r, url) {
+            verify(r.e.armRelay(url || hlsStream, "Live", 1000000, false, true));
+            r.e.handleExec(r.mock.execLog[0], "__TS_URL_OK__", 1000000);
+            r.e.handleExec(r.mock.execLog[2], "__TS_SRV_UP__ port=34567", 1000100);
+        }
+
+        // With the pause buffer off the relay only stands in for the direct
+        // player, so the station keeps the button it had there: Stop.
+        function test_a_stand_in_relay_offers_no_pause() {
+            var r = rig({ timeshiftEnabled: false });
+            onHls(r);
+            verify(r.e.standIn);
+            compare(r.e.pauseGesture(1040000, 37911), -1);
+            r.cfg.timeshiftEnabled = true;   // switched on mid-listen, what was played is off the disk already
+            verify(!r.e.standIn);
+            compare(r.e.pauseGesture(1040000, 37911), -1);
+            r.e.disarm();
+            r.mock.execLog = [];
+            onHls(r);   // the switch starts the station over (main.qml), and this one can be paused
+            compare(r.e.pauseGesture(1040000, 37911), 37911);
+            r.cfg.timeshiftEnabled = false;   // and off again: Stop, whatever is on the disk
+            compare(r.e.pauseGesture(1040000, 37911), -1);
+        }
+
+        // Every new writer is a break of up to 3.7 s in the sound (measured,
+        // 2026-12-22), and the direct player it stands in for had none. Nobody
+        // can wind this station back, so its tap keeps little of it on the disk
+        // and the writer runs half a day. A listener with a buffer gets the
+        // minutes they asked for, all of them on the disk.
+        function test_a_stand_in_writer_lasts_half_a_day_data() {
+            return [{tag: "pause buffer off", on: false, seconds: 43200, tap: " hls-live "},
+                    {tag: "pause buffer on", on: true, seconds: 1800, tap: " hls "}];
+        }
+        function test_a_stand_in_writer_lasts_half_a_day(data) {
+            var r = rig({ timeshiftEnabled: data.on, timeshiftWindowMin: 30 });
+            onHls(r);
+            compare(r.e.forgets, !data.on);
+            verify(lastOf(r, "TS_RUN").indexOf(" -t " + data.seconds + " ") > 0, lastOf(r, "TS_RUN"));
+            verify(lastOf(r, "TS_SRV").indexOf(data.tap) > 0, lastOf(r, "TS_SRV"));
+            // 500 MiB have to be free either way, as before
+            compare(needOf(lastOf(r, "TS_RUN")), 512000);
+            // The next arm clears leftovers out by their age. The stop of this
+            // writer reads two files as old as the writer itself.
+            const longest = Number(/--kill-after=30 (\d+) /.exec(lastOf(r, "TS_RUN"))[1]);
+            const old = Number(/-mmin \+(\d+) -delete/.exec(lastOf(r, "TS_URL"))[1]) * 60;
+            verify(old > longest, "leftovers at " + old + " s, a writer can run " + longest + " s");
+            r.e.disarm();
+            verify(!r.e.forgets);
+        }
+        // A song station on the relay with the buffer off is an Ogg tap, which
+        // another player may join at its next song: it keeps its file.
+        function test_an_ogg_relay_keeps_its_file_with_the_buffer_off() {
+            var r = rig({ timeshiftEnabled: false, timeshiftWindowMin: 30 });
+            relayed(r);
+            verify(!r.e.forgets);
+            verify(lastOf(r, "TS_SRV").indexOf("hls") < 0);
+            verify(lastOf(r, "TS_RUN").indexOf("43200") < 0);
+        }
+
+        // The listener asked for the station, not for a buffer, so a relay that
+        // cannot run says nothing while the direct player can take the station.
+        function test_a_stand_in_that_cannot_relay_says_nothing_data() {
+            return [{tag: "writer dies at birth", ack: "__TS_EXIT__ rc=8 bytes=0"},
+                    {tag: "no disk space", ack: "__TS_NOSPACE__"}];
+        }
+        function test_a_stand_in_that_cannot_relay_says_nothing(data) {
+            var r = rig({ timeshiftEnabled: false });
+            onHls(r);
+            r.mock.playingNow = false;
+            r.e.handleExec(r.mock.execLog[1], data.ack, 1002000);
+            r.e._tellUnlessHeard();
+            compare(r.mock.notes.length, 0);
+        }
+
+        // Groove FM's direct player is silent, so there the reason is still
+        // told. A listener who asked for the pause buffer is told as before.
+        function test_a_relay_the_listener_needs_still_says_why_data() {
+            var groove = "https://aud-stream-groove.nm-elemental.nelonenmedia.fi/playlist-256000.m3u8";
+            return [{tag: "Groove FM, no space", buffer: false, url: groove, ack: "__TS_NOSPACE__"},
+                    {tag: "Groove FM, writer", buffer: false, url: groove, ack: "__TS_EXIT__ rc=8 bytes=0"},
+                    {tag: "buffer on, no space", buffer: true, url: hlsStream, ack: "__TS_NOSPACE__"},
+                    {tag: "buffer on, writer", buffer: true, url: hlsStream, ack: "__TS_EXIT__ rc=8 bytes=0"}];
+        }
+        function test_a_relay_the_listener_needs_still_says_why(data) {
+            var r = rig({ timeshiftEnabled: data.buffer });
+            onHls(r, data.url);
+            r.mock.playingNow = false;
+            r.e.handleExec(r.mock.execLog[1], data.ack, 1002000);
+            r.e._tellUnlessHeard();
+            compare(r.mock.notes.length, 1);
+        }
+
+        // A relay that brings nothing back leaves the HLS station to the direct
+        // player, which tells an error or a silence as it always did. Going back
+        // through the start would arm another relay at a station that may answer
+        // nobody, one writer after another.
+        function test_an_hls_relay_that_brings_nothing_goes_direct_data() {
+            return [{tag: "writer dies with the tap already up", carried: false},
+                    {tag: "the hourly writer finds the station away", carried: true}];
+        }
+        function test_an_hls_relay_that_brings_nothing_goes_direct(data) {
+            var r = rig({ timeshiftEnabled: false });
+            onHls(r);
+            var run = r.mock.execLog[1];
+            if (data.carried) {
+                var n = r.mock.execLog.length;
+                r.e.handleExec(run, "__TS_EXIT__ rc=0 bytes=99999999", 4600000);
+                r.e.handleExec(r.mock.execLog[n + 1], "__TS_URL_OK__", 4600100);
+                run = r.mock.execLog[n + 2];
+                verify(run.indexOf(": TS_RUN;") === 0, run);
+            }
+            r.mock.playingNow = false;
+            var before = r.mock.played.length;
+            r.e.handleExec(run, "__TS_EXIT__ rc=8 bytes=0", 4601000);
+            compare(r.mock.played.length, before + 1);
+            compare(r.mock.played[before].kind, "direct");
+            compare(r.mock.played[before].url, hlsStream);
+            verify(!r.e.relay);
         }
 
         function test_a_live_hls_relay_resumes_the_audio_frame_that_was_parked() {
             var r = rig()
             verify(r.e.armRelay("https://radio.example/live.m3u8", "Radio", 1000000, false, true))
+            verify(r.e.bufPath.endsWith(".nut"))
             r.e.handleExec(r.mock.execLog[0], "__TS_URL_OK__", 1000000)
             r.e.handleExec(r.mock.execLog[2], "__TS_SRV_UP__ port=41889", 1000100)
             compare(r.e.pauseGesture(1040000, 37911), 37911)
@@ -865,6 +1113,7 @@ Item {
             r.e.handleExec(r.mock.execLog[1], "__TS_EXIT__ rc=1 bytes=0", 1005000);
             compare(r.mock.played.length, before + 1);
             compare(r.mock.played[before].kind, "live");
+            verify(!r.mock.played[before].asked, "a writer's death would lift a mute");
         }
 
         function test_a_player_still_opening_the_tap_goes_live_when_the_writer_dies_at_birth() {
@@ -883,7 +1132,7 @@ Item {
             compare(r.mock.played[before].kind, "live");
             compare(r.mock.played[before].url, "http://s1.radio.ee/gold.flac");
             verify(!r.e.active);
-            compare(r.mock.notes.length, 1);
+            compare(told(r), 1);
         }
 
         function test_a_writer_dead_before_the_tap_answers_leaves_the_start_alone() {
@@ -1025,6 +1274,48 @@ Item {
             verify(!r.e.active);                 // the fourth fall disarmed
         }
 
+        function test_only_an_audio_server_timeout_holds_back_recovery() {
+            var r = rig();
+            var seq = r.e.probeOutput();
+            compare(r.mock.execLog.length, 1);
+            verify(r.e.handleExec(r.mock.execLog[0], "", 1000000, 124));
+            compare(r.e.outputTimeout, seq);
+            for (const code of [0, 1, 127]) {
+                var next = r.e.probeOutput();
+                verify(next !== seq);
+                verify(r.e.handleExec(r.mock.execLog[r.mock.execLog.length - 1], "", 1001000, code));
+                verify(r.e.outputTimeout !== next);
+            }
+        }
+
+        // The output check goes out on every beat while a relay stands still. Its names come round, and
+        // a verdict an older check left behind must not answer for a new one under the same number.
+        function test_the_output_check_takes_its_names_from_a_ring() {
+            var r = rig(), seen = ({});
+            var first = r.e.probeOutput();
+            verify(r.e.handleExec(r.mock.execLog[0], "", 1000000, 124));
+            compare(r.e.outputTimeout, first);
+            for (var i = 0; i < 200; i++) {
+                var next = r.e.probeOutput();
+                verify(r.e.outputTimeout !== next, "check " + i + " was found timed out before it was answered");
+                seen[r.mock.execLog[r.mock.execLog.length - 1]] = true;
+            }
+            verify(Object.keys(seen).length <= 64, "the output check came to " + Object.keys(seen).length + " names");
+        }
+
+        function test_a_watch_that_owns_teardown_can_still_identify_the_station() {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.e._relayRestarts = 3;
+            var station = r.e.streamUrl;
+            verify(station !== "");
+            verify(!r.e.relayPlaybackFell(1010000, 85, true));
+            compare(r.e.streamUrl, station);
+            verify(r.e.relay);
+            r.e.disarm();
+            verify(!r.e.active);
+        }
+
         function test_the_next_flac_format_reopens_only_the_local_decoder() {
             var r = rig({ timeshiftEnabled: true });
             relayed(r);
@@ -1119,6 +1410,87 @@ Item {
             verify(r.e.relayPlaybackFell(1010000));
             compare(urlWrites(r), arms + 1);
             compare(r.mock.orders, 0);
+        }
+
+        // The tap's note that a body ended with nothing in it.
+        readonly property string emptyTap: decodeURIComponent(Qt.resolvedUrl("relay-test-empty").toString().slice(7))
+
+        // A start the way the widget makes one, up to the player on its tap.
+        function started(r) {
+            verify(r.e.armRelay(gold, "Gold", 1000000, true, true));
+            answer(r, ": TS_URL;", "__TS_URL_OK__", 1000000);
+            answer(r, ": TS_SRV;", "__TS_SRV_UP__ port=34567", 1000300);
+            r.mock.tsOnPausableTap = true;
+        }
+
+        function test_a_tap_that_ends_with_nothing_in_it_is_not_built_again() {
+            // No byte from the station, or a 503: the second and third tap
+            // found what the first had, for two minutes, before the direct
+            // road with its 15 s guard was tried.
+            var r = rig({ timeshiftEnabled: false });
+            started(r);
+            r.e.srvPortPath = emptyTap;
+            var arms = urlWrites(r), played = r.mock.played.length;
+            verify(r.e.relayPlaybackFell(1010000, 0));
+            compare(urlWrites(r), arms, "another writer asks the station");
+            compare(r.mock.played.length, played + 1);
+            compare(r.mock.played[played].kind, "direct");
+            compare(r.mock.played[played].url, gold);
+            verify(!r.e.active);
+        }
+
+        function test_a_rescue_whose_tap_is_empty_is_not_sent_back_to_the_wedge() {
+            var r = rig({ timeshiftEnabled: false });
+            tapped(r);                 // no start waited for this tap: the player sat on the station
+            r.e.srvPortPath = emptyTap;
+            var arms = urlWrites(r), played = r.mock.played.length;
+            verify(r.e.relayPlaybackFell(1010000, 0));
+            compare(urlWrites(r), arms + 1);
+            compare(r.mock.played.length, played);
+        }
+
+        function test_a_relay_that_has_carried_the_station_tries_an_empty_tap_again() {
+            var r = rig({ timeshiftEnabled: false });
+            started(r);
+            answer(r, ": TS_RUN;", "__TS_EXIT__ rc=18 bytes=99999999", 1600000);   // ten minutes on
+            answer(r, ": TS_URL;", "__TS_URL_OK__", 1600100);
+            answer(r, ": TS_SRV;", "__TS_SRV_UP__ port=40000", 1600200);
+            r.e.srvPortPath = emptyTap;
+            var arms = urlWrites(r);
+            verify(r.e.relayPlaybackFell(1601000, 0));
+            compare(urlWrites(r), arms + 1);
+        }
+
+        function test_the_first_writer_for_a_station_asks_it_once() {
+            // curl tried a 503 again every two seconds, sixty times before
+            // the listener heard anything.
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            verify(sent(r, ": TS_RUN;").indexOf("--retry 0") > 0);
+            // A relay that has carried the station may ask again by itself.
+            r.e.handleExec(sent(r, ": TS_RUN;"), "__TS_EXIT__ rc=18 bytes=99999999", 1600000);
+            answer(r, ": TS_URL;", "__TS_URL_OK__", 1600100);
+            verify(sent(r, ": TS_RUN;").indexOf("--retry 0") < 0);
+        }
+
+        function test_a_station_that_answers_nothing_goes_direct_without_a_word_data() {
+            return [{ tag: "before the tap is up", up: false }, { tag: "with the player on the tap", up: true }];
+        }
+
+        function test_a_station_that_answers_nothing_goes_direct_without_a_word(data) {
+            // A refusal or silence says nothing about whether the stream can
+            // be relayed: no ten minutes off the relay and no notice.
+            var r = rig({ timeshiftEnabled: false });
+            verify(r.e.armRelay(gold, "Gold", 1000000, true, true));
+            answer(r, ": TS_URL;", "__TS_URL_OK__", 1000000);
+            if (data.up) answer(r, ": TS_SRV;", "__TS_SRV_UP__ port=34567", 1000300);
+            var played = r.mock.played.length;
+            answer(r, ": TS_RUN;", "__TS_NO_ANSWER__\n__TS_EXIT__ rc=22 bytes=0", 1000400);
+            compare(r.mock.played.length, played + 1);
+            compare(r.mock.played[played].kind, "direct");
+            compare(told(r), 0);
+            compare(r.e.relayRetryAt(gold), 0);
+            verify(!r.e.active);
         }
 
         function test_a_room_nobody_listens_in_is_not_built_again() {
@@ -1378,6 +1750,211 @@ Item {
             verify(!r.e.active);
         }
 
+        // The newest command this rig sent that begins with the given word.
+        function sent(r, word) {
+            for (var i = r.mock.execLog.length - 1; i >= 0; i--)
+                if (r.mock.execLog[i].indexOf(word) === 0) return r.mock.execLog[i];
+            return "";
+        }
+
+        // The relay's writer ends with bytes on disk at endMs and the arm that
+        // follows it, by whichever road, finds nothing at the station.
+        function emptyHanded(r, url, name, endMs, rearm) {
+            r.e.handleExec(sent(r, ": TS_RUN;"), "__TS_EXIT__ rc=18 bytes=99999999", endMs);
+            if (rearm) verify(r.e.armRelay(url, name, endMs + 50));
+            verify(r.e.relay && r.e.active);
+            r.e.handleExec(sent(r, ": TS_URL;"), "__TS_URL_OK__", endMs + 100);
+            r.e.handleExec(sent(r, ": TS_RUN;"), "__TS_EXIT__ rc=22 bytes=0", endMs + 400);
+        }
+
+        function test_a_station_that_goes_away_keeps_the_relay_that_carried_it() {
+            // 2026-12-14 08:42: a FLAC mount answered 404 for a moment after
+            // seventy minutes on the relay. The writer that came back with
+            // nothing was filed as a stream no relay fits: ten minutes off
+            // the relay and a notice saying so, for a station it had carried
+            // all morning.
+            var gold = "http://s1.radio.ee/gold.flac";
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            var notes = r.mock.notes.length, played = r.mock.played.length;
+            emptyHanded(r, gold, "Gold", 1600000, false);
+            // The listener goes to the direct stream, as after any such death.
+            verify(!r.e.active);
+            compare(r.mock.played.length, played + 1);
+            compare(r.mock.played[played].kind, "live");
+            compare(r.mock.played[played].url, gold);
+            // Nobody is told the stream cannot be relayed, and the next knock
+            // may take the relay at once.
+            compare(told(r), notes);
+            compare(r.e.relayRetryAt(gold), 0);
+            verify(r.e.armRelay(gold, "Gold", 1603000, true, true));
+            // It stays so while the station is away: the knock after that one
+            // finds nothing either.
+            r.e.handleExec(sent(r, ": TS_URL;"), "__TS_URL_OK__", 1603100);
+            r.e.handleExec(sent(r, ": TS_RUN;"), "__TS_EXIT__ rc=22 bytes=0", 1603400);
+            compare(told(r), notes);
+            verify(r.e.armRelay(gold, "Gold", 1608000, true, true));
+        }
+
+        function test_a_station_that_goes_away_gets_one_writer_not_one_after_another() {
+            // The tap answers before the writer finds the station gone, so nobody
+            // waits for it any more. The live start would arm the relay again at
+            // once: 184 writers in thirty seconds without a server.
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.e.tapSounded(r.e.relayUrl);
+            var notes = r.mock.notes.length, played = r.mock.played.length;
+            r.e.handleExec(sent(r, ": TS_RUN;"), "__TS_EXIT__ rc=183 bytes=0", 1005000);
+            verify(!r.e.active);
+            compare(r.mock.played.length, played + 1);
+            compare(r.mock.played[played].kind, "direct");
+            // The direct player tells what is wrong with the station, and the relay is not barred from it.
+            compare(told(r), notes);
+            compare(r.e.relayRetryAt("http://s1.radio.ee/gold.flac"), 0);
+        }
+
+        function test_a_relay_that_lived_under_a_minute_has_carried_nothing() {
+            var gold = "http://s1.radio.ee/gold.flac";
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            var notes = r.mock.notes.length;
+            emptyHanded(r, gold, "Gold", 1059000, true);
+            compare(told(r), notes + 1);
+            verify(!r.e.armRelay(gold, "Gold", 1062000, true, true));
+            compare(r.e.relayRetryAt(gold), 1059400 + 10 * 60 * 1000);
+        }
+
+        // A drop in the first minute, after the station had sounded through the
+        // relay, sent the listener to the direct player for ten minutes.
+        function test_a_relay_that_has_been_heard_is_not_given_up_for_an_early_drop() {
+            var gold = "http://s1.radio.ee/gold.flac";
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.e.tapSounded(r.e.relayUrl);
+            var notes = r.mock.notes.length;
+            emptyHanded(r, gold, "Gold", 1040000, true);
+            compare(told(r), notes, "a station that sounded is told it cannot be relayed");
+            compare(r.e.relayRetryAt(gold), 0);
+            verify(r.e.armRelay(gold, "Gold", 1043000, true, true));
+        }
+
+        function test_only_sound_from_the_relays_own_tap_counts() {
+            // The direct player a rescue takes over has sounded too.
+            var gold = "http://s1.radio.ee/gold.flac";
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.e.tapSounded(gold);
+            emptyHanded(r, gold, "Gold", 1040000, true);
+            compare(r.e.relayRetryAt(gold), 1040400 + 10 * 60 * 1000);
+        }
+
+        function test_the_minute_that_proves_a_relay_is_a_full_one() {
+            var gold = "http://s1.radio.ee/gold.flac";
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            emptyHanded(r, gold, "Gold", 1060000, false);
+            compare(r.e.relayRetryAt(gold), 0);
+        }
+
+        function test_a_writer_that_left_nothing_on_disk_has_carried_nothing() {
+            // A minute's life with an empty file is a station that never
+            // sent a byte: the death is the first one, and it is filed so.
+            var gold = "http://s1.radio.ee/gold.flac";
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            var notes = r.mock.notes.length;
+            r.e.handleExec(sent(r, ": TS_RUN;"), "__TS_EXIT__ rc=28 bytes=0", 1600000);
+            compare(told(r), notes + 1);
+            compare(r.e.relayRetryAt(gold), 1600000 + 10 * 60 * 1000);
+        }
+
+        function test_one_stations_relay_says_nothing_for_another() {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.e.handleExec(sent(r, ": TS_RUN;"), "__TS_EXIT__ rc=18 bytes=99999999", 1600000);
+            var other = "http://s2.radio.ee/other.flac";
+            var notes = r.mock.notes.length;
+            verify(r.e.armRelay(other, "Other", 1601000, true, true));
+            r.e.handleExec(sent(r, ": TS_URL;"), "__TS_URL_OK__", 1601100);
+            r.e.handleExec(sent(r, ": TS_RUN;"), "__TS_EXIT__ rc=22 bytes=0", 1601400);
+            compare(told(r), notes + 1);
+            compare(r.e.relayRetryAt(other), 1601400 + 10 * 60 * 1000);
+        }
+
+        // Compressed radio writes about 2 MiB a minute, FLAC about 8. Asking for the
+        // FLAC figure turned a Vorbis station with a four-hour window away from a disk
+        // with 1.5 GiB free. Four hours of Vorbis is less than what the disk keeps free.
+        function test_an_ogg_relay_asks_the_shell_for_the_compressed_rate_data() {
+            return [{ tag: "ogg", url: "http://s1.radio.ee/vorbis.ogg", ogg: true, kib: 512000 },
+                    { tag: "rescued mp3", url: "http://s1.radio.ee/live.mp3", ogg: false, kib: 1966080 }];
+        }
+
+        function test_an_ogg_relay_asks_the_shell_for_the_compressed_rate(data) {
+            var r = rig({ timeshiftEnabled: false, timeshiftWindowMin: 240 });
+            verify(r.e.armRelay(data.url, "Radio", 1000000, data.ogg, true));
+            r.e.handleExec(r.mock.execLog[0], "__TS_URL_OK__", 1000000);
+            compare(needOf(sent(r, ": TS_RUN;")), data.kib);
+        }
+
+        // The writer finds out it is FLAC only once the station has answered, and a disk
+        // with room for Vorbis may have none for it.
+        function test_a_writer_without_room_for_flac_says_so_and_goes_direct() {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            var played = r.mock.played.length;
+            r.e.handleExec(sent(r, ": TS_RUN;"), "__TS_NOSPACE__\n__TS_EXIT__ rc=1 bytes=0", 1000300);
+            compare(told(r), 1);
+            verify(r.mock.notes[0].title.indexOf("disk") !== -1);
+            compare(r.e.relayRetryAt("http://s1.radio.ee/gold.flac"), 0);
+            compare(r.mock.played.length, played + 1);
+            compare(r.mock.played[played].kind, "direct");
+        }
+
+        // A new tap comes up playing. For a listener paused behind live that is the radio
+        // starting by itself.
+        function test_a_tap_that_dies_under_a_pause_behind_live_leaves_a_park() {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.mock.tsOnPausableTap = true;
+            r.e.shifted = true;
+            var arms = urlWrites(r), played = r.mock.played.length;
+            verify(r.e.relayPlaybackFell(1010000, 30000, false, true));
+            verify(r.mock._tsPaused, "the pause is a park now");
+            compare(r.mock.releases, 1);
+            compare(urlWrites(r), arms, "nothing is armed for a listener who is not listening");
+            compare(r.mock.played.length, played);
+            compare(r.e.shiftPosMs, 30000);
+            verify(!r.e.shifted && r.e.active);
+        }
+
+        // A listener who hears the station needs no word that its relay failed.
+        function test_a_relay_that_died_is_reported_only_when_the_direct_road_stays_silent_data() {
+            return [{ tag: "playing", position: 4200, stopped: false, next: false, told: 0 },
+                    { tag: "wedged", position: 278, stopped: false, next: false, told: 1 },
+                    { tag: "stopped since", position: 0, stopped: true, next: false, told: 0 },
+                    { tag: "another station since", position: 0, stopped: false, next: true, told: 0 }];
+        }
+
+        function test_a_relay_that_died_is_reported_only_when_the_direct_road_stays_silent(data) {
+            var r = rig({ timeshiftEnabled: false });
+            relayed(r);
+            r.e.noticeMs = 20;
+            r.e.handleExec(sent(r, ": TS_RUN;"), "__TS_EXIT__ rc=22 bytes=0", 1000300);
+            compare(r.mock.notes.length, 0, "the direct road has not had its turn yet");
+            r.mock.playMusicRef = { position: data.position };
+            if (data.stopped) { r.mock._wantsPlaying = false; r.mock.playingNow = false; }
+            if (data.next) verify(r.e.armRelay("http://s2.radio.ee/next.flac", "Next", 1000400, true, true));
+            wait(80);
+            compare(r.mock.notes.length, data.told);
+            if (data.told) compare(r.mock.notes[0].text, "Gold");
+        }
+
+        // What the listener has been told once the direct road has had its turn.
+        function told(r) {
+            r.e._tellUnlessHeard();
+            return r.mock.notes.length;
+        }
+
         function test_a_full_station_keeps_its_live_relay_available_data() {
             return [{tag: "waiting for tap", pending: true, parked: false},
                     {tag: "local player open", pending: false, parked: false},
@@ -1573,6 +2150,47 @@ Item {
         // family instead of re-deriving a worse one from the bare URL.
         verify(r.e.armRelay("https://streams.radiomast.io/abc123", "R", 2000000));
         verify(r.e.bufPath.indexOf(".ogg") !== -1);
+    }
+
+    function test_a_fast_stream_finishes_before_the_player_gets_its_port_data() {
+        return ["station", "preview", "retry", "pause", "stop", "switch", "fade", "lapse", "cancel", "rescue"]
+            .map(function(tag) { return { tag: tag }; });
+    }
+
+    function test_a_fast_stream_finishes_before_the_player_gets_its_port(data) {
+        const r = rig(), tag = data.tag, url = "https://radio.example/fast.ogg";
+        r.mock.playingNow = false;
+        if (tag === "preview") {
+            r.mock._previewUrl = url;
+            r.mock._wantsPlaying = false;
+        }
+        verify(r.e.armRelay(url, "Fast", 1000000, true, tag !== "rescue"));
+        r.e.handleExec(r.mock.execLog[0], "__TS_URL_OK__", 1000100);
+        const serve = r.mock.execLog[2];
+        r.e.handleExec(r.mock.execLog[1], "__TS_EXIT__ rc=0 bytes=812619", 1000180);
+        verify(r.e.windowFull && !r.e.writerUp && !r.e.active);
+        if (tag === "pause") r.mock._tsPaused = true;
+        if (tag === "stop") r.e.disarm();
+        if (tag === "switch") r.e.armRelay(url + "2", "Next", 1000190, true, true);
+        if (tag === "fade") r.mock.fadeStopInProgress = true;
+        if (tag === "lapse") r.mock.lapsed = true;
+        if (tag === "cancel") r.mock._wantsPlaying = false;
+        if (tag === "retry") {
+            r.e.handleExec(serve, "__TS_SRV_DOWN__", 1000200);
+            compare(r.mock.played.length, 0);
+            verify(r.mock.execLog[3].startsWith(": TS_SRV;"));
+        }
+        const up = tag === "retry" ? r.mock.execLog[3] : serve;
+        r.e.handleExec(up, "__TS_SRV_UP__ port=40001", 1000300);
+        r.e.handleExec(up, "__TS_SRV_UP__ port=40001", 1000400);
+        const listen = ["station", "preview", "retry"].indexOf(tag) >= 0;
+        compare(r.mock.played.length, listen ? 1 : 0);
+        if (listen) {
+            compare(r.mock.played[0].kind, "relay");
+            compare(r.mock.played[0].url, "http://127.0.0.1:40001/");
+        }
+        if (listen || tag === "pause")
+            verify(r.e.serveUp && !r.e.waitingForTap && !r.e.active);
     }
 
     function test_a_first_relay_stream_falls_back_only_for_its_current_listener_data() {

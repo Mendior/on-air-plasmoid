@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The episode's row may be as wide as the page, which is wider than the window.
+
+history:
+  The page reaches six pixels past each side of the window, so the outer skip
+  buttons lost their edges at 288 px.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                    Layout.fillWidth: false; Layout.maximumWidth: fullRepresentation.width   // never cut at the sides
+
+replace:
+                    Layout.fillWidth: false
+
+expect:
+  Killed by tests/test_playing_page_fits.py::test_the_playing_page_fits_the_default_popup.

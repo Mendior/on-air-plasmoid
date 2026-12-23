@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A new alarm does not end the last one's ring, and the last notice stops it.
+
+history:
+  Yesterday's wake-up notice, still in the history, silences this morning's.
+
+target:
+  package/contents/ui/AlarmEngine.qml
+
+find:
+      function _alarmFire(a) {
+          _ring++;
+
+replace:
+      function _alarmFire(a) {
+
+expect:
+  Killed by tests/qml/tst_alarmengine.qml, in test_an_old_notice_stops_nothing_started_later.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The notice made for a saved file stays alive after its notification has
+  closed.
+
+history:
+  One is made for each saved recording, song and download, and the widget runs
+  for weeks.
+
+target:
+  package/contents/ui/SavedFileNotice.qml
+
+find:
+      onClosed: destroy()
+
+replace:
+      onClosed: {}
+
+expect:
+  Killed by
+  tests/qml/tst_savedfile.qml::test_a_notification_that_has_closed_is_freed.

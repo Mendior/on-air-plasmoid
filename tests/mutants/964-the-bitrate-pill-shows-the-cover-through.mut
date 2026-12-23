@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The bitrate pill is see-through on a light theme.
+
+history:
+  A twelfth of accent over whatever lies behind: over a blurred black
+  cover the number stayed under 4.5:1. The LIVE pill beside it is opaque
+  for the same reason.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                          color: Kirigami.Theme.backgroundColor.hslLightness < 0.5 ? Qt.alpha(root.accent, 0.12)
+                                 : ColorLogic.washed(Kirigami.Theme.backgroundColor, root.accent, 0.12)
+
+replace:
+                          color: Qt.alpha(root.accent, 0.12)
+
+expect:
+  Killed by tests/test_popup_contrast.py::test_the_light_theme_reads_over_the_cover.

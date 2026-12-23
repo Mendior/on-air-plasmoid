@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The logo hunt fetches every candidate without looking at it first.
+history:
+  A stream server answers any path, /favicon.ico included, with its stream.
+target:
+  package/contents/ui/LogoHunt.qml
+find:
+              if (hunt.headers) hunt.headers.look(target,
+replace:
+              if (false) hunt.headers.look(target,
+expect:
+  Killed by tests/test_header_ask.py::test_logo_candidates_that_are_streams_are_not_downloaded.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A copy the Opus filter turns away is not tried again in Matroska.
+
+history:
+  The filter's refusal is worded differently from a muxer's, and unread it
+  is an ordinary failure with no file.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+             && /Could not write header|incorrect codec parameters|[Bb]itstream filter/.test(String(errors || ""))
+
+replace:
+             && /Could not write header|incorrect codec parameters/.test(String(errors || ""))
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_a_container_that_refused_is_read_from_ffmpegs_words
+  and tests/test_recording_containers.py::test_a_recording_is_named_for_what_is_in_it.
+  Line-neutral.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Put a start nobody asked for at the listener's level although the widget is muted.
+
+history:
+  A muted radio whose station dropped for a moment reconnected by itself at full level, at
+  night or in a meeting. Measured: silent for 14 s, then back at -31 dBFS with MPRIS Volume 0.75.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  const level = station.automated === true && root._ownMuted ? 0 : targetVolume();
+
+replace:
+  const level = targetVolume();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_mute_holds_through_a_knock). Line-neutral.

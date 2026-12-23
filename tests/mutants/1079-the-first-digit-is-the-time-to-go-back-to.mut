@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The first digit of a wrong number is taken for the time the box had.
+
+history:
+  Typed over 30, 75 would leave 7 on the dial: the style takes the value on every
+  keystroke, and the box must go back to what stood there before the typing.
+
+target:
+  package/contents/ui/ClockLogic.js
+
+find:
+          return { value: n, kept: digits > 1 ? n : kept, refused: false };
+
+replace:
+          return { value: n, kept: n, refused: false };
+
+expect:
+  Killed by tests/qml/tst_clocklogic.qml and tests/test_clock_boxes.py.

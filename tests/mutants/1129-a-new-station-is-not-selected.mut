@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station just added is not the selected row.
+
+history:
+  A new station goes to the end of the list, out of sight on a long one, and
+  nothing showed which row it was.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+              mainList.currentIndex = rowAt;
+
+replace:
+              mainList.currentIndex = -1;
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_enter_adds_the_station_and_keeps_it_in_view_and_selected.

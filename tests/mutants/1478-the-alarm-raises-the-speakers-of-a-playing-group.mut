@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The alarm gives the speakers their levels back while the group still plays.
+
+history:
+  The group's own level comes on top of theirs, so with it up they are where
+  they belong already.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+  if (shell !== "" && !_combineActive) app.exec(tag
+
+replace:
+  if (shell !== "") app.exec(tag
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_an_alarm_leaves_the_levels_of_a_playing_group_alone.

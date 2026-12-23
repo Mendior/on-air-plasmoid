@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer starts a fade over a muted radio, and the fade holds it at zero.
+
+history:
+  The fade from zero to zero wrote over the listener's own unmute on its next frame.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                      && root._volumeBeforeSleepFade < 0 && playMusicOutput.volume > 0) {
+
+replace:
+                      && root._volumeBeforeSleepFade < 0) {
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_an_unmute_during_the_sleep_fade_is_heard.

@@ -16,6 +16,7 @@ asked anything.
 """
 
 import http.server
+import json
 import socket
 import threading
 from types import SimpleNamespace
@@ -134,6 +135,45 @@ def quick(cast, monkeypatch):
     for: a device that says nothing is waited for 5 s otherwise."""
     real = cast._soap
     monkeypatch.setattr(cast, "_soap", lambda *a, **kw: real(*a, **{**kw, "timeout": 0.3}))
+
+
+@pytest.mark.parametrize(("state", "uri", "track", "expected", "actions"), [
+    ("PAUSED_PLAYBACK", STREAM, None, "__CAST_INACTIVE__", ["GetTransportInfo"]),
+    ("STOPPED", STREAM, None, "__CAST_INACTIVE__", ["GetTransportInfo"]),
+    ("TRANSITIONING", STREAM, None, "__CAST_UNKNOWN__", ["GetTransportInfo"]),
+    ("PLAYING", STREAM, None, "__CAST_PLAYING__", ["GetTransportInfo", "GetMediaInfo"]),
+    ("PLAYING", "other", STREAM, "__CAST_INACTIVE__", ["GetTransportInfo", "GetMediaInfo"]),
+    ("PLAYING", None, STREAM, "__CAST_PLAYING__", ["GetTransportInfo", "GetMediaInfo", "GetPositionInfo"]),
+    ("PLAYING", None, None, "__CAST_UNKNOWN__", ["GetTransportInfo", "GetMediaInfo", "GetPositionInfo"]),
+])
+def test_reader_checks_transport_and_original_media(cast, renderer, capsys, state, uri, track, expected, actions):
+    def reply(action, field, value):
+        if value is None:
+            return 500, RUARK_716
+        return 200, (f'<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>'
+                     f'<u:{action}Response xmlns:u="{cast.AVT_SERVICE}"><{field}>{value}</{field}>'
+                     f'</u:{action}Response></s:Body></s:Envelope>')
+    renderer.answers = {
+        "GetTransportInfo": reply("GetTransportInfo", "CurrentTransportState", state),
+        "GetMediaInfo": reply("GetMediaInfo", "CurrentURI", uri),
+        "GetPositionInfo": reply("GetPositionInfo", "TrackURI", track),
+    }
+    devices = [{"kind": "dlna", "uuid": "uuid:stand-in", "location": renderer.location}]
+    cast.cmd_playback_status(STREAM, json.dumps(devices))
+    assert capsys.readouterr().out.splitlines() == [expected]
+    assert renderer.asked == actions
+
+
+def test_unknown_renderer_and_broken_status_are_inconclusive(cast, renderer, capsys):
+    playback = {"kind": "dlna", "uuid": "uuid:previous-device", "location": renderer.location}
+    cast.cmd_playback_status(STREAM, json.dumps([playback]))
+    assert capsys.readouterr().out.splitlines() == ["__CAST_UNKNOWN__"]
+    assert not renderer.asked
+    playback["uuid"] = "uuid:stand-in"
+    renderer.answers["GetTransportInfo"] = (200, "<bad")
+    cast.cmd_playback_status(STREAM, json.dumps([playback]))
+    assert capsys.readouterr().out.splitlines() == ["__CAST_UNKNOWN__"]
+    assert renderer.asked == ["GetTransportInfo"]
 
 
 def closed_port():

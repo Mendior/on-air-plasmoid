@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Show the discovery row in both layouts.
+history:
+  A long search history takes room from the stations even with no field.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+                           && Plasmoid.configuration.simpleView !== true && Plasmoid.configuration.showDiscoveryRow !== false
+replace:
+                           && Plasmoid.configuration.showDiscoveryRow !== false
+expect:
+  Killed by tests/test_station_search_layout.py::test_search_history_leaves_room_to_select_a_station.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The popup's and the window's background keeps moving with nothing playing.
+
+history:
+  Two drifting light patches cost about a tenth of a processor core while the
+  radio was stopped. Only the desktop form held them still.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+          motionAllowed: root.faceShown && !root.thrifty && fullRepresentation._streamActive
+
+replace:
+          motionAllowed: root.faceShown && !root.thrifty && !(root.planar && !fullRepresentation._streamActive)
+
+expect:
+  Killed by tests/test_backdrop_motion.py::test_the_backdrop_moves_only_while_a_station_plays.
+  Line-neutral.

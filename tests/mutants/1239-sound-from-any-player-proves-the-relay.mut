@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Take any sound as proof that the relay can carry this stream.
+
+history:
+  A rescue hands a stalled direct player to the relay; what that player had sounded before
+  says nothing about whether a relay fits the stream.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (serveUp && source === relayUrl) _relayCarried[streamUrl] = true;
+
+replace:
+          if (relay) _relayCarried[streamUrl] = true;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml
+  test_only_sound_from_the_relays_own_tap_counts. Line-neutral.

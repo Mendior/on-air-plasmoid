@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A logo that loaded while the popup was closed is not read when it opens.
+
+history:
+  grabToImage answers nothing for a window that is not on screen, and the
+  station changes, and its logo loads, while the popup is shut.
+
+target:
+  package/contents/ui/LogoInk.qml
+
+find:
+      on_OnScreenChanged: if (_onScreen && !ink) look()
+
+replace:
+      on_OnScreenChanged: {}
+
+expect:
+  Killed by tests/test_list_logos.py::test_a_logo_that_arrives_while_the_popup_is_shut_is_read_when_it_opens.
+  Line-neutral.

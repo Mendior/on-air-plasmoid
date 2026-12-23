@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The circle that cuts the logo on the record is drawn at 64 pixels.
+
+history:
+  A 64-pixel mask stretched over a label of 283 screen pixels at 200% left
+  the logo on the record with a saw-toothed edge.
+
+target:
+  package/contents/ui/VinylLabel.qml
+
+find:
+  textureSize: Qt.size(Math.ceil(label.width * label.ratio), Math.ceil(label.height * label.ratio))
+
+replace:
+  textureSize: Qt.size(64, 64)
+
+expect:
+  Killed by tests/test_playing_logo.py::test_the_records_mask_is_as_sharp_as_the_screen.
+  Line-neutral.

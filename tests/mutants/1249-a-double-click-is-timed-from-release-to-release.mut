@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The trash can times its clicks by when they let go.
+
+history:
+  A double click whose second press was held a moment let go after the
+  double-click time, and the release deleted what had just been asked about.
+
+target:
+  package/contents/ui/ConfirmButton.qml
+
+find:
+          const at = clickPressedAt || Date.now()
+
+replace:
+          const at = Date.now()
+
+expect:
+  Killed by tests/qml/tst_confirmbutton.qml::test_a_second_press_held_down_is_still_a_double_click
+  and test_two_presses_far_enough_apart_are_two_clicks. Line-neutral.

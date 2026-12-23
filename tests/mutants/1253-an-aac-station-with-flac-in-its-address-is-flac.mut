@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The word flac in an address makes an AAC station lossless.
+
+history:
+  An AAC stream was asked five times the room it needed, and a scheduled
+  programme was refused on a disk that had it.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+          || /^(aac|mp3|opus)$/.test(StreamLogic.streamFormat(url, true))) return false
+
+replace:
+          && false) return false
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_flac_is_known_by_any_sign_of_it and
+  tests/qml/tst_recordingengine.qml::test_a_compressed_capture_asks_what_it_did. Line-neutral.

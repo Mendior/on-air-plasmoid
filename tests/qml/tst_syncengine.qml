@@ -15,6 +15,7 @@ import QtQuick
 import QtTest
 
 import "../../package/contents/ui"
+import "../../package/contents/ui/SeqLogic.js" as SeqLogic
 
 Item {
     id: harness
@@ -78,7 +79,8 @@ Item {
             // later notify() threw mid-caller. The engine must survive it.
             property bool notifyThrows: false
             function exec(cmd) { execLog.push(cmd); }
-            function nextSeq() { return ++seqN; }
+            property var rings: ({})
+            function nextSeq(ring, skip) { return ring ? (rings[ring] = SeqLogic.next(rings[ring] || 0, skip)) : ++seqN; }
             // The real facade's A2DP bounce, shared with main.qml's solo
             // kick. The engine only concatenates it, so the mock needs the
             // same shape — enough of it that the kick assertions still read
@@ -137,6 +139,7 @@ Item {
             property int combineMasterPct: 0
             property bool combineWanted: false
             property string audioOutputDevice: ""
+            property string combineHeld: ""
         }
     }
 
@@ -504,6 +507,98 @@ Item {
         function lastSent(r, tag) {
             var all = sent(r, tag);
             return all.length ? all[all.length - 1] : "";
+        }
+
+        // ── what the engine asks again and again takes its names from a ring ──
+
+        function rounded(r, tag, ask) {
+            r.mock.execLog = [];
+            for (var i = 0; i < 200; i++) {
+                ask();
+                wait(1);   // time goes on between two askings, as in a real room
+            }
+            var list = sent(r, tag), seen = ({});
+            verify(list.length >= 200, tag + " was sent " + list.length + " times");
+            for (var j = 0; j < list.length; j++) seen[list[j]] = true;
+            verify(Object.keys(seen).length <= 64, tag + " came to " + Object.keys(seen).length + " names");
+            return list;
+        }
+
+        function test_the_level_watch_takes_its_names_from_a_ring() {
+            var r = rig([dev(wired), dev(btSink)]);
+            activate(r);
+            rounded(r, ": PW_MASTER ", function() { r.e._masterWatchTick(); });
+        }
+
+        function test_the_hand_back_takes_its_names_from_a_ring_and_still_knows_a_later_switch_off() {
+            var memory = '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]';
+            var r = rig([dev(wired), dev(btSink), dev("onair_combined_7")], { combineHeld: memory });
+            activate(r);
+            function stamp(cmd) { return Number(/-ge (\d+) \]/.exec(cmd)[1]); }
+            var list = rounded(r, ": PW_UNHOLD ", function() { r.e._giveBack(); });
+            var before = stamp(list[list.length - 1]);
+            // A switch off marks the levels with its own moment, and a hand-back asked after it has to be younger.
+            wait(5);
+            r.e.combineOutputsDisable();
+            var mark = Number(/echo (\d+) > "\$XDG_RUNTIME_DIR\/onair_level_7\.off"/.exec(lastSent(r, ": PW_UNCOMBINE_DONE;"))[1]);
+            verify(mark > before);
+            r.e.handleExec(lastSent(r, ": PW_UNCOMBINE_DONE;"), "", "");
+            wait(5);
+            activate(r);
+            r.e._giveBack();
+            verify(stamp(lastSent(r, ": PW_UNHOLD ")) > mark, "the old mark would call every hand-back stale");
+        }
+
+        function test_the_question_before_parking_takes_its_names_from_a_ring() {
+            var r = rig([dev(wired), dev(btSink)]);
+            activate(r);
+            rounded(r, ": PW_IDLEQ ", function() { r.e._idleTeardownTick(); });
+            verify(r.e._parkAsk >= 1 && r.e._parkAsk <= 64, "zero stands for no question: " + r.e._parkAsk);
+        }
+
+        function test_the_alarm_levels_take_their_names_from_a_ring() {
+            var r = rig([dev(wired)], { combineHeld: '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]' });
+            r.e._ringing = true;
+            rounded(r, ": PW_RINGLEVEL;", function() { r.e._ringNow(); });
+        }
+
+        function test_the_quiet_room_kick_takes_its_names_from_a_ring() {
+            var r = rig([dev(wired), dev(btSink)]);
+            activate(r);
+            r.mock.playing = true;
+            rounded(r, ": PW_ROOMKICK;", function() {
+                r.e._quietRoomKickAt = 0;
+                r.e._quietRoomStreak = 1;
+                r.e._quietRoomNote(false);
+            });
+        }
+
+        function test_the_drift_check_takes_its_names_from_a_ring_and_skips_a_cancelled_one() {
+            var r = rig([dev(wired), dev(btSink)], { syncAutoCare: true });
+            activate(r);
+            r.e._calibBornMs = 1000;
+            r.mock.playing = true;
+            r.mock.anythingPlaying = true;
+            function probe() {
+                r.e._driftProbe();
+                var cmd = lastSent(r, ": PW_DRIFT;");
+                r.e.handleExec(cmd, "DRIFT_EST 0\n", "");
+                return cmd;
+            }
+            r.mock.execLog = [];
+            r.e._driftProbe();
+            var first = lastSent(r, ": PW_DRIFT;");
+            r.e._driftKill();   // its token stays in the mark file until the next cancel
+            var killed = between(lastSent(r, ": PW_DRIFTKILL;"), "printf '%s' '", "' > \"$XDG_RUNTIME_DIR/onair_drift_7.off\"");
+            compare(killed, tokenAsked(first));
+            var seen = ({});
+            for (var i = 0; i < 200; i++) {
+                var cmd = probe();
+                seen[cmd] = true;
+                verify(tokenAsked(cmd) !== killed, "probe " + i + " would find itself already cancelled");
+            }
+            compare(sent(r, ": PW_DRIFT;").length, 201);
+            verify(Object.keys(seen).length <= 64, "the drift check came to " + Object.keys(seen).length + " names");
         }
         // Rebuild A hangs past its thirty seconds and B, queued behind it,
         // goes out. Both shells are alive and both will answer.
@@ -1253,6 +1348,12 @@ Item {
             r.e.calibrateCancel();
             cmds.checkKill = r.mock.execLog[r.mock.execLog.length - 1];
             verify(cmds.checkKill.indexOf(": PW_CALIBKILL;") === 0);
+            r.cfg.syncAutoCare = true;
+            r.e._driftProbe();
+            cmds.probe = lastSent(r, ": PW_DRIFT;");
+            r.cfg.syncManualOnly = true;
+            cmds.probeKill = lastSent(r, ": PW_DRIFTKILL;");
+            verify(cmds.probe !== "" && cmds.probeKill !== "");
             console.log("ONAIR_CALIB_DRYRUN " + JSON.stringify(cmds));
         }
 
@@ -1335,23 +1436,32 @@ Item {
             r.e.calibrateCancel();
             compare(tokenMarked(r.mock.execLog[r.mock.execLog.length - 1]), tokenAsked(check));
         }
-        function test_the_drift_probe_is_launched_as_it_always_was() {
-            // It has its own pid file and its own kill, and nobody writes a
-            // mark for it: a launch that asked one would wait on a word that
-            // never comes, or worse, obey the calibration's.
+        function test_by_ear_cancels_the_probe_even_before_its_pid_is_written() {
             var r = rig([dev(wired), dev(btSink)], { syncAutoCare: true });
             activate(r);
             r.e._calibBornMs = 1000;
             r.mock.playing = true;
             r.mock.anythingPlaying = true;
             r.e._driftProbe();
-            var probe = "";
-            for (var i = 0; i < r.mock.execLog.length; i++)
-                if (r.mock.execLog[i].indexOf(": PW_DRIFT;") === 0) probe = r.mock.execLog[i];
+            var probe = lastSent(r, ": PW_DRIFT;");
             verify(probe !== "");
-            compare(probe.indexOf(" off"), -1);
-            compare(probe.indexOf(": PW_DRIFT; ONAIR_LEASH_PID=$$ timeout "), 0);
+            r.cfg.syncManualOnly = true;
+            var stop = lastSent(r, ": PW_DRIFTKILL;");
+            verify(stop !== "");
+            verify(tokenAsked(probe) !== "");
+            verify(stop.indexOf("'" + tokenAsked(probe) + "' > \"$XDG_RUNTIME_DIR/onair_drift_7.off\"") !== -1);
+            verify(probe.indexOf(" if ! off; then ONAIR_LEASH_PID=$$ timeout ") !== -1);
+            verify(probe.indexOf("off && kill \"$cp\"") !== -1);
             verify(probe.indexOf("onair_drift_7.pid") !== -1);
+            verify(probe.indexOf("onair_calib_7") === -1);
+            r.cfg.syncManualOnly = false;
+            r.e._driftProbe();
+            var next = lastSent(r, ": PW_DRIFT;");
+            verify(tokenAsked(next) !== tokenAsked(probe));
+            r.e.handleExec(probe, "DRIFT_EST 70\n", "");
+            // A late answer must leave the current probe's guard armed.
+            r.e._driftProbe();
+            compare(sent(r, ": PW_DRIFT;").length, 2);
         }
 
         function test_neither_measurement_starts_its_park_file_with_a_word_that_can_end_the_shell() {
@@ -2186,6 +2296,9 @@ Item {
             var r = rig([dev(wired), dev(btSink)]);
             activate(r);
             r.e._verifyPending = true;
+            r.e._verifyArmTimers();
+            r.e._verifyLaunch();
+            r.mock.mediaDevs = { audioOutputs: [dev(wired), dev(btSink), dev(wired2)] };
             r.e.handleExec(": PW_VERIFY " + r.e._calibRunSeq + ";", "VERIFY_OK 3\n", "");
             var belted = false;
             for (var i = 0; i < r.mock.execLog.length; i++)
@@ -2193,6 +2306,19 @@ Item {
                     && r.mock.execLog[i].indexOf("set-sink-mute '" + btSink + "' 0") !== -1)
                     belted = true;
             verify(belted);
+            // A speaker plugged in during the check never took part.
+            verify(lastSent(r, ": PW_UNMUTE;").indexOf(wired2) === -1);
+        }
+
+        function test_a_check_without_a_verdict_cannot_say_who_was_muted() {
+            var r = rig([dev(wired), dev(btSink)]);
+            activate(r);
+            r.e._verifyPending = true;
+            r.e._verifyArmTimers();
+            r.e._verifyLaunch();
+            r.e.handleExec(lastSent(r, ": PW_VERIFY "), "", "python3 not found");
+            compare(sent(r, ": PW_UNMUTE;").length, 0);
+            compare(r.e._verifyMembers.length, 0);
         }
 
         function test_verify_partial_names_the_unheard_speaker() {
@@ -2451,10 +2577,29 @@ Item {
 
         // ── idle teardown ─────────────────────────────────────────────────
 
+        // What the question prints back: the widget's host is pid 100, the
+        // group's sink is number 57 and `speaker`, when named, is number 60.
+        function parkReply(r, streams, speaker) {
+            return "HOST 100\n57\t" + r.e._combineSinkName + "\tPipeWire\tfloat32le 2ch 48000Hz\tIDLE\n"
+                 + (speaker ? "60\t" + speaker + "\tPipeWire\ts32le 2ch 48000Hz\tRUNNING\n" : "")
+                 + (streams || []).map((s, i) => "Sink Input #" + (200 + i)
+                       + "\n\tOwner Module: n/a\n\tClient: n/a\n\tSink: " + s.sink
+                       + "\n\tProperties:\n\t\tapplication.process.id = \"" + s.pid + "\"\n").join("\n")
+                 + "\nEND\n";
+        }
+
+        // One idle tick, and the answer to whatever it asked.
+        function idleRound(r, streams, reply) {
+            var lenBefore = r.mock.execLog.length;
+            r.e._idleTeardownTick();
+            r.mock.execLog.slice(lenBefore).filter(c => c.indexOf(": PW_IDLEQ ") === 0)
+                .forEach(c => r.e.handleExec(c, reply === undefined ? parkReply(r, streams) : reply, ""));
+        }
+
         function test_idle_teardown_parks_and_sound_wakes_the_graph() {
             var r = rig([dev(wired), dev(btSink)]);
             activate(r);
-            r.e._idleTeardownTick();
+            idleRound(r, []);
             verify(!r.e._combineActive);            // parked...
             compare(r.cfg.combineWanted, true);     // ...but still wanted
             verify(r.e._combineIdleParked);
@@ -2480,8 +2625,89 @@ Item {
             r.e._calibrating = false;
             r.mock.anythingPlaying = true;
             r.mock.anythingPlaying = false;
-            r.e._idleTeardownTick();
+            idleRound(r, []);
             verify(!r.e._combineActive);
+        }
+
+        // The teardown moves every stream in the group onto a speaker at its
+        // own level. A browser playing through a 15 % group would come out
+        // about 50 dB louder, so the group stays while it plays.
+        function test_idle_teardown_keeps_a_group_another_program_plays_into() {
+            var r = rig([dev(wired), dev(btSink)]);
+            activate(r);
+            var clock = findChild(r.e, "idleClock");
+            if (clock) clock.stop();
+            idleRound(r, [{ sink: 57, pid: "200" }]);
+            verify(r.e._combineActive, "the browser's sound stays where it is");
+            verify(!r.e._combineIdleParked);
+            verify(clock && clock.running, "asked again in another quarter of an hour");
+            idleRound(r, []);                       // the browser fell quiet
+            verify(!r.e._combineActive);
+            verify(r.e._combineIdleParked);
+        }
+
+        // A call that plays straight into a speaker the park turns down.
+        function test_idle_teardown_waits_for_a_call_in_a_speaker_it_turns_down_data() {
+            return [{ tag: "a speaker of the group", speaker: wired },
+                    { tag: "the default from before the group", speaker: "usb_dac" },
+                    { tag: "the widget's output from before the group", speaker: "usb_headset" }];
+        }
+        function test_idle_teardown_waits_for_a_call_in_a_speaker_it_turns_down(data) {
+            var r = rig([dev(wired), dev(btSink)]);
+            r.cfg.audioOutputDevice = "usb_headset";
+            activate(r);
+            idleRound(r, [], parkReply(r, [{ sink: 60, pid: "200" }], data.speaker));
+            verify(r.e._combineActive, "the call dropped to the group's share of the speaker");
+            verify(!r.e._combineIdleParked);
+            idleRound(r, [], parkReply(r, [], data.speaker));       // hung up
+            verify(r.e._combineIdleParked);
+        }
+
+        function test_idle_teardown_moves_nothing_without_an_answer() {
+            var r = rig([dev(wired), dev(btSink)]);
+            activate(r);
+            var clock = findChild(r.e, "idleClock");
+            if (clock) clock.stop();
+            var lenBefore = r.mock.execLog.length;
+            r.e._idleTeardownTick();
+            verify(r.e._combineActive, "nothing comes down before the answer");
+            verify(clock && clock.running);
+            compare(r.mock.execLog.length, lenBefore + 1);
+            // A wedged sound server, and a reply cut short half way.
+            r.e.handleExec(r.mock.execLog[lenBefore], "", "");
+            verify(r.e._combineActive);
+            idleRound(r, [], "HOST 100\n57\t" + r.e._combineSinkName + "\tPipeWire\n");
+            verify(r.e._combineActive);
+            verify(!r.e._combineIdleParked);
+        }
+
+        function test_idle_teardown_knows_the_widgets_own_paused_stream() {
+            var own = [{ sink: 57, pid: "100" }];
+            var r = rig([dev(wired), dev(btSink)]);
+            activate(r);
+            idleRound(r, own);                      // nothing paused: not this widget's
+            verify(r.e._combineActive);
+            r.e.holdsPause = true;
+            idleRound(r, own);
+            verify(!r.e._combineActive);
+        }
+
+        function test_idle_teardown_drops_an_answer_that_is_out_of_date() {
+            var r = rig([dev(wired), dev(btSink)]);
+            activate(r);
+            var lenBefore = r.mock.execLog.length;
+            r.e._idleTeardownTick();
+            var asked = r.mock.execLog[lenBefore];
+            r.mock.anythingPlaying = true;          // a song in between
+            r.mock.anythingPlaying = false;
+            r.e.handleExec(asked, parkReply(r, []), "");
+            verify(r.e._combineActive);
+            // The same for a measurement that began while the question was out.
+            lenBefore = r.mock.execLog.length;
+            r.e._idleTeardownTick();
+            r.e._calibrating = true;
+            r.e.handleExec(r.mock.execLog[lenBefore], parkReply(r, []), "");
+            verify(r.e._combineActive);
         }
 
         // ── the automatic caretaker ───────────────────────────────────────
@@ -2801,6 +3027,70 @@ Item {
             compare(r.mock.execLog.length, 0);
             // And the periodic timer does not even arm.
             verify(!r.e._driftTimerRunningForTest());
+        }
+
+        function test_by_ear_stops_a_hand_measurement_and_ignores_its_late_result() {
+            for (var enabled of [true, false]) {
+                var r = rig([dev(wired), dev(btSink)], { syncAutoCare: enabled });
+                activate(r);
+                r.mock.playerOutput.volume = 0.63;
+                r.e.calibrateSync();
+                var run = lastSent(r, ": PW_CALIB ");
+                verify(run !== "");
+                r.cfg.syncManualOnly = true;
+                r.cfg.syncAutoCare = false;
+                compare(sent(r, ": PW_CALIBKILL;").length, 1);
+                compare(tokenMarked(lastSent(r, ": PW_CALIBKILL;")), tokenAsked(run));
+                compare(r.e.calibPhase, "");
+                compare(r.mock.playerOutput.volume, 0.63);
+                r.e.handleExec(run, "CALIB_OK 200\n", "");
+                verify(!r.e.verifySettleRunning());
+                r.e._verifyLaunch();
+                compare(sent(r, ": PW_VERIFY ").length, 0);
+            }
+        }
+
+        function test_by_ear_cancels_both_a_waiting_and_a_running_check() {
+            for (var launched of [false, true]) {
+                var r = rig([dev(wired), dev(btSink)]);
+                activate(r);
+                r.e.calibrateSync();
+                r.e.handleExec(lastSent(r, ": PW_CALIB "), "CALIB_OK 160\n", "");
+                verify(r.e.verifySettleRunning());
+                if (launched) r.e._verifyLaunch();
+                r.cfg.syncManualOnly = true;
+                verify(!r.e.verifySettleRunning());
+                compare(r.e.calibPhase, "");
+                compare(r.mock.playerOutput.volume, 0.5);
+                compare(sent(r, ": PW_CALIBKILL;").length, 1);
+                compare(sent(r, ": PW_UNMUTE;").length, 0);
+                r.e._verifyLaunch();
+                compare(sent(r, ": PW_VERIFY ").length, launched ? 1 : 0);
+            }
+        }
+
+        function test_a_check_cannot_launch_when_by_ear_is_already_selected() {
+            var r = rig([dev(wired), dev(btSink)], { syncManualOnly: true });
+            activate(r);
+            r.e._verifyPending = true;
+            r.e._verifyArmTimers();
+            r.e._verifyLaunch();
+            compare(sent(r, ": PW_VERIFY ").length, 0);
+            compare(r.e.calibPhase, "");
+            verify(!r.e.verifySettleRunning());
+        }
+
+        function test_cancel_does_not_unmute_speakers_the_listener_silenced() {
+            var r = rig([dev(wired), dev(btSink)]);
+            activate(r);
+            r.e.calibrateSync();
+            r.e.calibrateCancel();
+            compare(sent(r, ": PW_UNMUTE;").length, 0);
+            r.e._verifyPending = true;
+            r.e._verifyArmTimers();
+            r.e.calibrateCancel();
+            compare(sent(r, ": PW_UNMUTE;").length, 0);
+            compare(r.e._verifyMembers.length, 0);
         }
 
         function test_a_correction_lands_on_the_number_people_read() {
@@ -3375,12 +3665,14 @@ Item {
             var vOut = "VERIFY_MUTED " + btSink + "\n"
                      + "VERIFY_LAG " + wired + " 0\nVERIFY_OK 10\n";
             r.e._verifyPending = true;
+            r.e._verifyArmTimers();
             r.e.handleExec(": PW_VERIFY " + r.e._calibRunSeq + ";", vOut, "");
             var mutedNotes = r.mock.notes.filter(function(n) {
                 return n.text.indexOf("muted") !== -1; });
             compare(mutedNotes.length, 1);
             // The second pass says the same thing; the listener hears it once.
             r.e._verifyPending = true;
+            r.e._verifyArmTimers();
             r.e.handleExec(": PW_VERIFY " + r.e._calibRunSeq + ";", vOut, "");
             mutedNotes = r.mock.notes.filter(function(n) {
                 return n.text.indexOf("muted") !== -1; });
@@ -4037,7 +4329,7 @@ Item {
         function test_wake_from_park_arms_the_resurrect_insurance() {
             var r = rig([dev(wired), dev(btSink)]);
             activate(r);
-            r.e._idleTeardownTick();
+            idleRound(r, []);
             // The park's async tail: its unload ack lands before the wake.
             r.e.handleExec(": PW_UNCOMBINE_DONE;", "MASTER 80\n", "");
             verify(!r.e._combineActive);
@@ -4102,6 +4394,22 @@ Item {
             compare(r.e._verifyPending, false);
             compare(r.mock.playerOutput.volume, 0.62);
             compare(r.e._autoCareParked, false);
+        }
+
+        function test_a_recording_during_settle_releases_the_speaker_change() {
+            var r = rig([dev(wired), dev(btSink)]);
+            activate(r);
+            r.e._verifyPending = true;
+            r.e._verifyArmTimers();
+            r.e.setSyncDeviceIncluded(btMac, false);
+            tryVerify(function() { return r.e._rebuildHeld; });
+            r.mock.recording = true;
+            r.e._verifyLaunch();
+            verify(!r.e._rebuildHeld);
+            compare(r.e._verifyMembers.length, 0);
+            compare(sent(r, ": PW_RELOOP ").length, 1);
+            compare(sent(r, ": PW_UNMUTE;").length, 0);
+            compare(sent(r, ": PW_VERIFY ").length, 0);
         }
 
         function test_a_hand_pressed_measurement_stops_the_caretakers_probe() {
@@ -5157,6 +5465,375 @@ Item {
         compare(r.e.trimOf("f"), 0.001);
         compare(r.e.trimOf("g"), 1);
         compare(r.e.trimOf("nobody"), 1);
+    }
+
+    // ── the group coming down keeps the room as loud ──────────────────────
+    //
+    // Heard is the group's level times the speaker's own, on a cubic curve:
+    // the group at 15 % over a speaker at 35 % measured -71.7 dBFS, and the
+    // same speaker without the group -21.3. The level goes down before
+    // anything reaches the speaker, so the widget's own route waits for that.
+
+    readonly property string headset: "alsa_output.usb-headset.analog-stereo"
+
+    // A live group over a listener who had picked an output for the widget.
+    function picked(cfgProps) {
+        var r = rig([dev(wired), dev(btSink)], cfgProps);
+        r.cfg.audioOutputDevice = headset;
+        activate(r);
+        r.cfg.audioOutputDevice = r.e._combineSinkName;   // as the route leaves it
+        return r;
+    }
+
+    function offCommand(r) {
+        var from = r.mock.execLog.length;
+        r.e.combineOutputsDisable();
+        for (var i = from; i < r.mock.execLog.length; i++)
+            if (r.mock.execLog[i].indexOf(": PW_UNCOMBINE_DONE;") === 0) return r.mock.execLog[i];
+        return "";
+    }
+
+    function test_off_moves_the_widget_only_once_the_speakers_are_down() {
+        var r = picked();
+        var cmd = offCommand(r);
+        compare(r.mock.lastOutputDevice, null, "the widget left the group ahead of the level");
+        compare(r.cfg.combinePrevOutput, headset);   // a restart inside the wait still finds the pick
+        r.e.handleExec(cmd, "", "");
+        compare(r.mock.lastOutputDevice, headset);
+        compare(r.cfg.combinePrevOutput, "");
+    }
+
+    function test_off_is_off_when_the_shell_never_answers() {
+        var r = picked();
+        offCommand(r);
+        var guard = findChild(r.e, "routeGuard");
+        verify(guard && guard.running, "nothing waits for an answer that may not come");
+        compare(guard.interval, 2000);
+        guard.triggered();
+        compare(r.mock.lastOutputDevice, headset);
+    }
+
+    function test_an_older_teardowns_answer_does_not_move_the_widget() {
+        var r = picked();
+        var first = offCommand(r);
+        r.e.combineOutputsEnable();
+        r.e.handleExec(": PW_COMBINE " + r.e._combineLoadSeq + ";",
+                       "PREVDEF usb_dac\nNULL 78\nLB 103 " + wired + "\n", "");
+        var second = offCommand(r);
+        r.e.handleExec(first, "", "");
+        compare(r.mock.lastOutputDevice, null, "the second off has not set its levels yet");
+        r.e.handleExec(second, "", "");
+        compare(r.mock.lastOutputDevice, headset);
+    }
+
+    function test_a_pick_made_while_the_answer_is_out_is_not_overridden() {
+        var r = picked();
+        var cmd = offCommand(r);
+        r.cfg.audioOutputDevice = "alsa_output.hdmi";
+        r.e.handleExec(cmd, "", "");
+        compare(r.mock.lastOutputDevice, null);
+        compare(r.cfg.combinePrevOutput, "");
+    }
+
+    // The menu stays open to the listener while the group plays. The system's
+    // own default is a pick like any other.
+    function test_a_pick_made_under_the_group_outlives_it_data() {
+        return [{ tag: "the system's default", pick: "", logout: false },
+                { tag: "another speaker", pick: "alsa_output.hdmi", logout: false },
+                { tag: "at the logout", pick: "", logout: true }];
+    }
+
+    function test_a_pick_made_under_the_group_outlives_it(data) {
+        var r = picked();
+        r.cfg.audioOutputDevice = data.pick;
+        if (data.logout) r.e.combineOutputsDisable(true);
+        else r.e.handleExec(offCommand(r), "", "");
+        compare(r.mock.lastOutputDevice, null);
+        compare(r.cfg.combinePrevOutput, "");
+    }
+
+    function test_switched_back_on_before_the_answer_the_widget_stays() {
+        var r = picked();
+        var cmd = offCommand(r);
+        r.e.combineOutputsEnable();
+        r.e.handleExec(cmd, "", "");
+        compare(r.mock.lastOutputDevice, null);
+        compare(r.e._combinePrevOutput, headset);   // the next off still knows where to go
+    }
+
+    function test_an_abandoned_switch_on_still_leaves_the_group_data() {
+        return [
+            { tag: "switched off before it loaded", off: true,
+              reply: "PREVDEF usb_dac\nNULL 78\nLB 103 alsa_output.pci-0000_00_1f.3.analog-stereo\n" },
+            { tag: "pactl refused it", off: false, reply: "PREVDEF usb_dac\n" }
+        ];
+    }
+
+    function test_an_abandoned_switch_on_still_leaves_the_group(data) {
+        var r = picked();
+        var cmd = offCommand(r);
+        r.e.combineOutputsEnable();
+        r.e.handleExec(cmd, "", "");                  // answers while the new group is wanted
+        if (data.off) r.e.combineOutputsDisable();
+        r.e.handleExec(": PW_COMBINE " + r.e._combineLoadSeq + ";", data.reply, "");
+        compare(r.mock.lastOutputDevice, headset, "the widget is left on a group that is gone");
+    }
+
+    function test_the_answer_files_what_was_turned_down() {
+        var r = picked();
+        r.e.handleExec(offCommand(r), "MASTER 15\nHELD\tusb_dac\t35 35\t6 6\n", "");
+        compare(r.cfg.combineHeld, '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]');
+        compare(r.cfg.combineMasterPct, 15);
+    }
+
+    function test_the_idle_park_answers_the_same_way() {
+        var r = picked();
+        var from = r.mock.execLog.length;
+        idleRound(r, []);
+        var park = "";
+        for (var i = from; i < r.mock.execLog.length; i++)
+            if (r.mock.execLog[i].indexOf(": PW_UNCOMBINE_DONE;") === 0) park = r.mock.execLog[i];
+        verify(park !== "");
+        compare(r.mock.lastOutputDevice, null, "the widget left ahead of the level");
+        r.e.handleExec(park, "HELD\tusb_dac\t35 35\t6 6\n", "");
+        compare(r.mock.lastOutputDevice, headset);
+        compare(r.cfg.combineHeld, '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]');
+    }
+
+    // The teardown at logout has no answer to wait for and nothing to keep.
+    function test_the_logout_teardown_leaves_at_once() {
+        var r = picked();
+        r.e.combineOutputsDisable(true);
+        compare(r.mock.lastOutputDevice, headset);
+    }
+
+    function test_the_next_switch_on_asks_for_the_levels_back() {
+        var memory = '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]';
+        var r = rig([dev(wired), dev(btSink), dev("onair_combined_7")], { combineHeld: memory });
+        activate(r);
+        var ask = lastSent(r, ": PW_UNHOLD ");
+        verify(ask !== "", "nothing gives the level back");
+        r.e.handleExec(ask, "", "");                        // cut short: kept
+        compare(r.cfg.combineHeld, memory);
+        r.e.handleExec(ask, "FREED\tusb_dac\n", "");
+        compare(r.cfg.combineHeld, "[]");
+    }
+
+    function test_a_speaker_that_comes_back_is_asked_for_again() {
+        var memory = '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]';
+        var r = rig([dev(wired), dev(btSink)], { combineHeld: memory });
+        activate(r);
+        var before = sent(r, ": PW_UNHOLD ").length;
+        r.mock.mediaDevs = { audioOutputs: [dev(wired), dev(btSink), dev("onair_combined_7")] };
+        r.e.onOutputsChanged();
+        verify(sent(r, ": PW_UNHOLD ").length > before);
+        var again = sent(r, ": PW_UNHOLD ").length;
+        r.e._masterWatchTick();                             // and on the slow clock
+        verify(sent(r, ": PW_UNHOLD ").length > again);
+    }
+
+    function test_an_answer_for_a_group_that_is_gone_forgets_nothing() {
+        var memory = '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]';
+        var r = rig([dev(wired), dev(btSink), dev("onair_combined_7")], { combineHeld: memory });
+        activate(r);
+        var ask = lastSent(r, ": PW_UNHOLD ");
+        r.e.combineOutputsDisable();
+        r.e.handleExec(ask, "FREED\tusb_dac\n", "");
+        compare(r.cfg.combineHeld, memory);
+    }
+
+    // An alarm after the group was switched off, or after it parked itself and
+    // the Bluetooth speaker went away: no switch on comes to give the level back.
+    readonly property string lowered: '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]'
+
+    function test_the_speakers_are_at_their_own_level_for_the_alarm_and_no_longer() {
+        var r = rig([dev(wired)], { combineHeld: lowered });
+        r.e.ringOver();
+        compare(sent(r, ": PW_HUSHLEVEL;").length, 0, "a stop with no alarm behind it moved a speaker");
+        r.e.ringLevels();
+        verify(lastSent(r, ": PW_RINGLEVEL;").indexOf("'usb_dac' '6 6' 35 35;") > 0, "the alarm rings at the level the group left behind");
+        r.e.handleExec(lastSent(r, ": PW_RINGLEVEL;"), "", "");
+        compare(r.cfg.combineHeld, lowered, "forgotten: the next evening starts at the alarm's level");
+        compare(sent(r, ": PW_HUSHLEVEL;").length, 0, "turned down while it rings");
+        r.e.ringOver();
+        verify(lastSent(r, ": PW_HUSHLEVEL;").indexOf("'usb_dac' '35 35' 6 6;") > 0, "the alarm's level stays on for the day");
+        r.e.handleExec(lastSent(r, ": PW_HUSHLEVEL;"), "", "");
+        r.e.ringOver();
+        compare(sent(r, ": PW_HUSHLEVEL;").length, 1);
+        compare(r.cfg.combineHeld, lowered);
+    }
+
+    function test_a_speaker_that_turns_up_under_the_alarm_is_raised_too() {
+        var r = rig([dev(wired)], { combineHeld: lowered });
+        r.e.onOutputsChanged();
+        compare(sent(r, ": PW_RINGLEVEL;").length, 0, "raised with no alarm");
+        r.e.ringLevels();
+        var asked = sent(r, ": PW_RINGLEVEL;").length;
+        r.e.onOutputsChanged();
+        compare(sent(r, ": PW_RINGLEVEL;").length, asked + 1);
+        // The sound server can bring it back before the level it had.
+        tryVerify(() => sent(r, ": PW_RINGLEVEL;").length === asked + 2, 2000, "nobody looks again");
+        r.e.ringOver();
+        asked = sent(r, ": PW_RINGLEVEL;").length;
+        r.e.onOutputsChanged();
+        wait(1200);
+        compare(sent(r, ": PW_RINGLEVEL;").length, asked, "raised after the alarm was answered");
+    }
+
+    function test_the_looks_for_a_late_level_come_to_an_end() {
+        var r = rig([dev(wired)], { combineHeld: lowered });
+        r.e.ringLevels();
+        var again = findChild(r.e, "ringAgain");
+        verify(again !== null, "nothing looks again");
+        for (var i = 0; again.running && i < 60; i++) again.triggered();
+        verify(i >= 3 && i <= 10, i);
+        r.e.onOutputsChanged();
+        verify(again.running, "a speaker that comes hours later gets its looks too");
+    }
+
+    // The levels go down in a shell. An alarm at that moment knew no speaker
+    // to raise, and rang at 6 %.
+    function test_an_alarm_on_the_heels_of_the_off_is_heard() {
+        var r = rig([dev(wired), dev(btSink)]);
+        activate(r);
+        var off = offCommand(r);
+        r.e.ringLevels();
+        compare(sent(r, ": PW_RINGLEVEL;").length, 0);
+        r.e.handleExec(off, "HELD\tusb_dac\t35 35\t6 6\n", "");
+        compare(sent(r, ": PW_RINGLEVEL;").length, 1);
+    }
+
+    function test_an_alarm_on_the_heels_of_a_panel_restart_is_heard() {
+        var r = rig([], { combinePrevDefault: "usb_dac", combineMasterPct: 15 });
+        r.e.startup();
+        r.e.ringLevels();
+        r.e.handleExec(lastSent(r, ": PW_COMBINE_CLEAN;"), "HELD\tusb_dac\t35 35\t6 6\n", "");
+        compare(sent(r, ": PW_RINGLEVEL;").length, 1);
+    }
+
+    function test_an_alarm_leaves_the_levels_of_a_playing_group_alone() {
+        var r = rig([dev(wired), dev(btSink), dev("onair_combined_7")], { combineHeld: lowered });
+        activate(r);
+        r.e.ringLevels();
+        r.e.ringOver();
+        compare(sent(r, ": PW_RINGLEVEL;").length + sent(r, ": PW_HUSHLEVEL;").length, 0);
+    }
+
+    // The room stays as loud as the group had it, as with any other off.
+    function test_a_group_switched_off_under_the_alarm_stays_as_loud() {
+        var r = rig([dev(wired), dev(btSink)]);
+        activate(r);
+        r.e.ringLevels();
+        r.e.handleExec(offCommand(r), "HELD\tusb_dac\t35 35\t6 6\n", "");
+        r.e.onOutputsChanged();
+        r.e.ringOver();
+        compare(sent(r, ": PW_RINGLEVEL;").length + sent(r, ": PW_HUSHLEVEL;").length, 0);
+    }
+
+    function test_a_parked_group_switched_off_under_the_alarm_is_still_hushed_after_it() {
+        var r = rig([dev(wired), dev(btSink)]);
+        activate(r);
+        idleRound(r, []);
+        verify(!r.e._combineActive);
+        r.e.handleExec(lastSent(r, ": PW_UNCOMBINE_DONE;"), "HELD\tusb_dac\t35 35\t6 6\n", "");
+        r.e.ringLevels();
+        r.e.combineOutputsDisable();
+        r.e.ringOver();
+        compare(sent(r, ": PW_HUSHLEVEL;").length, 1);
+    }
+
+    // Two shells, and nothing says which ends first.
+    function test_a_raise_that_lands_after_the_stop_is_taken_back() {
+        var r = rig([dev(wired)], { combineHeld: lowered });
+        r.e.ringLevels();
+        r.e.ringOver();
+        compare(sent(r, ": PW_HUSHLEVEL;").length, 1);
+        r.e.handleExec(lastSent(r, ": PW_RINGLEVEL;"), "", "");
+        compare(sent(r, ": PW_HUSHLEVEL;").length, 2);
+        r.e.handleExec(lastSent(r, ": PW_HUSHLEVEL;"), "", "");
+        compare(sent(r, ": PW_HUSHLEVEL;").length, 2);
+    }
+
+    function test_nothing_is_asked_back_while_a_measurement_holds_the_speakers() {
+        var r = rig([dev(wired), dev(btSink)],
+                    { combineHeld: '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]' });
+        activate(r);
+        var held = ["_calibrating", "_verifyPending"];
+        for (var i = 0; i < held.length; i++) {
+            r.e[held[i]] = true;
+            r.e._masterWatchTick();
+            r.e[held[i]] = false;
+        }
+        compare(sent(r, ": PW_UNHOLD ").length, 0);
+    }
+
+    function test_a_restart_files_what_its_sweep_turned_down() {
+        var r = rig([], { combinePrevDefault: "usb_dac", combinePrevOutput: headset,
+                          audioOutputDevice: "onair_combined_7", combineMasterPct: 15 });
+        r.e.startup();
+        compare(r.cfg.audioOutputDevice, headset);
+        compare(r.cfg.combinePrevDefault, "");
+        compare(r.cfg.combinePrevOutput, "");
+        r.e.handleExec(lastSent(r, ": PW_COMBINE_CLEAN;"),
+                       "HELD\tusb_dac\t35 35\t6 6\nHELD\t" + headset + "\t60 60\t9 9\n", "");
+        compare(r.cfg.combineHeld, '[{"sink":"usb_dac","before":"35 35","set":"6 6"},'
+                + '{"sink":"' + headset + '","before":"60 60","set":"9 9"}]');
+        compare(r.cfg.combineMasterPct, 15);
+        verify(lastSent(r, ": PW_PROBE;") !== "");   // the probe still follows
+    }
+
+    // The commands test_level_hold.py runs under sh with a stand-in pactl.
+    function test_the_level_commands_go_out_as_the_stand_ins_read_them() {
+        var cmds = {};
+        function off(cfgProps, before, after) {
+            var r = rig([dev(wired), dev(btSink)], cfgProps);
+            if (before) before(r);
+            activate(r);
+            if (after) after(r);
+            return offCommand(r);
+        }
+        cmds.off = off({});
+        cmds.pinned = off({}, r => { r.cfg.audioOutputDevice = headset; });
+        cmds.ramping = off({ combineMasterPct: 15 }, null, r => { r.e._combineRamping = true; });
+        cmds.checking = off({ combineMasterPct: 15 }, null, r => { r.e._verifyPending = true; });
+        cmds.again = off({ combineHeld: '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]' });
+        var p = picked();
+        var from = p.mock.execLog.length;
+        idleRound(p, []);
+        cmds.park = sent(p, ": PW_UNCOMBINE_DONE;")[0];
+        var d = picked();
+        var at = d.mock.execLog.length;
+        d.e.combineOutputsDisable(true);
+        cmds.logout = d.mock.execLog[at];
+
+        function sweep(cfgProps) {
+            var r = rig([], cfgProps);
+            r.e.startup();
+            return lastSent(r, ": PW_COMBINE_CLEAN;");
+        }
+        var restart = { combinePrevDefault: "usb_dac", combinePrevOutput: headset,
+                        audioOutputDevice: "onair_combined_7", combineMasterPct: 15 };
+        cmds.restart = sweep(restart);
+        cmds.restartAgain = sweep(Object.assign({}, restart, {
+            combineHeld: '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]' }));
+        cmds.restartUnread = sweep({ combinePrevDefault: "usb_dac" });
+
+        function give(shown) {
+            var r = rig([dev(wired), dev(btSink), dev("onair_combined_7")],
+                        { combineHeld: '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]' });
+            activate(r);
+            r.cfg.audioOutputDevice = shown;
+            r.e.onOutputsChanged();
+            return lastSent(r, ": PW_UNHOLD ");
+        }
+        var a = rig([dev(wired)], { combineHeld: '[{"sink":"usb_dac","before":"35 35","set":"6 6"}]' });
+        a.e.ringLevels();
+        cmds.ring = lastSent(a, ": PW_RINGLEVEL;");
+        a.e.ringOver();
+        cmds.hush = lastSent(a, ": PW_HUSHLEVEL;");
+        cmds.give = give("onair_combined_7");
+        cmds.givePinned = give("usb_dac");
+        console.log("ONAIR_LEVEL_DRYRUN " + JSON.stringify(cmds));
     }
     }
 }

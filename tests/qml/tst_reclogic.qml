@@ -361,6 +361,16 @@ TestCase {
         verify(!RecLogic.canRecordUrl(""))
     }
 
+    // The recorder opens a list first, so a station saved as one is its own.
+    function test_a_station_list_address_can_be_asked_of_the_recorder() {
+        verify(RecLogic.canRecordStation("http://s1.radio.ee/list.pls"))
+        verify(RecLogic.canRecordStation("https://s1.radio.ee/list.m3u"))
+        verify(RecLogic.canRecordStation("https://s1.radio.ee/live"))
+        verify(!RecLogic.canRecordStation("http://s1.radio.ee/list.pls\nurl = \"file:///etc/passwd\""))
+        verify(!RecLogic.canRecordStation("file:///home/egon/list.m3u"))
+        verify(!RecLogic.canRecordStation(undefined))
+    }
+
     // The "Max length" box in the settings, read back from its own text.
     function test_typed_minutes_are_read_with_or_without_their_unit() {
         compare(RecLogic.typedMinutes("45", 180), 45)
@@ -455,5 +465,213 @@ TestCase {
         for (var k = 0; k < 5000; k++) many.push({ nextRun: T + 86400000 + k });
         many.push({ nextRun: T + 12 });
         compare(RecLogic.startsWithin(many, T, 30000), 12);
+    }
+
+    // ── where a capture writes and how ────────────────────────────────────
+
+    function test_the_first_go_trusts_the_ending_data() {
+        return [
+            // A wrong label is no reason to leave a right ending.
+            { tag: "AAC ending, row says MP3", url: "http://x/a.aac", label: "mp3", ext: "aac" },
+            { tag: "MP3 ending, row says AAC", url: "http://x/a.MP3?t=1", label: "aac+", ext: "mp3" },
+            { tag: "Ogg ending, row says HE-AAC", url: "http://x/a.ogg", label: "aac+", ext: "ogg" },
+            { tag: "FLAC", url: "http://x/a.flac", label: "", ext: "flac" },
+            { tag: "AACP", url: "http://x/a.aacp", label: "", ext: "aac" },
+            { tag: "no ending", url: "http://x/stream", label: "mp3", ext: "mka" },
+            { tag: "segmented", url: "http://x/a.m3u8", label: "aac", ext: "mka" }
+        ]
+    }
+
+    function test_the_first_go_trusts_the_ending(data) {
+        var p = RecLogic.capturePlan(data.url, data.label, "original", false)
+        compare(p.ext, data.ext)
+        compare(p.args, "-c copy")
+        compare(p.copy, true)
+        compare(p.narrow, data.ext !== "mka")
+        var second = RecLogic.capturePlan(data.url, data.label, "original", true)
+        compare([second.ext, second.args, second.narrow], ["mka", "-c copy", false])
+    }
+
+    function test_a_file_named_opus_holds_opus() {
+        // ffmpeg's Opus muxer takes Vorbis and FLAC too; the filter does not.
+        var p = RecLogic.capturePlan("http://x/a.opus", "ogg", "original", false)
+        compare([p.ext, p.args, p.copy, p.narrow],
+                ["opus", "-c copy -bsf:a opus_metadata", true, true])
+        compare(RecLogic.capturePlan("http://x/a.opus", "", "original", true).args, "-c copy")
+    }
+
+    function test_the_mp3_setting_keeps_what_is_mp3_already_data() {
+        return [
+            { tag: "mp3 ending", url: "http://x/a.mp3", label: "", copied: true },
+            { tag: "mp3 ending, row says AAC", url: "http://x/a.mp3", label: "aac", copied: true },
+            { tag: "row says MP3 behind .aac", url: "http://x/a.aac", label: "mp3", copied: true },
+            { tag: "row says MP3, segmented", url: "http://x/a.m3u8", label: "mp3", copied: true },
+            { tag: "nothing says what it is", url: "http://x/live", label: "UNKNOWN", copied: true },
+            { tag: "no ending, row says AAC", url: "http://x/live", label: "aac+", copied: false },
+            { tag: "no ending, row says OGG", url: "http://x/live", label: "ogg", copied: false },
+            { tag: "AAC ending", url: "http://x/a.aac", label: "", copied: false },
+            { tag: "segmented", url: "http://x/a.m3u8", label: "", copied: false }
+        ]
+    }
+
+    function test_the_mp3_setting_keeps_what_is_mp3_already(data) {
+        var p = RecLogic.capturePlan(data.url, data.label, "mp3", false)
+        compare(p.ext, "mp3")
+        compare(p.args, data.copied ? "-c copy" : "-c:a libmp3lame -q:a 0")
+        compare(p.narrow, data.copied)
+        // What the MP3 container would not take is encoded, never set aside.
+        var second = RecLogic.capturePlan(data.url, data.label, "mp3", true)
+        compare([second.ext, second.args, second.narrow], ["mp3", "-c:a libmp3lame -q:a 0", false])
+    }
+
+    function test_wav_is_decoded_and_has_no_second_go() {
+        var p = RecLogic.capturePlan("http://x/a.mp3", "mp3", "wav", false)
+        compare([p.ext, p.args, p.copy, p.narrow], ["wav", "-c:a pcm_s16le", false, false])
+    }
+
+    function test_a_container_that_refused_is_read_from_ffmpegs_words() {
+        // ffmpeg 9.1 copying AAC into .mp3, and the older wording.
+        var now = "[mp3 @ 0x1] Invalid audio stream. Exactly one MP3 audio stream is required.\n"
+                + "[out#0/mp3 @ 0x2] Could not write header (incorrect codec parameters ?): Invalid argument\n"
+        var old = "Could not write header for output file #0 (incorrect codec parameters ?): Invalid argument\n"
+        verify(RecLogic.refusedContainer("__REC_EMPTY__ rc=234", now))
+        verify(RecLogic.refusedContainer("__REC_EMPTY__ rc=1", old))
+        // The Opus filter turning away Vorbis, and a build without it.
+        verify(RecLogic.refusedContainer("__REC_EMPTY__ rc=234",
+            "[opus_metadata @ 0x1] Codec 'vorbis' (86021) is not supported by the bitstream filter 'opus_metadata'\n"))
+        verify(RecLogic.refusedContainer("__REC_EMPTY__ rc=8", "Unknown bitstream filter opus_metadata\n"))
+        // A file on disk is no refusal, whatever was complained about.
+        verify(!RecLogic.refusedContainer("__REC_DONE__ rc=1 bytes=5000 secs=1", now))
+        // Nothing arrived for another reason: Matroska would end the same way.
+        verify(!RecLogic.refusedContainer("__REC_EMPTY__ rc=1", "curl: (7) Failed to connect"))
+        verify(!RecLogic.refusedContainer("__REC_EMPTY__ rc=1", ""))
+        verify(!RecLogic.refusedContainer("__REC_EMPTY__ rc=1", undefined))
+        verify(!RecLogic.refusedContainer(undefined, now))
+        verify(!RecLogic.refusedContainer("", now))
+    }
+
+    // ── a scheduled recording's front door ────────────────────────────────
+
+    function test_a_door_is_asked_for_one_byte_and_let_go() {
+        var c = RecLogic.doorAskCommand("/run/a.pid", "/run/stop", "1.2", "/run/url", "/run/url-ask");
+        verify(c.indexOf("curl -N -sS -L --http0.9 -K '/run/url-ask' ") !== -1, c);
+        verify(c.indexOf(" --fail --connect-timeout 5 ") !== -1, c);
+        verify(c.indexOf(" --retry") === -1, "a door that fails is not asked again and again");
+        verify(c.indexOf("--kill-after=1 8 sh -c ") !== -1, c);
+        verify(c.indexOf(" | { head -c 1 | wc -c; reader=$(cat '/run/a.pid' 2>/dev/null); ") !== -1, c);
+        // The reader is known by the recording's own file, the one on fd 3.
+        verify(c.indexOf("\"/proc/$reader/fd/3\" -ef '/run/url' ") !== -1, c);
+        verify(c.indexOf("; })\" -gt 0 ] 2>/dev/null") !== -1, c);
+    }
+
+    function test_what_counts_as_a_failed_door_data() {
+        return [
+            { tag: "nothing came", answer: "__REC_EMPTY__ rc=1", fast: true, heard: NaN, failed: true },
+            { tag: "two seconds", answer: "__REC_DONE__ rc=0 bytes=9 secs=2", fast: false, heard: 2, failed: true },
+            { tag: "five seconds", answer: "__REC_DONE__ rc=0 bytes=9 secs=5", fast: false, heard: 5, failed: false },
+            { tag: "a long go", answer: "__REC_DONE__ rc=1 bytes=9 secs=90", fast: false, heard: 90, failed: false },
+            { tag: "no length to go by", answer: "__REC_DONE__ rc=0 bytes=9", fast: false, heard: NaN, failed: false },
+            { tag: "stopped", answer: "__REC_EMPTY__ rc=1", stop: true, fast: true, heard: NaN, failed: false },
+            { tag: "saved", answer: "__REC_DONE__ rc=0 bytes=9 secs=3", ok: true, fast: false, heard: 3, failed: false },
+            { tag: "no ffmpeg", answer: "__NO_FFMPEG__", fast: true, heard: NaN, failed: false },
+            { tag: "no curl", answer: "__NO_CURL__", fast: true, heard: NaN, failed: false },
+            { tag: "no room", answer: "__REC_NOSPACE__", fast: true, heard: NaN, failed: false },
+            { tag: "kept aside", answer: "__REC_KEPT__", fast: true, heard: NaN, failed: false }
+        ];
+    }
+
+    function test_what_counts_as_a_failed_door(data) {
+        compare(RecLogic.doorFailed(data.answer, !!data.stop, !!data.ok, data.fast, data.heard), data.failed);
+    }
+
+    // ── room on disk ──────────────────────────────────────────────────────
+
+    function test_flac_is_known_by_any_sign_of_it() {
+        verify(RecLogic.isLossless("http://x/a.flac", "", ""))
+        verify(RecLogic.isLossless("http://x/live", "flac", ""))
+        verify(RecLogic.isLossless("http://x/flacm", "", ""))
+        verify(RecLogic.isLossless("http://x/live.ogg", "ogg", "ogg-flac"))
+        verify(RecLogic.isLossless("http://x/live", "", "flac"))
+        verify(!RecLogic.isLossless("http://x/a.mp3", "mp3", ""))
+        verify(!RecLogic.isLossless("http://x/a.ogg", "ogg", ""))
+        verify(!RecLogic.isLossless("http://x/live", "", ""))
+        verify(!RecLogic.isLossless("http://x/live", undefined, undefined))
+        // A codec the row or the ending names beats a word in the address.
+        verify(!RecLogic.isLossless("http://x/flac/live", "aac+", ""))
+        verify(!RecLogic.isLossless("http://x/aftershock-flac.aac", "", ""))
+        verify(!RecLogic.isLossless("http://x/not-flac", "AAC", ""))
+        verify(!RecLogic.isLossless("http://x/flac.mp3", "unknown", ""))
+        verify(RecLogic.isLossless("http://x/flac.ogg", "ogg", ""))
+        verify(RecLogic.isLossless("http://x/flac/live.m3u8", "", ""))
+        // What the start read off the stream's own bytes beats a label.
+        verify(!RecLogic.isLossless("http://x/a.flac", "flac", "other"))
+        verify(!RecLogic.isLossless("http://x/flac", "flac", "ogg"))
+    }
+
+    function test_the_room_asked_for_follows_what_is_written() {
+        compare(RecLogic.needKiBPerMinute("mp3", false), 2048)
+        compare(RecLogic.needKiBPerMinute("aac", false), 2048)
+        compare(RecLogic.needKiBPerMinute("mka", false), 2048)
+        compare(RecLogic.needKiBPerMinute("wav", false), 10240)
+        compare(RecLogic.needKiBPerMinute("wav", true), 10240)
+        // 0.12 MB/s measured at 44.1 kHz is 7031 KiB a minute.
+        verify(RecLogic.needKiBPerMinute("flac", false) >= 0.12e6 * 60 / 1024)
+        compare(RecLogic.needKiBPerMinute("ogg", true), RecLogic.needKiBPerMinute("flac", true))
+        compare(RecLogic.needKiBPerMinute("mka", true), RecLogic.needKiBPerMinute("flac", true))
+        compare(RecLogic.needKiBPerMinute("ogg", false), 2048)
+        // CD sound as FLAC ran about 7 MiB a minute.
+        compare(RecLogic.needKiBPerMinute("flac", true), 8192)
+        compare(RecLogic.needKiBPerMinute("ogg", true), 8192)
+        // A rate measured off the station itself goes first, for FLAC.
+        compare(RecLogic.needKiBPerMinute("flac", true, 6100.4), 6101)
+        compare(RecLogic.needKiBPerMinute("mka", true, 29000), 29000)
+        compare(RecLogic.needKiBPerMinute("flac", true, 0), 8192)
+        compare(RecLogic.needKiBPerMinute("flac", true, undefined), 8192)
+        compare(RecLogic.needKiBPerMinute("wav", true, 6100), 10240)
+        compare(RecLogic.needKiBPerMinute("mp3", true, 6100), 2048)
+        compare(RecLogic.needKiBPerMinute("aac", false, 900), 2048)
+        // An hour of CD sound is not refused on a disk with a gibibyte free.
+        verify(60 * RecLogic.needKiBPerMinute("flac", true) < 1048576)
+        // Encoded to MP3, a lossless source is as small as any.
+        compare(RecLogic.needKiBPerMinute("mp3", true), 2048)
+    }
+
+    // ── A FLAC recording is joined into one stream when it ends ───────────
+
+    function test_only_a_file_that_may_hold_flac_is_finished() {
+        var cmd = RecLogic.finishCommand("/ui/flacfinish.py", "/music/REC Radio.ogg");
+        verify(cmd.indexOf(": REC_FINISH; nice -n 10 python3 '/ui/flacfinish.py' '/music/REC Radio.ogg'") === 0);
+        verify(RecLogic.finishCommand("/ui/flacfinish.py", "/music/a.flac") !== "");
+        verify(RecLogic.finishCommand("/ui/flacfinish.py", "/music/a.OGA") !== "");
+        ["mp3", "aac", "opus", "mka", "wav"].forEach(function(ext) {
+            compare(RecLogic.finishCommand("/ui/flacfinish.py", "/music/a." + ext), "", ext);
+        });
+        verify(RecLogic.finishCommand("/ui/flacfinish.py", "/music/it's.ogg")
+               .indexOf("'/music/it'\\''s.ogg'") !== -1);
+    }
+
+    // ── A recording's counter reads the clock ────────────────────────────
+
+    function test_a_recordings_counter_moves_with_the_clock() {
+        var c = RecLogic.countOn(0, 1000000, 1000999);
+        compare(c.seconds, 1);              // a tick a millisecond early
+        c = RecLogic.countOn(c.seconds, c.markMs, 1003200);
+        compare(c.seconds, 3);              // and one that came late
+        compare(c.slept, 0);
+    }
+
+    function test_time_asleep_is_counted_and_told_apart() {
+        var c = RecLogic.countOn(10, 1000000, 1000000 + 3601000);
+        compare(c.seconds, 3611);
+        compare(c.slept, 3601);
+        compare(RecLogic.countOn(10, 1000000, 1060000).slept, 0);
+    }
+
+    function test_a_clock_set_back_never_takes_the_counter_back() {
+        var c = RecLogic.countOn(100, 5000000, 1000000);
+        compare(c.seconds, 100);
+        compare(c.markMs, 1000000);
+        c = RecLogic.countOn(c.seconds, c.markMs, 1002000);
+        compare(c.seconds, 102);
     }
 }

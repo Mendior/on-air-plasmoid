@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Stopping the alarm does not put the speakers back where the evening left them.
+
+history:
+  A speaker at 6 % rang at its own 35 % and stayed there, so the next Play
+  started six times as loud as the evening before.
+
+target:
+  package/contents/ui/AlarmEngine.qml
+
+find:
+  app.sync.ringOver();
+
+replace:
+  void 0;
+
+expect:
+  Killed by
+  tests/qml/tst_alarmengine.qml::test_the_speakers_go_back_when_the_alarm_is_answered.

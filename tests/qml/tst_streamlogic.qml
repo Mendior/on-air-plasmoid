@@ -16,6 +16,25 @@ TestCase {
         return { name: name, url: url, url_resolved: "", bitrate: bitrate }
     }
 
+    function test_the_players_spelling_of_a_saved_address_comes_back_as_saved() {
+        var bbc = "http://x.example/pool/bbc_6music-audio%3d128000.norewind.m3u8"
+        var spaced = "http://x.example/live/Radio%20Metal"
+        for (const saved of [bbc, spaced]) {
+            var played = String(Qt.resolvedUrl(saved))
+            verify(played !== saved, "Qt kept " + saved)
+            compare(StreamLogic.savedSpelling(played, saved), saved)
+            compare(StreamLogic.savedSpelling(Qt.resolvedUrl(saved), saved), saved)
+        }
+    }
+
+    function test_another_address_stays_as_the_player_has_it() {
+        var saved = "http://x.example/live%20one"
+        compare(StreamLogic.savedSpelling("http://x.example/other", saved), "http://x.example/other")
+        compare(StreamLogic.savedSpelling(saved, saved), saved)
+        compare(StreamLogic.savedSpelling("", saved), "")
+        compare(StreamLogic.savedSpelling("http://x.example/other", ""), "http://x.example/other")
+    }
+
     function test_the_host_comes_out_clean() {
         compare(StreamLogic.hostOf("https://radio.example.com:8000/live"), "radio.example.com")
         compare(StreamLogic.hostOf("http://user:pw@radio.example.com/live"), "radio.example.com")

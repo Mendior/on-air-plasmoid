@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Audio running on the clock never ends an outage, so the retry ladder only
+  starts over once the buffer fills.
+
+history:
+  The shipped shape until 2026.46. A station sending 1.6 s ahead reaches
+  BufferedMedia after one to three minutes; after 12 s outages at 20, 60, 140
+  and 280 s the silences grew to 62 and 125 s and the fourth stopped the radio.
+
+target:
+  package/contents/ui/PlayProof.qml
+
+find:
+              if (crossed.steady) proof.app._outageOver()
+
+replace:
+              if (crossed.steady) console.log(crossed)
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_ten_seconds_of_unbroken_audio_end_the_outage.

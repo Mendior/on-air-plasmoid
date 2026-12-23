@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Podcast downloads on My Music opens the show that was left open.
+
+history:
+  The downloads list is hidden while a show's episodes are open, so the
+  shortcut jumped to the Podcasts tab and showed the last feed instead.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                      // An open show or a typed search would cover the downloads
+                      root.podcastEpisodesFor = ""
+
+replace:
+                      // An open show or a typed search would cover the downloads
+                      root.podcastEpisodesFor = root.podcastEpisodesFor
+
+expect:
+  Killed by tests/test_popup_pages.py::test_podcast_downloads_opens_the_downloads.

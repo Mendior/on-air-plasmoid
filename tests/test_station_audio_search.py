@@ -17,6 +17,8 @@ def test_station_audio_search(tmp_path: Path) -> None:
     ui = Path(__file__).resolve().parents[1] / "package/contents/ui"
     (tmp_path / "ui").symlink_to(ui, target_is_directory=True)
     source = (ui / "FullRepresentation.qml").read_text()
+    audition = re.search(r"^    function _isAuditionedStation\(.*?^    \}", (ui / "main.qml").read_text(), re.M | re.S)
+    assert audition
     empty = source.split("id: emptyList", 1)[1].split("visible: ", 1)[1].split("\n                        spacing:", 1)[0]
     more_label = source.index('i18n("Show more results")')
     more_start = source.rindex("PlasmaComponents3.ToolButton {", 0, more_label)
@@ -34,14 +36,19 @@ def test_station_audio_search(tmp_path: Path) -> None:
     song_dialog = source[start:source.index("\n    }", start) + 6]
     song_dialog = song_dialog.replace("LiveSongSearch {", "ARP.LiveSongSearch {")
     closed = next(line for line in source.splitlines() if line.strip().startswith("onSongSearchAvailableChanged:"))
+    result_row = source.split("id: webItem", 1)[1]
+    preview_mark = next(line.strip() for line in result_row.splitlines() if "readonly property bool isPreviewing:" in line)
+    preview_press = next(line.strip() for line in result_row.splitlines() if "Accessible.onPressAction:" in line)
+    toggle = re.search(r"^([ ]+)function togglePreview\(\) \{.*?^\1\}", result_row, re.M | re.S)
+    assert toggle
     shortcut = control('objectName: "extraDirectoryShortcut"', "\n                        PlasmaComponents3.Label {")
     view = source.split("id: stationView", 1)[1]
     margins = view[view.index("leftMargin:"):view.index("model: filteredStationsModel")]
     footer = view.split("footer: Column {", 1)[1]
     footer_size = footer[footer.index("visible:"):footer.index("Item { width: 1;")]
     methods = []
-    for name in ("runWebSearch", "_webAppendResults", "_webMark", "_webFinish", "loadMoreWeb",
-                 "_directoryPage", "_webSinkDead", "_probeKick", "useDirectory"):
+    for name in ("_readStationQuery", "runWebSearch", "_webAppendResults", "_webMark", "_webFinish", "loadMoreWeb",
+                 "_directoryPage", "_webSinkDead", "_probeKick", "useDirectory", "rebuildFilteredModel"):
         body = re.search(rf"^    function {name}\(.*?^    \}}", source, re.M | re.S)
         assert body, name
         methods.append(body[0].replace("Plasmoid.configuration", "options"))
@@ -57,6 +64,7 @@ import QtTest
 import org.kde.plasma.components as PlasmaComponents3
 import org.kde.kirigami as Kirigami
 import "ui/SearchLogic.js" as SearchLogic
+import "ui/ReorderLogic.js" as ReorderLogic
 import "ui/FaviconLogic.js" as FaviconLogic
 import "ui/ViewLogic.js" as ViewLogic
 TestCase {
@@ -85,6 +93,7 @@ TestCase {
     }
     property string webSearchOrder: "votes"
     property string webScopeCc: ""
+    property var _savedSearch: null
     property string webScopeName: ""
     property string _webScopeReleasedFor: ""
     property string _webLastTyped: ""
@@ -108,20 +117,46 @@ TestCase {
     property var reply
     property string history: ""
     property var options: ({showDiscoveryRow:true})
+    Item {
+        id: webItem
+        property var model: ({name:"Slow FM",url:"https://example.org/slow.pls",country:"Finland",cc:"FI"})
+        PREVIEW_MARK
+        PREVIEW_PRESS
+        PREVIEW_TOGGLE
+    }
     ListModel { id: stationsModel }
+    ListModel { id: filteredStationsModel }
+    property string _listed: ""
     ListModel { id: webResultsModel }
+    QtObject {
+        id: listPage
+        property bool simpleView: false
+        property string unavailableUrl: ""
+    }
     DIRECTORY_BUTTON
     DIRECTORY_SHORTCUT
     Timer { id: webSearchDebounce }
     QtObject {
         id: root
         property string searchFilter: "6000+ kb/s"
+        property var favoriteNames: []
+        property bool favoritesOnly: false
         property string downloadDirPath: "/music"
         property string _previewUrl: ""
+        property string _previewSaveUrl: ""
+        property var _lastAudition: null
+        AUDITION_MATCH
         property bool _casting: false
+        property string bigFace: _casting ? "stop" : "play"
+        property bool tsShifted: false
+        property int livePresses: 0
+        function timeshiftBackToLive() { livePresses++; tsShifted = false }
         property var preview: []
-        function previewStation(name, url, favicon, uuid, raw, codec, bitrate) {
-            preview = [name,url,favicon,uuid,raw,codec,bitrate]
+        property int stops: 0
+        function stopWithFade() { stops++; _previewUrl = "" }
+        function previewStation(name, url, favicon, uuid, raw, codec, bitrate, country) {
+            _lastAudition = {name:name,url:url,uuid:uuid}
+            preview = [name,url,favicon,uuid,raw,codec,bitrate,country]
         }
         function _rbFetch(path, ms, receive) { requestPath = path; reply = receive }
     }
@@ -167,7 +202,153 @@ TestCase {
     function row(n, codec, bitrate) {
         return {name:n, codec:codec, bitrate:bitrate, url:"https://example.org/"+n}
     }
+    function test_second_press_cancels_the_preview_while_the_playlist_is_opening() {
+        try {
+            root.preview = []
+            root.stops = 0
+            webItem.Accessible.pressAction()
+            compare(root.preview[1],webItem.model.url)
+            compare(root.preview[7], "Finland")
+            root._previewUrl = webItem.model.url
+            root.bigFace = "stop"
+            verify(webItem.isPreviewing,"An opening result must offer Stop")
+            root.preview = []
+            webItem.Accessible.pressAction()
+            compare(root.stops,1)
+            compare(root.preview.length,0)
+            // A failed preview keeps its address so the user can star it and retry.
+            root._previewUrl = webItem.model.url
+            root.bigFace = "play"
+            verify(!webItem.isPreviewing)
+            webItem.Accessible.pressAction()
+            compare(root.preview[1],webItem.model.url)
+            compare(root.stops,1)
+        } finally {
+            root._previewUrl = ""
+            root.bigFace = Qt.binding(() => root._casting ? "stop" : "play")
+        }
+    }
     function answer(rows) { reply({status:200,responseText:JSON.stringify(rows)}) }
+    function test_one_stream_can_have_two_station_previews() {
+        const keep = webItem.model
+        try {
+            root._previewUrl = keep.url
+            root.bigFace = "stop"
+            root.stops = 0
+            root._lastAudition = {name:"Jazz Tokyo", uuid:"jp"}
+            webItem.model = {name:"Jazz Bogota",url:keep.url,rbUuid:"co"}
+            verify(!webItem.isPreviewing, "Another station on the same stream must offer Preview")
+            webItem.Accessible.pressAction()
+            compare(root.stops,0)
+            compare(root.preview[3],"co")
+            verify(webItem.isPreviewing)
+            webItem.Accessible.pressAction()
+            compare(root.stops,1)
+        } finally {
+            root._previewUrl = ""
+            root._lastAudition = null
+            webItem.model = keep
+            root.bigFace = Qt.binding(() => root._casting ? "stop" : "play")
+        }
+    }
+    function test_shared_stream_does_not_change_a_saved_stations_country() {
+        const previous = root.searchFilter
+        const url = "https://example.org/shared"
+        const other = {name:"Abaco Libros",url:url,stationuuid:"co",country:"Colombia",countrycode:"CO"}
+        try {
+            stationsModel.append({name:"ALR Jazz Radio",hostname:url,uuid:"jp",country:"JP"})
+            root.searchFilter = "Abaco Libros in Colombia"
+            runWebSearch(root.searchFilter)
+            answer([other])
+            rebuildFilteredModel()
+            compare(filteredStationsModel.count,0)
+            compare(webResultsModel.count,1)
+            compare(webResultsModel.get(0).rbUuid,"co")
+        } finally {
+            root.searchFilter = previous
+            stationsModel.clear()
+            _webHeld = []
+            webScopeCc = ""
+        }
+    }
+    function test_shared_stream_keeps_distinct_stations_but_skips_mirror_entries() {
+        const url = "https://example.org/shared"
+        const a = {name:"First Radio",url:url,stationuuid:"a"}
+        const b = {name:"Second Radio",url:url,stationuuid:"b"}
+        const twin = {name:"First Radio",url:"http://example.org/shared/",stationuuid:"other"}
+        runWebSearch("radio")
+        answer([a,b,twin])
+        compare(webResultsModel.count,2)
+        compare(webResultsModel.get(1).rbUuid,"b")
+        _webAppendResults({status:200,responseText:JSON.stringify([a,b,twin])})
+        compare(webResultsModel.count,2)
+    }
+    function test_a_country_suffix_is_not_part_of_the_saved_codec_name() {
+        const previous = root.searchFilter
+        try {
+            stationsModel.append({name:"MP3 Hits",hostname:"https://example.org/hits",country:"FI",codec:"AAC"})
+            stationsModel.append({name:"MP3 Hits UK",hostname:"https://example.org/uk",country:"GB",codec:"AAC"})
+            root.searchFilter = "MP3 Hits in Finland"
+            rebuildFilteredModel()
+            compare(filteredStationsModel.count,1)
+            runWebSearch(root.searchFilter)
+            rebuildFilteredModel()
+            compare(filteredStationsModel.count,1)
+            compare(filteredStationsModel.get(0).name,"MP3 Hits")
+        } finally {
+            root.searchFilter = previous
+            stationsModel.clear()
+            webScopeCc = ""
+        }
+    }
+    function test_directory_scroll_after_saved_rows_appear_and_clear_before_layout() {
+        stationsModel.append(row("Temporary","MP3",128))
+        runWebSearch("6000+ kb/s")
+        answer([])
+        stationsModel.clear()
+        stationView.forceLayout()
+        waitForRendering(stationView)
+        runWebSearch("6000+ kb/s")
+        answer(Array.from({length:14}, (_, i) => row("High"+i,"FLAC",6500)))
+        waitForRendering(stationView)
+        verify(stationView.footerItem.implicitHeight > stationView.height)
+        compare(stationView.bottomMargin,stationView.footerItem.implicitHeight)
+    }
+    function test_open_song_search_with_the_station_query_without_sending_it() {
+        const previous = root.searchFilter
+        try {
+            root.searchFilter = "  Modern Talking  "
+            songSearchAvailable = true
+            findChild(fullRepresentation, "liveSongSearchButton").clicked()
+            tryCompare(songSearch, "opened", true)
+            compare(findChild(songSearch.contentItem, "liveSongQuery").text, "Modern Talking")
+            verify(!songSearch.busy)
+        } finally {
+            songSearchAvailable = false
+            root.searchFilter = previous
+            tryCompare(songSearch, "visible", false)
+        }
+    }
+    function test_a_song_found_on_a_delayed_preview_goes_live() {
+        const match = {name:"Disco",url:"https://example.org/disco",stationuuid:"disco-id"}
+        try {
+            songSearchAvailable = true
+            root._previewUrl = match.url
+            root._lastAudition = {name:match.name,url:match.url,uuid:match.stationuuid}
+            root.bigFace = "pause"
+            root.tsShifted = true
+            songSearch.listen(match,"Modern Talking","Brother Louie")
+            compare(root.livePresses, 1)
+            songSearch.listen(match,"Modern Talking","Brother Louie")
+            compare(root.livePresses, 1)
+        } finally {
+            root._previewUrl = ""
+            root._lastAudition = null
+            root.bigFace = Qt.binding(() => root._casting ? "stop" : "play")
+            root.tsShifted = false
+            songSearchAvailable = false
+        }
+    }
     function test_directory_controls_follow_the_appearance_preference() {
         const selector = findChild(fullRepresentation,"stationDirectoryButton")
         const shortcut = findChild(fullRepresentation,"extraDirectoryShortcut")
@@ -187,9 +368,9 @@ TestCase {
             tryCompare(songSearch, "opened", true)
             verify(songSearch.width > 0 && songSearch.height > 0, "Song search opened at " + songSearch.width + "x" + songSearch.height)
             const match = {name:"Kadi",url:"https://example.org/playlist",url_resolved:"https://example.org/live",
-                           stationuuid:"radio-browser-id",codec:"AAC",bitrate:128}
+                           stationuuid:"radio-browser-id",codec:"AAC",bitrate:128,countrycode:"EE"}
             songSearch.listen(match,"Artist","Song")
-            compare(root.preview,["Kadi","https://example.org/live","","radio-browser-id","https://example.org/playlist","AAC",128])
+            compare(root.preview,["Kadi","https://example.org/live","","radio-browser-id","https://example.org/playlist","AAC",128,"EE"])
             root.preview = []
             root._previewUrl = match.url_resolved
             root._casting = true
@@ -473,6 +654,129 @@ TestCase {
         compare(webResultsModel.count,26)
         verify(!_webPage.more)
     }
+    function test_similar_results_leave_out_the_failed_stream() {
+        const before = root.searchFilter
+        try {
+            stationsModel.clear()
+            stationsModel.append({name:"Deep House Lounge",hostname:"https://radio.example/gone"})
+            stationsModel.append({name:"Deep House Radio",hostname:"https://radio.example/heard"})
+            root.searchFilter = "deep house"
+            listPage.unavailableUrl = "https://radio.example/gone"
+            rebuildFilteredModel()
+            compare(filteredStationsModel.count, 1)
+            compare(filteredStationsModel.get(0).originalIndex, 1)
+            listPage.unavailableUrl = ""
+            rebuildFilteredModel()
+            compare(filteredStationsModel.count, 2)
+        } finally {
+            listPage.unavailableUrl = ""
+            stationsModel.clear()
+            root.searchFilter = before
+        }
+    }
+
+    function test_saved_stations_use_the_country_and_remaining_words_data() {
+        return [
+            {tag:"country", query:"Finland", names:["Helsinki Jazz","Turku Talk"], legacy:true},
+            {tag:"name and country", query:"Jazz in Finland", names:["Helsinki Jazz"]},
+            {tag:"rate and country", query:"320 kb/s in Finland", names:["Helsinki Jazz"]},
+            {tag:"name, rate and country", query:"Jazz 320 kb/s in Finland", names:["Helsinki Jazz"]}
+        ]
+    }
+    function test_saved_stations_use_the_country_and_remaining_words(data) {
+        const previous = root.searchFilter
+        try {
+            _webHeld = []
+            for (const [name, country, rate] of [["Finland Music","DE",320], ["Helsinki Jazz","Finland",320],
+                                                 ["Turku Talk","fi",128], ["Berlin Jazz","DE",320], ["Legacy","",0]])
+                stationsModel.append({name:name, hostname:"https://example.org/"+name, country:country, bitrate:rate})
+            root.searchFilter = data.query
+            const names = () => Array.from({length:filteredStationsModel.count}, (_, i) => filteredStationsModel.get(i).name)
+            rebuildFilteredModel()
+            compare(names(),data.names,"During the typing delay")
+            runWebSearch(data.query)
+            verify(requestPath.includes("countrycode=FI"), requestPath)
+            rebuildFilteredModel()
+            compare(names(),data.names)
+            if (data.legacy) {
+                answer([row("Legacy","MP3",320)])
+                rebuildFilteredModel()
+                compare(names(),data.names.concat(["Legacy"]))
+            }
+            if (data.query === "Jazz in Finland") {
+                webScopeCc = ""
+                runWebSearch(data.query,true)
+                verify(!requestPath.includes("countrycode="), requestPath)
+                rebuildFilteredModel()
+                compare(names(),["Helsinki Jazz","Berlin Jazz"])
+                root.searchFilter = "Turku"
+                rebuildFilteredModel()
+                compare(names(),["Turku Talk"])
+            }
+        } finally {
+            stationsModel.clear()
+            root.searchFilter = previous
+            webScopeCc = ""
+            _webHeld = []
+            _webScopeReleasedFor = ""
+        }
+    }
+    function test_pinned_country_applies_to_saved_bitrate_results() {
+        const previous = root.searchFilter
+        try {
+            for (const [name, country, rate] of [["Helsinki", "Finland", 320], ["Turku", "fi", 320],
+                                                  ["Berlin", "Germany", 320], ["Legacy", "", 0], ["Talk", "FI", 96]])
+                stationsModel.append({name:name, hostname:"https://example.org/"+name, country:country, bitrate:rate})
+            root.searchFilter = "320 kb/s"
+            webScopeCc = "FI"
+            runWebSearch(root.searchFilter)
+            verify(requestPath.includes("countrycode=FI"))
+            rebuildFilteredModel()
+            compare(filteredStationsModel.count,2)
+            compare(filteredStationsModel.get(0).name,"Helsinki")
+            compare(filteredStationsModel.get(1).originalIndex,1)
+            answer([])
+            compare(webScopeCc, "FI", "Saved Finnish stations already match the pinned search")
+            runWebSearch(root.searchFilter)
+            answer([row("Legacy","MP3",320)])
+            rebuildFilteredModel()
+            compare(filteredStationsModel.count,3)
+            compare(filteredStationsModel.get(2).name,"Legacy")
+            root.favoriteNames = ["Berlin", "Turku"]
+            root.favoritesOnly = true
+            rebuildFilteredModel()
+            compare(filteredStationsModel.count,1)
+            compare(filteredStationsModel.get(0).name,"Turku")
+            root.favoritesOnly = false
+            options = {showDiscoveryRow:false}
+            runWebSearch(root.searchFilter)
+            verify(!requestPath.includes("countrycode="))
+            rebuildFilteredModel()
+            compare(filteredStationsModel.get(2).name,"Berlin")
+            options = {showDiscoveryRow:true}
+            webScopeCc = ""
+            runWebSearch(root.searchFilter, true)
+            verify(!requestPath.includes("countrycode="))
+            rebuildFilteredModel()
+            compare(filteredStationsModel.count,3)
+            compare(filteredStationsModel.get(2).name,"Berlin")
+            root.searchFilter = "640 kb/s"
+            webScopeCc = "FI"
+            runWebSearch(root.searchFilter)
+            rebuildFilteredModel()
+            compare(filteredStationsModel.count,0)
+            answer([])
+            compare(webScopeCc,"")
+            verify(!requestPath.includes("countrycode="), requestPath)
+        } finally {
+            stationsModel.clear()
+            root.searchFilter = previous
+            root.favoriteNames = []
+            root.favoritesOnly = false
+            options = {showDiscoveryRow:true}
+            webScopeCc = ""
+        }
+    }
     function test_high_rate_and_switch_back_to_a_name() {
         runWebSearch("6000+ kb/s")
         verify(requestPath.includes("bitrateMin=6000"), requestPath)
@@ -521,6 +825,9 @@ TestCase {
     qml = qml.replace("EMPTY_BINDING", empty).replace("MORE_BUTTON", more_button)
     qml = qml.replace("DIRECTORY_BUTTON", directory_button).replace("DIRECTORY_SHORTCUT", shortcut)
     qml = qml.replace("SONG_DIALOG", song_dialog).replace("SONG_CLOSED", closed)
+    qml = qml.replace("AUDITION_MATCH", audition[0])
+    qml = qml.replace("PREVIEW_MARK", preview_mark).replace("PREVIEW_PRESS", preview_press)
+    qml = qml.replace("PREVIEW_TOGGLE", toggle[0])
     qml = qml.replace("LIST_MARGINS", margins).replace("FOOTER_SIZE", footer_size)
     (tmp_path / "tst_directory.qml").write_text(qml.rstrip()[:-1]
                                                + "\n".join(methods) + "\n}\n")

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The seconds the machine slept are named in the saved toast as if the file
+  held them.
+
+history:
+  A capture frozen with the machine holds nothing from the night. The verdict
+  and the toast speak of the file.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              var recHeard = recCapturedSec - _recCapturedSlept;
+
+replace:
+              var recHeard = recCapturedSec;
+
+expect:
+  Killed by
+  tests/qml/tst_recordingengine.qml::test_the_file_is_not_said_to_hold_what_was_slept_through.

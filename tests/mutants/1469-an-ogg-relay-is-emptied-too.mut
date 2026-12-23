@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A song station on the relay forgets what was heard as well.
+
+history:
+  Its tap takes a new player at every song, and that one may still ask for
+  the last song's end.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  forgets = isRelay === true && cfg.timeshiftEnabled !== true && StreamLogic.streamFormat(url, true) === "hls";
+
+replace:
+  forgets = isRelay === true && cfg.timeshiftEnabled !== true;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_an_ogg_relay_keeps_its_file_with_the_buffer_off.

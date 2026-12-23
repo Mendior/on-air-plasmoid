@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station removed from the list while a device plays it keeps playing there.
+
+history:
+  Deleting the station that sounds on this computer stops it. The cast road had
+  no such question, and a Chromecast went on with a station the listener had
+  just thrown away.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (cast.gone) { if (!_lookingUp) _orderSpent();
+
+replace:
+  if (cast.gone && false) { if (!_lookingUp) _orderSpent();
+
+expect:
+  Killed by tests/test_settings_apply.py::test_apply_keeps_the_station_on_the_air.
+  Line-neutral.

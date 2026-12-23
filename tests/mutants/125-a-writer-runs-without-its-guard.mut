@@ -15,7 +15,8 @@ target:
   package/contents/ui/TimeshiftLogic.js
 
 find:
-          + (o.guardPath ? "bash " + q(o.guardPath) + " watch \"$$\" \"$PPID\" \"$pid\" >/dev/null 2>&1 & " : "")
+          + (o.guardPath ? "bash " + q(o.guardPath) + " watch \"$$\" \"$PPID\" \"$pid\"" + floor.args
+                           + " >/dev/null 2>&1 & " : "")
 
 replace:
           + ""

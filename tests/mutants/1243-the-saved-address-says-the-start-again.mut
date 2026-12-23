@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A programme that goes round a failed door says twice that it started.
+
+history:
+  One programme is one recording to the listener: the door's go is already
+  announced by the time it turns out to be down.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          var told = scheduled && _recStartTold !== "" && _recStartTold === _recActiveSchedKey;
+
+replace:
+          var told = false;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_door_that_failed_hands_over_at_once_and_without_a_word
+  and tests/test_recording_door.py. Line-neutral.

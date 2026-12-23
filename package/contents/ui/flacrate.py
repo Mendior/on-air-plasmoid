@@ -123,6 +123,41 @@ def _chain_head(fd: int, high: int, serial: bytes) -> bytes:
     return b""
 
 
+def comment_packet(fd: int, start: int) -> bytes:
+    """The comment block of the FLAC chain whose identification page is at
+    start. Empty unless every page up to it is there and checks out, so a
+    buffer that no longer holds that place names nothing."""
+    head = os.pread(fd, 79, start)
+    if not _ogg_flac_format(head)[0]:
+        return b""
+    # A cover makes this megabytes, added 255 bytes at a time: bytes would be
+    # copied whole for every one of those.
+    at, sequence, packet = start + len(head), 1, bytearray()
+    while at - start < 4 * 1024 * 1024:  # a comment with a picture in it spans pages
+        page = os.pread(fd, _MAX_PAGE, at)
+        if (len(page) < 27 or page[:5] != b"OggS\x00" or page[14:18] != head[14:18]
+                or int.from_bytes(page[18:22], "little") != sequence):
+            break
+        data = 27 + page[26]
+        laces = page[27:data]
+        end = data + sum(laces)
+        if len(page) < end or not _ogg_checksum_ok(page[:end]):
+            break
+        for lace in laces:
+            packet += page[data:data + lace]
+            data += lace
+            if lace < 255:
+                # Metadata block type 4 is the comment. The block marked last,
+                # or an audio frame, both with the top bit set, ends the search.
+                if packet and packet[0] & 0x7f == 4:
+                    return bytes(packet)
+                if not packet or packet[0] & 0x80:
+                    return b""
+                packet.clear()
+        at, sequence = at + end, sequence + 1
+    return b""
+
+
 def bitrate(fd: int, start: int, blob: bytes) -> int:
     """Measure encoded FLAC frames in the relay's already-read Ogg tail."""
     head = b""

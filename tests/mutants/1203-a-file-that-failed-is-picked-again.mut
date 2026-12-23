@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Continuous listening picks a download that failed to play a moment ago.
+
+history:
+  Two broken downloads of one show started each other in turns for as long as
+  they were let.
+
+target:
+  package/contents/ui/PodcastLogic.js
+
+find:
+          if (broken && broken[historyKey(e.key, feed)] !== undefined) continue
+
+replace:
+          if (false) continue
+
+expect:
+  Killed by tests/test_up_next.py::test_up_next and
+  tests/qml/tst_podcastlogic.qml::test_next_unplayed_passes_a_file_that_failed_to_play.

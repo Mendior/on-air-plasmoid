@@ -14,11 +14,29 @@
 .pragma library
 .import "HealLogic.js" as HealLogic
 .import "FaviconLogic.js" as FaviconLogic
+.import "SearchLogic.js" as SearchLogic
 
 var MAX_ADDR = 2048;
 // Imported display fields and the number of rows have separate limits.
 var IMPORT_ROWS = 500;
 var IMPORT_FIELD = 500;
+
+// Return the original settings verbatim unless a former default has a new directory record.
+function updatedDirectoryRecords(text) {
+    const retired = "b7da048a-bc9b-4493-afd8-172ff13c80e1";
+    if (typeof text !== "string" || !text.toLowerCase().includes(retired)) return text;
+    let rows;
+    try { rows = JSON.parse(text); } catch (e) { return text; }
+    if (!Array.isArray(rows)) return text;
+    let changed = false;
+    for (const row of rows) {
+        if (row?.hostname !== "https://icecast.walmradio.com:8443/christmas"
+            || typeof row.uuid !== "string" || row.uuid.toLowerCase() !== retired) continue;
+        row.uuid = "6675d9a2-382f-46c3-a894-ada62e688ddc";
+        changed = true;
+    }
+    return changed ? JSON.stringify(rows) : text;
+}
 
 // Contract: the address as a trimmed string when it is http(s) and at most
 // MAX_ADDR long, else "". null, numbers and objects are answered, never
@@ -55,6 +73,31 @@ function stationAddress(value) {
     return "";
 }
 
+// Why the Add/Edit dialog does not offer OK: "badaddress", "listed", "name",
+// "noaddress", or "" when it does. What was typed wrong comes before what is
+// still missing. rows is the list, editing the row the dialog edits (-1 when
+// adding) and opened the address that row showed when the dialog opened: a row
+// may keep an address it shares with another. Listed means what the Search
+// page means by it (SearchLogic.knownStationAt).
+function formProblem(name, typed, rows, editing, opened) {
+    var text = String(typed).trim();
+    var address = stationAddress(text);
+    if (text !== "" && address === "") return "badaddress";
+    if (address !== "" && HealLogic.addrKey(address) !== HealLogic.addrKey(opened)) {
+        var others = rows.filter(function(row, i) { return i !== editing; });
+        if (SearchLogic.knownStationAt(others, {url_resolved: address}) !== -1) return "listed";
+    }
+    if (String(name).trim() === "") return "name";
+    return address === "" ? "noaddress" : "";
+}
+
+// A station's name inside an action's text. Qt takes "&x" there for an Alt+X
+// shortcut, so Alt+B pressed a row button of "R&B Hits". The zero-width space
+// after "&" is not printable: no shortcut, and nothing extra is seen or read.
+function inActionText(name) {
+    return String(name).replace(/&/g, "&\u200B");
+}
+
 // Contract: a copy of the row with prev as a cleanAddr string, "" when it
 // names the row's own hostname (HealLogic.addrKey). Anything that is not an
 // object comes back as it went in.
@@ -65,6 +108,18 @@ function normalize(row) {
     out.prev = cleanAddr(row.prev);
     if (HealLogic.addrKey(out.prev) === HealLogic.addrKey(row.hostname)) out.prev = "";
     return out;
+}
+
+// Two saved channels can share a stream address, and a listener can replace
+// a channel while its logo request is in flight.
+function logoKey(row) {
+    return JSON.stringify([row.hostname || "", row.name || "", row.uuid || ""]);
+}
+
+function logoRecord(rows, uuid) {
+    if (!Array.isArray(rows) || typeof uuid !== "string" || uuid === "") return null;
+    const wanted = uuid.toLowerCase();
+    return rows.find(row => typeof row?.stationuuid === "string" && row.stationuuid.toLowerCase() === wanted) || null;
 }
 
 // The row an Edit dialog was opened on, found again when it is accepted.
@@ -192,6 +247,29 @@ function importedRows(parsed) {
 function importLeftOut(parsed, rows) {
     if (!Array.isArray(parsed) || !Array.isArray(rows)) return 0;
     return Math.max(0, parsed.length - rows.length);
+}
+
+// The station list written to a file in as many commands as it takes. One
+// command is one argument to the shell, which holds about 128 KiB, and a few
+// hundred stations with logos are more than that. The pieces go into a file
+// beside the target, which takes its place only once they are all in.
+// Contract: run them in order and stop at the first that fails; the last one
+// prints the file back.
+function exportCommands(text, path, quote, run) {
+    var tmp = quote(path + ".tmp")
+    var pieces = []
+    for (var at = 0; at < text.length;) {
+        var end = Math.min(at + 1000, text.length)
+        // Half a surrogate pair would reach the shell as another character.
+        if ((text.charCodeAt(end - 1) & 0xFC00) === 0xD800) end++
+        pieces.push(" " + quote(text.substring(at, end)))
+        at = end
+    }
+    return [": > " + tmp]
+        .concat(FaviconLogic._commands("printf %s", pieces, " >> " + tmp),
+                ["mv " + tmp + " " + quote(path) + " && cat " + quote(path)])
+        // Numbered: a command still connected is not run a second time.
+        .map(function(command, i) { return ": EXPORT " + run + "." + i + "; " + command })
 }
 
 // Text and numbers as text, cut at IMPORT_FIELD; anything else is "".

@@ -558,6 +558,17 @@ TestCase {
         verify(PL.silenceAt(null, 11.0, 0.25) === null)
     }
 
+    function test_the_alarm_and_continuous_play_only_skip_episodes_heard_in_this_show() {
+        var led = { "first": { feed: "F", key: "1", at: 1 },
+                    "second": { feed: "F", key: "2", at: 2 } }
+        var heard = {}
+        heard[PL.historyKey("1", "G")] = 5
+        heard[PL.historyKey("2", "F")] = 6
+        compare(PL.nextUnplayed(led, "F", heard, ""), "first")
+        compare(PL.newestForAlarm(led, "F", heard), "first")
+        compare(PL.cleanCandidates(led, { "1": 10 }, Date.now(), 10, 3).length, 0)
+    }
+
     function test_next_unplayed_plays_the_serial_forward() {
         var led = {
             "a.mp3": { key: "k1", feed: "F", at: 100 },
@@ -565,11 +576,27 @@ TestCase {
             "c.mp3": { key: "k3", feed: "F", at: 300 },
             "x.mp3": { key: "k9", feed: "OTHER", at: 50 }
         }
-        var played = { k1: 1 }
+        var played = {}
+        played[PL.historyKey("k1", "F")] = 1
         // oldest unplayed of the SAME show, never the one that just ended
         compare(PL.nextUnplayed(led, "F", played, "k2"), "c.mp3")
         compare(PL.nextUnplayed(led, "F", played, "k3"), "b.mp3")
-        compare(PL.nextUnplayed(led, "F", { k1:1, k2:1, k3:1 }, ""), "")
+        played[PL.historyKey("k2", "F")] = 1
+        played[PL.historyKey("k3", "F")] = 1
+        compare(PL.nextUnplayed(led, "F", played, ""), "")
+    }
+
+    function test_next_unplayed_passes_a_file_that_failed_to_play() {
+        var led = {
+            "a.mp3": { key: "k1", feed: "F", at: 100 },
+            "b.mp3": { key: "k2", feed: "F", at: 200 }
+        }
+        var broken = {}
+        broken[PL.historyKey("k1", "G")] = true     // another show's, same guid
+        compare(PL.nextUnplayed(led, "F", {}, "", broken), "a.mp3")
+        broken[PL.historyKey("k1", "F")] = true
+        compare(PL.nextUnplayed(led, "F", {}, "", broken), "b.mp3")
+        compare(PL.nextUnplayed(led, "F", {}, "k2", broken), "")
     }
 
     function test_alarm_prefers_unplayed_then_newest() {
@@ -578,9 +605,12 @@ TestCase {
             "new.mp3": { key: "k2", feed: "F", at: 200 }
         }
         compare(PL.newestForAlarm(led, "F", {}), "new.mp3")
-        compare(PL.newestForAlarm(led, "F", { k2: 1 }), "old.mp3")
+        var heard = {}
+        heard[PL.historyKey("k2", "F")] = 1
+        compare(PL.newestForAlarm(led, "F", heard), "old.mp3")
         // everything heard -> newest anyway (re-listen beats a chime)
-        compare(PL.newestForAlarm(led, "F", { k1: 1, k2: 1 }), "new.mp3")
+        heard[PL.historyKey("k1", "F")] = 1
+        compare(PL.newestForAlarm(led, "F", heard), "new.mp3")
         compare(PL.newestForAlarm(led, "G", {}), "")
     }
 
@@ -590,7 +620,7 @@ TestCase {
         // 12 downloads in one show, the 11 oldest played long ago
         for (var i = 0; i < 12; i++) {
             led["e" + i + ".mp3"] = { key: "k" + i, feed: "F", at: now - (12 - i) * 5 * 24 * 3600 * 1000 }
-            if (i < 11) played["k" + i] = 1
+            if (i < 11) played[PL.historyKey("k" + i, "F")] = 1
         }
         var out = PL.cleanCandidates(led, played, now, 10, 3)
         // the unplayed newest survives every rule
@@ -599,11 +629,13 @@ TestCase {
         verify(out.indexOf("e0.mp3") !== -1)
         // fresh played stays under both rules
         var led2 = { "f.mp3": { key: "kf", feed: "F", at: now - 1000 } }
-        compare(PL.cleanCandidates(led2, { kf: 1 }, now, 10, 3).length, 0)
+        played[PL.historyKey("kf", "F")] = 1
+        compare(PL.cleanCandidates(led2, played, now, 10, 3).length, 0)
         // The newest file of a show is untouchable even when played and
         // ancient — the podcast alarm's re-listen fallback stands on it.
         var led3 = { "only.mp3": { key: "ko", feed: "W", at: now - 30 * 24 * 3600 * 1000 } }
-        compare(PL.cleanCandidates(led3, { ko: 1 }, now, 10, 3).length, 0)
+        played[PL.historyKey("ko", "W")] = 1
+        compare(PL.cleanCandidates(led3, played, now, 10, 3).length, 0)
     }
 
     function test_feed_key_sees_through_the_coats() {
@@ -1114,6 +1146,29 @@ TestCase {
         // A well-formed reply without the list still came from the directory.
         compare(PL.directoryAnswer(200, '{"status":0,"msg":"nothing"}', "data"), [])
         compare(PL.directoryAnswer(200, '{"error":"x"}', ""), [])
+    }
+
+    // Up next after a run that heard nothing: what was taken off its head
+    // goes back ahead of what is left, in the order it was in.
+    function test_up_next_puts_back_what_was_taken() {
+        var e = k => ({key: k, feed: "http://cast.example/rss"})
+        var keys = list => list.map(x => x.key)
+        compare(keys(PL.upNextPutBack([e("a"), e("b")], [e("c")])), ["a", "b", "c"])
+        compare(keys(PL.upNextPutBack([e("a")], [])), ["a"])
+        compare(keys(PL.upNextPutBack([], [e("c")])), ["c"])
+        // Queued again while the run was failing: listed once.
+        compare(keys(PL.upNextPutBack([e("a"), e("b")], [e("a"), e("d")])), ["a", "b", "d"])
+        // The same key under another show is another episode.
+        compare(PL.upNextPutBack([e("a")], [{key: "a", feed: "http://other.example/rss"}]).length, 2)
+    }
+
+    // A full queue sheds its oldest pick, as upNextAdd has it.
+    function test_up_next_put_back_stays_inside_the_cap() {
+        var list = n => Array.from({length: n}, (x, i) => ({key: "k" + i, feed: "f"}))
+        var back = PL.upNextPutBack(list(50), [{key: "new", feed: "f"}])
+        compare(back.length, 50)
+        compare(back[0].key, "k1")
+        compare(back[49].key, "new")
     }
 
     function test_an_answer_carries_its_rows() {

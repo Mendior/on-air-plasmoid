@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The relay cannot recover a blocked preview if the decoder reports its format first.
+
+history:
+  Qt identified Ogg FLAC before the format probe finished. When the first
+  track ended the preview stayed silent through the cooldown, even after
+  its writer could have connected again.
+
+target:
+  package/contents/ui/StreamKind.qml
+
+find:
+              if (kind._guardedPreview) kind._blockedGen = kind.app._icyUrlGen;
+
+replace:
+              if (kind._guardedPreview && kind._probeAllowsRetry) kind._blockedGen = kind.app._icyUrlGen;
+
+expect:
+  Killed by tests/qml/tst_streamkind.qml::test_blocked_format_hints_wait_for_decoder_probe_and_stall.

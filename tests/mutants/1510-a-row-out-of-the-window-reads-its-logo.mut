@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A row that was scrolled away still reads the logo it asked for.
+
+history:
+  Once through 400 stations wrote about a hundred "invalid context" lines into
+  the journal.
+
+target:
+  package/contents/ui/LogoInk.qml
+
+find:
+  if (!asker || !asker.Window.window || asked !== asker._asked) return
+
+replace:
+  if (!asker || asked !== asker._asked) return
+
+expect:
+  Killed by
+  tests/test_list_logos.py::test_a_row_scrolled_away_while_its_logo_is_read_leaves_no_errors.

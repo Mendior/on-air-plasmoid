@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The wake-up's start is taken for a tap on the row of the episode that plays.
+
+history:
+  A tap on what plays is its pause, so the alarm paused the very episode it was to
+  wake with.
+
+target:
+  package/contents/ui/TransportLogic.js
+
+find:
+      return same === true && alarmFiring !== true && (playing === true || pausedFile === true);
+
+replace:
+      return same === true && (playing === true || (pausedFile === true && alarmFiring !== true));
+
+expect:
+  Killed by tests/test_up_next.py::test_up_next, in test_the_alarm_starts_its_episode_whatever_it_finds,
+  and by tests/qml/tst_transportlogic.qml.

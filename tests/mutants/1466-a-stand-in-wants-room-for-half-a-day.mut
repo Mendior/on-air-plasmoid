@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station without a pause buffer asks for the room of a twelve-hour one.
+
+history:
+  The player's place on the disk stays under 16 MB, and a listener with
+  little room lost the station to the direct player.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  TimeshiftLogic.preflightKiB(forgets ? 5 : windowMin, 
+
+replace:
+  TimeshiftLogic.preflightKiB(windowMin, 
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_stand_in_writer_lasts_half_a_day.

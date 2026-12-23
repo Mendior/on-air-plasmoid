@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A name in the 4 MB window is believed even when no song starts in it.
+
+history:
+  The window can begin inside a song's cover picture. The title behind the
+  picture is in it and the artist in front of it is not, so a FLAC station was
+  named by the title alone until the title had left the window too.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+              if not title or b"\x7fFLAC" not in blob:
+
+replace:
+              if not title:
+
+expect:
+  Killed by tests/test_reader_flac_title.py::test_a_window_that_begins_inside_the_comment_gives_no_half_name.
+  Line-neutral.

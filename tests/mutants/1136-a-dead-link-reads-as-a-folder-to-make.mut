@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The folder check walks past a symlink that points nowhere.
+
+history:
+  mkdir cannot make a folder where a dead link already stands, so the walk up
+  has to stop at it.
+
+target:
+  package/contents/ui/PathLogic.js
+
+find:
+  while [ ! -e \"$d\" ] && [ ! -L \"$d\" ]; do
+
+replace:
+  while [ ! -e \"$d\" ]; do
+
+expect:
+  Killed by tests/test_folder_check.py.

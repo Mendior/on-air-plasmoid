@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The same command asked twice runs twice.
+
+history:
+  One DataSource ran a command that was already connected once.
+
+target:
+  package/contents/ui/CommandRunner.qml
+
+find:
+          if (!cmd || _engines[cmd]) return
+
+replace:
+          if (!cmd) return
+
+expect:
+  Killed by tests/test_command_runner.py::test_the_runner_keeps_its_contract, in
+  test_a_command_still_running_is_not_started_again.

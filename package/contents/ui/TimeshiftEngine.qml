@@ -7,9 +7,11 @@ import QtQuick
 import QtCore as Core
 
 import "PathLogic.js" as PathLogic
+import "KindLogic.js" as KindLogic
 import "TimeshiftLogic.js" as TimeshiftLogic
 import "StreamLogic.js" as StreamLogic
 import "SlideLogic.js" as SlideLogic
+import "StandLogic.js" as StandLogic
 
 // Pausing live radio, as a state machine and nothing else. A background
 // writer (curl|ffmpeg, built in TimeshiftLogic) copies the stream into a
@@ -28,6 +30,7 @@ Item {
     // tsServeScriptPath() — where the tap's python lives on disk
     // _previewUrl — the search result being auditioned, "" for a saved station
     // _orderGiven() — the standing order is up again, dated now
+    // _liftOwnMute() — a press of the listener's own ends their mute
     required property var app
     // timeshiftEnabled (bool), timeshiftWindowMin (int)
     required property var cfg
@@ -55,6 +58,15 @@ Item {
     // The loopback tap answered on its port — the player may connect.
     property bool serveUp: false
     property bool waitingForTap: false
+    // A spent tap is being replaced. Should the new one come to nothing, the
+    // direct stream is owed as at a first start. It is no start of its own:
+    // refreshServer reads waitingForTap, and a press in that third of a
+    // second stopped the station it meant to play.
+    property bool directOwed: false
+    // The player had nothing else to hear when this tap came up. A rescue's
+    // tap is not awaited: its player sits wedged on the direct stream, and
+    // sending it back there would be no rescue.
+    property bool _tapAwaited: false
     // Known only from the tap's UP ack: the kernel assigns the port at
     // bind. (An early scheme derived one from the global exec counter,
     // which every metadata poll advances — the 180-slot range recycled
@@ -76,6 +88,15 @@ Item {
     // a bounded number of quiet re-arms keeps the music going; past the
     // cap the stream itself is the problem and the heal road owns it.
     property int _relayRestarts: 0
+    // A frozen sound server pins Qt's position even while the station
+    // keeps filling the buffer. Check it off the panel's thread.
+    property int outputTimeout: -1
+    function probeOutput() {
+        outputTimeout = -1;   // the numbers come round, so an old verdict must not answer for this check
+        const seq = app.nextSeq("audio");
+        app.exec(": TS_AUDIO; timeout 2 pactl info >/dev/null 2>&1 # " + seq);
+        return seq;
+    }
     Timer {
         id: relayRestartDecay
         interval: 60000
@@ -167,6 +188,9 @@ Item {
     property string streamUrl: ""
     property string stationName: ""
     property string bufPath: ""
+    // This arm's tap takes off the disk what the player has been sent, so
+    // nobody can go back in its buffer, not even once the setting is on.
+    property bool forgets: false
     property string pidPath: ""
     property string cfgFilePath: ""
     // Where a pause parked, in file-ms; -1 = nothing parked.
@@ -183,6 +207,12 @@ Item {
     // seven arms in a row left their url files orphaned before the writer
     // ever ran once.
     property int _armSeq: -1
+
+    // KiB a minute each address's buffers were seen to write this session,
+    // for the disk check of its next arm. _arms holds the writers that have
+    // not reported yet, by arm number: a retired one still has a say.
+    property var _rateKiB: ({})
+    property var _arms: ({})
 
     // The writer's guard and the startup sweep (tsguard.sh) live beside this
     // file. A path is not a touch on the world, so it is not the facade's.
@@ -298,6 +328,7 @@ Item {
     function armCommon(url, name, nowMs, isRelay) {
         // The previous station's writer dies first — re-arming with only a
         // state reset would leave its ffmpeg copying a stream nobody plays.
+        var retiring = _retiring();
         disarm();
         if (!isRelay && cfg.timeshiftEnabled !== true) return false;
         if (!TimeshiftLogic.canTimeshift(url)) return false;
@@ -318,9 +349,7 @@ Item {
         // (issue #11, measured live against the reporter's station —
         // "Unsupported codec id in stream 0", rc 234, 0 bytes; the same
         // stream into an .mka shell wrote 131 KB in eight seconds).
-        // Matroska holds every codec either road can meet, so the relay
-        // trusts it for anything that is not known to be Ogg-family.
-        var ext = isRelay ? (relayOggFamily ? "ogg" : "mka")
+        var ext = isRelay ? TimeshiftLogic.relayExtension(url, relayOggFamily)
                           : TimeshiftLogic.bufferExtension(url);
         // A plain arm that may be MP3 or AAC gets the writer that looks at
         // the stream before it cuts; until that writer has answered, there
@@ -333,11 +362,15 @@ Item {
         bufPath = looks ? "" : dir + "/buffer-" + seq + "." + ext;
         cfgFilePath = dir + "/url-" + seq + ".cfg";
         pidPath = dir + "/writer-" + seq + ".pid";
-        var windowMin = Math.max(5, Math.min(240, cfg.timeshiftWindowMin || 60));
+        // In place of the direct player: every new writer would be a break in the sound, and that player has none.
+        forgets = isRelay === true && cfg.timeshiftEnabled !== true && StreamLogic.streamFormat(url, true) === "hls";
+        var windowMin = forgets ? 12 * 60 : Math.max(5, Math.min(240, cfg.timeshiftWindowMin || 60));
         var cmds = TimeshiftLogic.buildBufferCommands({
             url: url, cfgPath: cfgFilePath, outPath: looks ? filePath : bufPath, pidPath: pidPath,
             dirPath: dir, windowSec: windowMin * 60, guardPath: guardScriptPath,
-            needKiB: TimeshiftLogic.bufferNeedKiB(windowMin, isRelay === true), seq: seq
+            needKiB: TimeshiftLogic.preflightKiB(forgets ? 5 : windowMin, isRelay === true && ext !== "ogg", _rateKiB[url]),
+            retiring: retiring, floorKiB: TimeshiftLogic.LOW_DISK_KIB, seq: seq,
+            measured: _rateKiB[url] > 0, once: isRelay === true && _relayCarried[url] !== true
         });
         var looking = "";
         if (looks) {
@@ -348,7 +381,8 @@ Item {
             looking = SlideLogic.buildWriter({
                 cfgPath: cfgFilePath, dirPath: dir, slidePath: slideDir, outPath: filePath, pidPath: pidPath,
                 headPath: headPath, kindPath: kindPath, probePath: probeScriptPath, guardPath: guardScriptPath,
-                windowMin: windowMin, needKiB: TimeshiftLogic.bufferNeedKiB(windowMin, false), seq: seq
+                windowMin: windowMin, needKiB: TimeshiftLogic.preflightKiB(windowMin, false, _rateKiB[url]),
+                retiring: retiring, floorKiB: TimeshiftLogic.LOW_DISK_KIB, seq: seq
             });
             // A writer that could not be built leaves the arm on the single file.
             if (looking === "") { looks = false; bufPath = filePath; }
@@ -374,15 +408,31 @@ Item {
     function _serveRun(seq) {
         return TimeshiftLogic.buildServeCommands({
             bufPath: bufPath, srvPidPath: srvPidPath, portPath: srvPortPath, cfgPath: cfgFilePath,
-            scriptPath: app.tsServeScriptPath(), seq: seq, hls: hlsRelay
+            scriptPath: app.tsServeScriptPath(), seq: seq, hls: hlsRelay, forgets: forgets
         }).run;
     }
 
+    // With the pause buffer off, a station on the relay only so that its songs
+    // do not go silent, or in place of the direct player, cannot be parked: a
+    // pause stops it, as on the plain player, and the next Play is the broadcast.
+    readonly property bool liveOnly: forgets || standIn || relay && cfg.timeshiftEnabled !== true && typeof app.tsKnownKind === "function"
+                                     && KindLogic.relayedForSongs(streamUrl, app.tsKnownKind(streamUrl), app._previewCodec)
+
     readonly property bool hlsRelay: relay && StreamLogic.streamFormat(streamUrl, true) === "hls"
+    // Every HLS station plays through the relay, with the pause buffer on or
+    // off. Qt's own reader waits out the segments a playlist lists before the
+    // live edge, a median 6.5 s at a first start, and FFmpeg 9.1 can abort the
+    // whole process when Stop lands while a segment is on its way.
     function wantsHlsRelay(url) {
-        return StreamLogic.streamFormat(url, true) === "hls"
-               && (cfg.timeshiftEnabled === true || StreamLogic.needsHlsRelay(url));
+        return StreamLogic.streamFormat(url, true) === "hls";
     }
+    // With the pause buffer off the relay only stands in for the direct player,
+    // and the listener keeps what that player offered: Stop, and no rewind.
+    readonly property bool standIn: hlsRelay && cfg.timeshiftEnabled !== true
+    // A stand-in the direct player can take over says nothing about the relay:
+    // the listener asked for the station, not for a buffer. Groove FM's direct
+    // player is silent, so there the reason is still told.
+    readonly property bool _quietStandIn: standIn && !StreamLogic.needsHlsRelay(streamUrl)
 
     // A stream the backend cannot play directly: same arm, three
     // differences — no config gate, the relay flag, and the player is
@@ -404,13 +454,44 @@ Item {
     // restarted; ten minutes is long enough to break the loop and short
     // enough that the evening is not lost to one bad second.
     property double _relayBirthDeathAt: 0
+    // The streams this session's relay has been heard to play, or has carried
+    // for a minute or more. A writer of theirs that comes back with nothing
+    // found the station away, and that is no verdict on the stream: on
+    // 2026-12-14 a FLAC mount answered 404 for a moment after seventy minutes
+    // on the relay, and the ten minutes above were spent on the direct player,
+    // under a notice that the stream could not be relayed.
+    property var _relayCarried: ({})
+
+    // Sound from this tap: the stream can be relayed, and a writer that later
+    // finds nothing has found the station away. A drop in the first minute
+    // used to put a station already heard on the direct player for ten minutes.
+    function tapSounded(source) {
+        if (serveUp && source === relayUrl) _relayCarried[streamUrl] = true;
+    }
+
+    function relayRetryAt(url) {
+        return url === _relayBirthDeathUrl && url !== "" ? _relayBirthDeathAt + 10 * 60 * 1000 : 0;
+    }
+
+    // An HLS tap that brought the player nothing in time, from a writer that
+    // never ended: it may be the only one that cannot read this station, so the
+    // next start of it, and only that one, is the direct player's.
+    property string _silentTapUrl: ""
+    function dropSilentTap() {
+        _silentTapUrl = streamUrl;
+        disarm();
+    }
 
     function armRelay(url, name, nowMs, oggFamily, firstPlayer) {
         if (firstPlayer && relay && active && streamUrl === url && !serveUp) {
             waitingForTap = true;
             return true;
         }
-        if (url === _relayBirthDeathUrl && nowMs - _relayBirthDeathAt < 10 * 60 * 1000) {
+        if (url !== "" && url === _silentTapUrl) {
+            _silentTapUrl = "";
+            return false;
+        }
+        if (nowMs < relayRetryAt(url)) {
             console.log("[ARP] timeshift: this stream's relay writer died"
                         + " at birth once already — not re-arming");
             return false;
@@ -426,12 +507,33 @@ Item {
     // If this start left the player idle, a failed writer or tap still owes
     // the listener a direct attempt. A rescue already has a direct player.
     function _directOnFailure() {
-        if (!waitingForTap && !serveUp) return false;
+        if (!waitingForTap && !directOwed && !serveUp) return false;
         var url = streamUrl;
         var wanted = !shifted && !app._tsPaused && !app._orderLapsed();
         disarm();
         if (wanted) app.tsPlayDirect(url);
         return true;
+    }
+
+    // The direct stream is the one that wedged in the first place, so a
+    // listener left with silence has to be told why (found 2026-09-05: no
+    // word reached them at all). One who hears the station needs no word, so
+    // it waits to see. A station that is away says so on the direct road.
+    property int noticeMs: 5000
+    property var _owed: null
+    Timer {
+        id: noticeTimer
+        interval: engine.noticeMs
+        onTriggered: engine._tellUnlessHeard()
+    }
+    function _oweNotice(name) { _owed = { name: name }; noticeTimer.restart(); }
+    function _tellUnlessHeard() {
+        var owed = _owed, player = app.playMusicRef;
+        _owed = null;
+        // Stopped since, or sound past the point where a wedged player sits.
+        if (!owed || (!app._wantsPlaying && app._previewUrl === "")
+            || (app.isPlaying() && player && player.position >= StandLogic.STARTUP_MS)) return;
+        app.notify(i18n("The stream could not be relayed — trying it directly"), owed.name, "dialog-warning");
     }
 
     // How many times running the buffer had no title for the reader, and
@@ -463,7 +565,7 @@ Item {
     // Playback of the tap fell over (serve died, port stolen, the player
     // erred out). Returns whether the engine took the recovery: a bounded
     // burst of quiet re-arms, then the caller's heal road owns it.
-    function relayPlaybackFell(nowMs, positionMs) {
+    function relayPlaybackFell(nowMs, positionMs, callerDisarms, paused) {
         if (!relay || (!active && !windowFull)) return false;
         // A park owns the silence. The tap's own death arrives as a player
         // error against a source that was already stopped, and rebuilding it
@@ -476,6 +578,18 @@ Item {
         if (app.fadeStopInProgress || (!app._wantsPlaying && !shifted && app._previewUrl === "")) return false;
         // Nor does a night: the order has lapsed and is being taken down.
         if (app._orderLapsed()) return true;
+        // Paused behind live: a new tap would come up playing. The pause becomes a park where it
+        // stands, and Play resumes from the buffer.
+        if (paused === true && shifted) {
+            shiftPosMs = tapPosition(positionMs);
+            shifted = false;
+            app._tsPaused = true;
+            app.tsReleaseDirect();
+            return true;
+        }
+        // A tap that ended with nothing in it has nothing to start over: no byte from the station, or a 503.
+        // Three more taps found the same. The direct road has its 15 s guard and the backup addresses.
+        if (serveUp && _tapAwaited && _relayCarried[streamUrl] !== true && _tapCameUpEmpty()) return _directOnFailure();
         // A FLAC encoder can change format between programmes. The tap
         // publishes the next part before ending this decoder's HTTP body.
         const next = serveUp && relayOggFamily && app.tsOnPausableTap ? nextChain() : null;
@@ -494,7 +608,8 @@ Item {
         }
         if (!active) return false;
         if (_relayRestarts >= 3) {
-            disarm();
+            // StandWatch still needs the station address to identify a failed replacement.
+            if (callerDisarms !== true) disarm();
             return false;
         }
         _relayRestarts++;
@@ -505,7 +620,7 @@ Item {
         // station: it comes back, as a person's Live brings it. An audition
         // stays nobody's.
         if (shifted && app._previewUrl === "") app._orderGiven();
-        armRelay(streamUrl, stationName, nowMs);
+        if (armRelay(streamUrl, stationName, nowMs)) directOwed = true;
         return true;
     }
 
@@ -560,13 +675,21 @@ Item {
         // The looking writer's arm has more to take away than one file: the
         // segments' folder with the lists in it, the bytes it looked at and
         // the word it left, and the single file if that is what it wrote.
-        if (cut && slideDir !== "" && (active || writerUp || windowFull || slideFrozen))
+        var old = _retiring();
+        if (old.length === 2)
             app.exec(SlideLogic.buildStop({ pidPath: pidPath, slidePath: slideDir, cfgPath: cfgFilePath, headPath: headPath,
                                             kindPath: kindPath, outPath: filePath, seq: app.nextSeq() }));
-        else if (bufPath !== "" && (active || writerUp || windowFull))
+        else if (old.length === 1)
             app.exec(TimeshiftLogic.buildStopCommand(pidPath, bufPath, cfgFilePath, app.nextSeq(),
                                                      srvPidPath, srvPortPath, StreamLogic.streamFormat(streamUrl, true) === "hls"));
         reset(false);
+    }
+
+    // What the next disarm takes off the disk: the segments' folder and the
+    // single file of a looking arm, or the one buffer of any other.
+    function _retiring() {
+        if (cut && slideDir !== "" && (active || writerUp || windowFull || slideFrozen)) return [slideDir, filePath];
+        return bufPath !== "" && (active || writerUp || windowFull) ? [bufPath] : [];
     }
 
     function reset(quiet) {
@@ -593,12 +716,18 @@ Item {
         _toldOld = false;
         _endWish();
         openGuard.stop();
+        // Any new arm or stop is a new matter.
+        noticeTimer.stop();
+        _owed = null;
         active = false;
         writerUp = false;
         shifted = false;
         relay = false;
+        forgets = false;
         serveUp = false;
         waitingForTap = false;
+        directOwed = false;
+        _tapAwaited = false;
         relayPort = 0;
         _relayChain = 0;
         _capturedChains = false;
@@ -695,6 +824,7 @@ Item {
     // sliding buffer reads.
     function pauseGesture(nowMs, livePosMs) {
         var ran;
+        if (liveOnly) return -1;
         // The looking writer has not said what it cuts: nothing to park in.
         if (cut && !slide && bufPath === "") return -1;
         if (slide) {
@@ -730,6 +860,17 @@ Item {
 
     function tapPosition(positionMs) {
         return app.tsOnPausableTap && positionMs >= 0 ? _relayElapsedMs + positionMs : positionMs;
+    }
+
+    // relayserve.py leaves this beside its port file when it ends a body without one byte in it.
+    function _tapCameUpEmpty() {
+        if (!srvPortPath) return false;
+        const marker = chainMarker.createObject(engine, {location: PathLogic.fileUrl(srvPortPath + ".next")}) as Core.Settings;
+        if (!marker) return false;
+        marker.sync();
+        const empty = String(marker.value("empty", "")) === "1";
+        marker.destroy();
+        return empty;
     }
 
     function nextChain() {
@@ -811,8 +952,10 @@ Item {
         onTriggered: engine._sleeveExpired()
     }
 
-    function backToLive(nowMs) {
+    // asked: the listener pressed for this. Anything else comes back as the listener left it, mute and all.
+    function backToLive(nowMs, asked) {
         if (!shifted && shiftPosMs < 0) return;
+        if (asked) app._liftOwnMute();   // the relay road sets no level of its own
         // Before anything else: the flag below goes down and the player is
         // stopped in the same breath, and the stopped edge wipes the header
         // unless the keep is already up.
@@ -828,7 +971,7 @@ Item {
         // Held before the note: a frozen sliding buffer is replaced there.
         var live = streamUrl;
         noteLivePlayback(nowMs);
-        app.tsPlayLive(live);
+        app.tsPlayLive(live, asked);
     }
 
     // The player hit the duration Qt froze at open. If the file has grown
@@ -866,7 +1009,7 @@ Item {
         // like the one tsPlayLive raises on the other road.
         if (relay) {
             if (app._previewUrl === "") app._orderGiven();
-            armRelay(streamUrl, stationName, nowMs);
+            if (armRelay(streamUrl, stationName, nowMs)) directOwed = true;   // the player is at its end here too
             return true;
         }
         backToLive(nowMs);
@@ -1007,7 +1150,7 @@ Item {
 
     // The folder has not answered a wish in time (wishGuard).
     function _wishLate() {
-        if (_stage !== "") _slideFell("the folder did not answer");
+        if (_stage !== "") _slideFell("the folder did not answer", true);
     }
 
     // A list was opened a while ago (openGuard): does it sound?
@@ -1045,12 +1188,12 @@ Item {
     // who was in it or on the way into it is given the broadcast (one gap,
     // the length of a station's start), and for the rest of the session
     // every buffer is the single file.
-    function _slideFell(why) {
+    function _slideFell(why, asked) {
         console.log("[ARP] timeshift: the sliding buffer gave way to the single file — " + why);
         slideOff = true;
         var live = streamUrl;
         disarm();
-        if (live !== "" && !app._orderLapsed()) app.tsPlayLive(live);
+        if (live !== "" && !app._orderLapsed()) app.tsPlayLive(live, asked);
     }
 
     Timer {
@@ -1074,11 +1217,46 @@ Item {
         onTriggered: engine._openLate()
     }
 
+    function _noteRate(seq, stdout, nowMs) {
+        var arm = _arms[seq];
+        if (!arm) return;
+        delete _arms[seq];
+        var m = /__TS_EXIT__ rc=\d+ bytes=(\d+)/.exec(stdout);
+        var rate = m ? TimeshiftLogic.writtenKiBPerMinute(Number(m[1]), nowMs - arm.at) : 0;
+        if (rate > 0) _rateKiB[arm.url] = rate;
+    }
+
+    // The guard stopped the writer before the disk went under its floor.
+    // Contract: false when a listener behind live keeps what was caught, and
+    // the answer goes on as that of any writer that ended.
+    function _lowDisk(nowMs) {
+        var name = stationName, behind = shifted || shiftPosMs >= 0 || _stage !== "";
+        var onTap = relay && !behind && app.isPlaying() && !app._tsPaused && !app._orderLapsed();
+        if (onTap && _relayRestarts < 3) {
+            // The spent buffer goes and may make room for the next one. If
+            // it does not, that arm's own check says so and goes direct.
+            _relayRestarts++;
+            relayRestartDecay.restart();
+            if (armRelay(streamUrl, name, nowMs)) directOwed = true;
+            else _directOnFailure();
+            return true;
+        }
+        app.notify(i18n("Not enough free disk space"), name, "dialog-warning");
+        if (behind) return false;
+        if (!onTap || !_directOnFailure()) disarm();
+        return true;
+    }
+
     // Acks from the two shell roads. nowMs rides in as a parameter so the
     // tests own the clock, the same convention AlarmLogic settled on.
     // exitCode is additive (2026-08-09) — see SyncEngine.handleExec.
     function handleExec(cmd, stdout, nowMs, exitCode) {
         var word, have, plan, upto, put, at, tell, grown;
+        if (cmd.indexOf(": TS_AUDIO;") === 0) {
+            // A missing pactl cannot tell us whether the server is stuck.
+            if (exitCode === 124) outputTimeout = _seqOf(cmd);
+            return true;
+        }
         if (cmd.indexOf(": TS_URL;") === 0) {
             // Another arm's leftover ack changes nothing here.
             if (_seqOf(cmd) !== _armSeq || _armSeq < 0) return true;
@@ -1087,6 +1265,7 @@ Item {
                 _pendingRun = "";
                 bufStartMs = nowMs;
                 writerUp = true;
+                _arms[_armSeq] = { url: streamUrl, at: nowMs };
                 app.exec(run);
                 if (cut) {
                     // The looking writer says what it cuts once it has the
@@ -1110,6 +1289,15 @@ Item {
         }
         if (cmd.indexOf(": TS_SRV;") === 0) {
             if (_seqOf(cmd) !== _armSeq || _armSeq < 0) return true;
+            // A fast source can fill the whole file before the tap reports
+            // its port. The writer is gone, but the first play is still due.
+            const bufferedStart = windowFull && (waitingForTap || directOwed);
+            if (bufferedStart && !app._tsPaused && (app.fadeStopInProgress
+                    || (!app._wantsPlaying && app._previewUrl === "") || app._orderLapsed())) {
+                disarm();
+                return true;
+            }
+            const canServe = relay && !shifted && (active || bufferedStart);
             // The port arrives IN the ack — the kernel picked it at bind,
             // nobody here ever guessed it. An UP that lost its number is
             // treated as a fall: pointing the player at a guess is exactly
@@ -1117,10 +1305,12 @@ Item {
             var pm = /__TS_SRV_UP__ port=(\d+)/.exec(stdout);
             var port = pm ? parseInt(pm[1], 10) : 0;
             if (port > 0 && port < 65536) {
-                if (relay && active && !shifted) {
+                if (canServe) {
                     relayPort = port;
                     serveUp = true;
+                    _tapAwaited = waitingForTap || directOwed;
                     waitingForTap = false;
+                    directOwed = false;
                     // A park that landed while the tap was coming up must not
                     // be undone by its UP ack: tsPlayRelay clears _tsPaused and
                     // plays. The tap itself is up all the same. With the whole
@@ -1130,7 +1320,7 @@ Item {
                 }
                 return true;
             }
-            if (relay && active && !shifted && !_srvRetried) {
+            if (canServe && !_srvRetried) {
                 // One quiet relaunch: a crash at bind can be transient,
                 // and the writer beside the tap is perfectly healthy.
                 _srvRetried = true;
@@ -1145,11 +1335,13 @@ Item {
             return true;
         }
         if (cmd.indexOf(": TS_RUN;") === 0) {
+            _noteRate(_seqOf(cmd), stdout, nowMs);
             // The previous station's writer, killed by the re-arm's
             // disarm, still reports its exit — that death is old news
             // and must not tear the CURRENT arm down.
             if (_seqOf(cmd) !== _armSeq || _armSeq < 0) return true;
             writerUp = false;
+            if (stdout.indexOf("__TS_LOW_DISK__") !== -1 && _lowDisk(nowMs)) return true;
             if (slide && stdout.indexOf("__TS_EXIT__") !== -1) {
                 // A cutting writer has no cap and never ends by itself: it
                 // was killed, the station closed, or the stream stood still
@@ -1172,7 +1364,8 @@ Item {
                 else disarm();
                 return true;
             }
-            if (stdout.indexOf("__TS_EXIT__") !== -1) {
+            // A writer that found no room for FLAC says so on its own line, ahead of the exit.
+            if (stdout.indexOf("__TS_EXIT__") !== -1 && stdout.indexOf("__TS_NOSPACE__") === -1) {
                 // The ack carries the writer's own evidence, and a birth
                 // death must not be filed as a filled window: zero bytes
                 // on disk means "this stream cannot be relayed", not "an
@@ -1184,24 +1377,30 @@ Item {
                 var exitBytes = -1;
                 var ebM = stdout.match(/__TS_EXIT__ rc=\d+ bytes=(\d+)/);
                 if (ebM) exitBytes = parseInt(ebM[1], 10);
+                if (relay && exitBytes > 0 && bufStartMs > 0 && nowMs - bufStartMs >= 60000)
+                    _relayCarried[streamUrl] = true;
                 if (relay && exitBytes === 0 && /^__TS_STATION_BUSY__$/m.test(stdout)) {
                     // A full server says nothing about whether its audio can be decoded.
-                    const pending = (waitingForTap || serveUp) && !shifted && !app._tsPaused
+                    const pending = (waitingForTap || directOwed || serveUp) && !shifted && !app._tsPaused
                                     && !app.fadeStopInProgress && !app._orderLapsed();
                     disarm();
                     if (pending) app.tsStationFull();
                     return true;
                 }
+                // Nothing came from the station, or it refused. That says nothing about whether it
+                // can be relayed: the player waiting for this tap is handed the station itself.
+                if (relay && exitBytes === 0 && /^__TS_NO_ANSWER__$/m.test(stdout)
+                        && (waitingForTap || directOwed || _tapAwaited) && _directOnFailure()) return true;
                 if (relay && exitBytes === 0) {
-                    console.log("[ARP] timeshift: relay writer died at birth"
-                                + " — zero bytes; returning to the direct"
-                                + " stream");
-                    // The direct stream is the one that wedged in the first
-                    // place, so a listener left with silence has to be told
-                    // why (found 2026-09-05: no word reached them at all).
-                    app.notify(i18n("The stream could not be relayed — trying it directly"),
-                               stationName, "dialog-warning");
+                    const away = _relayCarried[streamUrl] === true;
+                    console.log(away ? "[ARP] timeshift: relay writer found nothing at a station"
+                                       + " it has carried — trying the direct stream"
+                                     : "[ARP] timeshift: relay writer died at birth"
+                                       + " — zero bytes; returning to the direct"
+                                       + " stream");
+                    const quiet = away || _quietStandIn;
                     var backTo = streamUrl;
+                    var name = stationName;
                     var wasShifted = shifted;
                     // The tap usually answers before a refused shell kills
                     // the writer: measured on an MP3 stream the directory
@@ -1209,9 +1408,20 @@ Item {
                     // 0.35 s. The player had been sent to the tap by then
                     // and was still opening it, which is not "playing".
                     var onTap = serveUp;
-                    _relayBirthDeathUrl = backTo;
-                    _relayBirthDeathAt = nowMs;
-                    if (waitingForTap && _directOnFailure()) return true;
+                    if (!away) {
+                        _relayBirthDeathUrl = backTo;
+                        _relayBirthDeathAt = nowMs;
+                    }
+                    // HLS, and a station the relay has carried, go to the
+                    // direct player even after their tap has answered: that
+                    // player tells an error or a silence as it always did,
+                    // while a live start would arm the relay again at once
+                    // and a station that answers nobody would get one writer
+                    // after another, six a second.
+                    if ((waitingForTap || directOwed || hlsRelay || away) && _directOnFailure()) {
+                        if (!quiet) _oweNotice(name);
+                        return true;
+                    }
                     reset(true);
                     // Live sound only for a room that was audibly playing,
                     // or one this arm itself had just sent to its tap: a
@@ -1223,6 +1433,7 @@ Item {
                     // audition, nothing at all.
                     if (backTo !== "" && !wasShifted && !app._tsPaused && (app.isPlaying() || onTap) && !app._orderLapsed())
                         app.tsPlayLive(backTo);
+                    if (!quiet) _oweNotice(name);
                     return true;
                 }
                 // A relayed LIVE listener loses their audio source when the
@@ -1247,7 +1458,8 @@ Item {
                     && _relayRestarts < 3 && !app._orderLapsed()) {
                     _relayRestarts++;
                     relayRestartDecay.restart();
-                    armRelay(streamUrl, stationName, nowMs);
+                    // Should the new HLS writer find nothing, the direct player is owed at once.
+                    if (armRelay(streamUrl, stationName, nowMs) && hlsRelay) directOwed = true;
                     return true;
                 }
                 // The window cap or the stream's end — the caught audio
@@ -1263,7 +1475,7 @@ Item {
                 // arm IS the playback road, and a full disk there means
                 // the station cannot play at all: say why, or the silence
                 // reads as a dead stream.
-                if (relay && stdout.indexOf("__TS_NOSPACE__") !== -1)
+                if (relay && !_quietStandIn && stdout.indexOf("__TS_NOSPACE__") !== -1)
                     app.notify(i18n("Not enough free disk space"),
                                stationName, "dialog-error");
                 if (!shifted && !_directOnFailure()) reset(false);
@@ -1307,7 +1519,7 @@ Item {
             // that lands where the broadcast is: live is the honest answer.
             if (!plan || !plan.ok || (shifted && SlideLogic.stepWhat(placeMs, _wantMs - placeMs,
                                                                      (have.last + 1) * SlideLogic.SEG_MS) === "live")) {
-                backToLive(nowMs);
+                backToLive(nowMs, true);
                 return true;
             }
             _plan = plan;
@@ -1328,7 +1540,7 @@ Item {
             if (_stage !== "list" || _seqOf(cmd) !== _listSeq) return true;
             put = SlideLogic.parseList(stdout);
             if (!put) {
-                _slideFell("a list could not be written");
+                _slideFell("a list could not be written", true);
                 return true;
             }
             // A press came while the list was being written: the wish has

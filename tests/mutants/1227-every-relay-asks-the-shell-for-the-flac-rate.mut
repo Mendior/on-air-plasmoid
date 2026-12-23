@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Demand 8 MiB a minute of disk for every relay.
+
+history:
+  A Vorbis or Opus station with a four-hour window said "Not enough free disk
+  space" at every start below 1.9 GiB free, for a buffer that needs 2 MiB a minute.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+   needKiB: TimeshiftLogic.preflightKiB(forgets ? 5 : windowMin, isRelay === true && ext !== "ogg", _rateKiB[url]),
+
+replace:
+   needKiB: TimeshiftLogic.preflightKiB(forgets ? 5 : windowMin, isRelay === true, _rateKiB[url]),
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml test_an_ogg_relay_asks_the_shell_for_the_compressed_rate.
+  Line-neutral.

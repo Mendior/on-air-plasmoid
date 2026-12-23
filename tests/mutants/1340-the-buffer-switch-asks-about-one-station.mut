@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The pause buffer's switch leaves only Groove FM's relay alone.
+
+history:
+  With every HLS station on the relay, switching the buffer off mid-listen
+  stopped the sound, and switching it on armed a buffer of the loopback tap
+  over the relay.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (!anew && timeshift.hlsRelay && timeshift.wantsHlsRelay(timeshift.streamUrl) && !root._tsPaused && (!timeshift.shifted || root.isPlaying())) return;
+
+replace:
+              if (!anew && timeshift.hlsRelay && StreamLogic.needsHlsRelay(timeshift.streamUrl) && !root._tsPaused && (!timeshift.shifted || root.isPlaying())) return;
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes, in test_the_pause_buffer_switch_leaves_a_playing_hls_station_alone. Line-neutral.

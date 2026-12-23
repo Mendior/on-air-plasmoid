@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A late format answer takes over a different path or query on the same host.
+
+history:
+  Folding the whole address to match the player's lowercase host also
+  folds the mount name and any case-sensitive query parameters.
+
+target:
+  package/contents/ui/StreamKind.qml
+
+find:
+          return source.toString() !== "" && source.toString() === expected.toString();
+
+replace:
+          return source.toString() !== "" && source.toString().toLowerCase() === expected.toString().toLowerCase();
+
+expect:
+  Killed by tests/qml/tst_streamkind.qml::test_the_player_normalises_the_host_but_the_relay_gets_the_original_url.

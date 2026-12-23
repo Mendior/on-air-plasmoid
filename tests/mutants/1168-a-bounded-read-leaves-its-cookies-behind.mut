@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A redirect's cookie is not sent with the read that follows it.
+history:
+  A gate that sets a cookie and redirects refused the playlist, where
+  XMLHttpRequest had passed it.
+target:
+  package/contents/ui/HeaderLogic.js
+find:
+          + (jar ? "-b - " : "") + words + "-K /dev/fd/4 >&2;
+replace:
+          + words + "-K /dev/fd/4 >&2;
+expect:
+  Killed by tests/test_header_ask.py::test_pages_pictures_and_lists_read_the_same_by_either_road.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only a relayed station or a .flac buffer has its rate noted.
+
+history:
+  A raw FLAC station whose address does not say so is buffered into a .mka
+  and writes as much as any other FLAC, so its next buffer was checked
+  against the flat figure.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                  _arms[_armSeq] = { url: streamUrl, at: nowMs };
+
+replace:
+                  if (relay || bufPath.endsWith(".flac")) _arms[_armSeq] = { url: streamUrl, at: nowMs };
+
+expect:
+  Killed by
+  tests/qml/tst_timeshiftengine.qml::test_a_plain_buffer_is_measured_whatever_its_name_is.

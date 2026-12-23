@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A directory download is given 25 seconds in all again.
+history:
+  The Icecast list is 9.4 MB: a line a quarter as fast as the one that took
+  6 s never finished it.
+target:
+  package/contents/ui/directorysearch.py
+find:
+  TOTAL_SECONDS = 60
+replace:
+  TOTAL_SECONDS = 25
+expect:
+  Killed by tests/test_directorysearch.py::test_a_slow_directory_is_read_to_its_end_within_a_minute.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  With MP3 asked for, an MP3 stream without an .mp3 ending is re-encoded.
+
+history:
+  An MP3 station whose address ends in nothing, or in the wrong thing, was
+  encoded a second time and lost quality for it.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+          if (again || !(ending === "mp3" || named === "mp3" || (named === "" && ending === "unknown")))
+
+replace:
+          if (again || ending !== "mp3")
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_the_mp3_setting_keeps_what_is_mp3_already
+  and tests/test_recording_containers.py. Line-neutral.

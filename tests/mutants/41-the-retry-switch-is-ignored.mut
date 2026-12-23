@@ -15,7 +15,9 @@ history:
 
   The guard moved behind _mayKnock on 2026-09-18 when the budget went in;
   the anchor follows it, and the switch is now unreadable outside that
-  one predicate so a third road cannot quietly skip it.
+  one predicate so a third road cannot quietly skip it. On 2026-12-14 the
+  first rung got its early knocks and the predicate is asked about the rung
+  a knock falls in; the anchor follows that line.
 
 target:
   package/contents/ui/main.qml
@@ -23,7 +25,7 @@ target:
 find:
           // An alarm never lands here: _mayKnock hands a wake-up through ahead
           // of both refusals.
-          if (!_mayKnock(root._healRetryAttempts)) { _orderSpent(); return; }
+          if (!_mayKnock(step.rung ? root._healRetryAttempts : root._healRetryAttempts - 1)) { _orderSpent(); return; }
 
 replace:
           // An alarm never lands here: _mayKnock hands a wake-up through ahead

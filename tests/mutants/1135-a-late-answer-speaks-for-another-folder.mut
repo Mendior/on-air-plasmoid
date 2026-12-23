@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Any answer about a folder is taken, also one about an earlier text.
+
+history:
+  The check runs in the shell and answers later, when the field may already
+  hold another folder.
+
+target:
+  package/contents/ui/config/configAppearance.qml
+
+find:
+              if (source === root._folderAsked) root.folderRefused = data["exit code"] === 1
+
+replace:
+              root.folderRefused = data["exit code"] === 1
+
+expect:
+  Killed by tests/qml/tst_appearancepage.qml::test_an_answer_about_an_earlier_folder_is_not_taken.

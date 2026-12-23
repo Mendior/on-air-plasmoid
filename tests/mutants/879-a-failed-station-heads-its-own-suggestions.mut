@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A failed station heads its own suggestions.
+history:
+  The only result on the first screen of a narrow popup was the stream the listener could not play.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+  const rows = listPage.unavailableUrl ? results.filter(row => row.hostname !== listPage.unavailableUrl) : results
+replace:
+  const rows = results.slice()
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search.

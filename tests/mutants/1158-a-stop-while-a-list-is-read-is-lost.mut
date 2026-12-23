@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A Stop pressed while the list is being read does not call the recording off.
+
+history:
+  Reading a list takes up to two fetches of four seconds. A station switch in
+  that gap would otherwise start the capture of the station just left.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          if (_recPending !== null || _recOpening) {
+
+replace:
+          if (_recPending !== null) {
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_stop_while_the_list_is_read_calls_the_recording_off.

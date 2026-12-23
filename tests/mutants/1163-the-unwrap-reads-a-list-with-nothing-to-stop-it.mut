@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A playlist is read with XMLHttpRequest, whose abort() leaves the reply
+  downloading.
+history:
+  An endless answer that called itself a playlist went on downloading in the
+  background after the player had the address.
+target:
+  package/contents/ui/main.qml
+find:
+          var xhr = headerAsk.bounded(262144, false, 4000);
+replace:
+          var xhr = new XMLHttpRequest();
+expect:
+  Killed by tests/test_header_ask.py::test_an_endless_page_picture_or_list_is_let_go.

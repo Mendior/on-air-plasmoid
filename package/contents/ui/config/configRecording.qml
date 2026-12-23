@@ -10,6 +10,7 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
 
+import ".." as OnAir
 import "../RecLogic.js" as RecLogic
 
 KCM.SimpleKCM {
@@ -27,6 +28,9 @@ KCM.SimpleKCM {
         QQC2.ComboBox {
             id: recFormatCombo
             Kirigami.FormData.label: i18n("Format:")
+            // In a large font the first entry alone is wider than a narrow window
+            Layout.fillWidth: true
+            Layout.maximumWidth: Math.min(implicitWidth, Kirigami.Units.gridUnit * 32)
             model: [
                 { value: "original", text: i18n("Original stream (bit-exact copy, recommended)") },
                 { value: "mp3",      text: i18n("MP3 (re-encode — max compatibility)") },
@@ -50,9 +54,10 @@ KCM.SimpleKCM {
             wrapMode: Text.Wrap
         }
 
-        QQC2.SpinBox {
+        OnAir.NumberBox {
             id: recMaxSpin
             Kirigami.FormData.label: i18n("Max length:")
+            Accessible.name: i18n("Max length")
             // Both ends sit on the step's own grid. From a floor of 10 the
             // box walked 10, 40, 70 and never met the default of 180 again.
             from: 30

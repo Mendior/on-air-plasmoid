@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A spelling change cuts the recording short.
+history:
+  The directory can omit the apostrophe in a title that the station writes as You're.
+  Treating the apostrophe as a space also made the recorder miss a match.
+target:
+  package/contents/ui/songcapture.py
+find:
+      folded = unicodedata.normalize("NFKD", value.translate(APOSTROPHES).casefold())
+replace:
+      folded = unicodedata.normalize("NFKD", value.casefold())
+expect:
+  Killed by tests/test_songcapture.py::test_changing_an_apostrophe_does_not_split_a_song.

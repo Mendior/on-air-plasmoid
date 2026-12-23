@@ -10,7 +10,6 @@ won't deliver usable metadata, so the plasmoid stops respawning us.
 import os
 import re
 import signal
-import ssl
 import sys
 import time
 import urllib.parse
@@ -22,7 +21,7 @@ from collections.abc import Iterable, Iterator
 _OGG_BLOCK_MARKS = (b"\x03vorbis", b"OpusTags", b"OpusHead", b"\x01vorbis", b"\x7fFLAC")
 
 
-def _ogg_title(blob: bytes) -> str:
+def _ogg_title(blob: bytes, whole_block: bool = False) -> str:
     """Current track of a relayed Ogg station, read from its buffer file.
 
     Ogg-family streams carry no ICY interleave at all — the track name
@@ -76,7 +75,10 @@ def _ogg_title(blob: bytes) -> str:
     # was taken for the new one. The window is bounded at BOTH ends, so a
     # later block carrying an artist and no title cannot reach back either.
     floor, ceil = 0, len(blob)
-    if tpos >= 0:
+    # A comment packet read on its own has no neighbours to fence off, and no
+    # header in front of it: the fallback below took the "title=" at the end of
+    # "subtitle=" for the previous song's and dropped the artist.
+    if tpos >= 0 and not whole_block:
         for mark in _OGG_BLOCK_MARKS:
             before = blob.rfind(mark, 0, tpos)
             if before > floor:
@@ -96,6 +98,20 @@ def _ogg_title(blob: bytes) -> str:
     return title
 
 
+def _title_of_current_song(fd: int, path: str) -> str:
+    """A 192 kHz FLAC song leaves the 4 MB window within seconds, and its name
+    is only at its start. The relay writer notes where that is (flacbuffer.py),
+    so the name is read there without searching the file for it."""
+    try:
+        with open(path + ".head", encoding="ascii") as note:
+            start = int(note.read(20))
+    except (OSError, ValueError):
+        return ""
+    from flacrate import comment_packet
+
+    return _ogg_title(comment_packet(fd, start), whole_block=True) if start >= 0 else ""
+
+
 def _ogg_buffer(path: str, measure: bool) -> tuple[str, int]:
     try:
         with open(path, "rb") as fh:
@@ -108,14 +124,45 @@ def _ogg_buffer(path: str, measure: bool) -> tuple[str, int]:
                 from flacrate import bitrate
 
                 kbps = bitrate(fh.fileno(), start, blob)
+            title = _ogg_title(blob)
+            # With no song starting in the window, a name found there is a
+            # piece of the noted song's comment at most: one that begins inside
+            # the cover gave the title without its artist.
+            if not title or b"\x7fFLAC" not in blob:
+                title = _title_of_current_song(fh.fileno(), path) or title
     except OSError:
         return "", 0
-    return _ogg_title(blob), kbps
+    return title, kbps
+
+
+# The five places Windows-1252 leaves empty, which servers fill with the
+# control characters of the same number.
+_CP1252_GAPS = "\x81\x8d\x8f\x90\x9d"
+
+
+def _undoubled(title: str) -> str:
+    """A station that encodes UTF-8 twice sends "InglihÃ¤Ã¤l" for
+    "Inglihääl", and no cover is found under that (FinEst Radio).
+
+    Put right only when the whole title goes back into bytes of Windows-1252
+    or Latin-1 and those bytes are UTF-8 with a character outside ASCII.
+    "MÃE" and "São Paulo" are not, and stay as sent.
+    """
+    for table in ("cp1252", "latin-1"):
+        try:
+            raw = b"".join(c.encode("latin-1" if c in _CP1252_GAPS else table) for c in title)
+            repaired = raw.decode("utf-8")
+        except UnicodeError:
+            continue
+        if not repaired.isascii():
+            return repaired
+    return title
 
 
 if len(sys.argv) >= 3 and sys.argv[1] in ("--oggbuf", "--oggbuf-info"):
     info = sys.argv[1] == "--oggbuf-info"
     text, kbps = _ogg_buffer(sys.argv[2], info)
+    text = _undoubled(text)
     if info:
         import json
 
@@ -130,9 +177,9 @@ if len(sys.argv) >= 3 and sys.argv[1] in ("--oggbuf", "--oggbuf-info"):
 _NO_CHECK_TIME = 0x200000
 
 
-def _session():
-    """A session that checks a station's certificate as usual except for its
-    dates: the authority and the host still have to be right.
+def _tls_context():
+    """Checks a station's certificate as usual except for its dates: the
+    authority and the host still have to be right.
 
     The player opens the stream without checking the certificate at all
     (Qt's FFmpeg backend does not), so a station whose edge let it run out
@@ -142,6 +189,21 @@ def _session():
     certificate a trusted authority issued, and Raadio Elmar, Kuku and Duo
     lost their titles and covers.
     """
+    import stationtls
+
+    ctx = stationtls.context()
+    ctx.verify_flags |= _NO_CHECK_TIME
+    # Python's default context still lets the subject's CN name the host when
+    # a certificate has no subjectAltName; requests' own does not, and this
+    # one stands in for it.
+    ctx.hostname_checks_common_name = False
+    ctx.set_alpn_protocols(["http/1.1"])
+    return ctx
+
+
+def _session():
+    """A requests session with the same certificate check, for the stations
+    that need requests."""
     import requests.adapters
     import urllib3
 
@@ -152,12 +214,7 @@ def _session():
     # included, as it did before.
     if int(str(getattr(urllib3, "__version__", "2")).split(".")[0] or "2") < 2:
         return requests.Session()
-    ctx = ssl.create_default_context()
-    ctx.verify_flags |= _NO_CHECK_TIME
-    # Python's default context still lets the subject's CN name the host when
-    # a certificate has no subjectAltName; requests' own does not, and this
-    # one stands in for it.
-    ctx.hostname_checks_common_name = False
+    ctx = _tls_context()
 
     class _Adapter(requests.adapters.HTTPAdapter):
         def init_poolmanager(self, *args, **kwargs):
@@ -181,7 +238,7 @@ def resolve_url(arg):
     A bare http(s) URL is accepted as-is so a direct call or a test needs no
     file. Anything else is the runtime file path: a MISSING or unreadable file
     yields "" (the caller then exits quietly and the plasmoid retries next
-    tick) — never the path itself, which would reach requests.get() as a bogus
+    tick) — never the path itself, which would be asked for as a bogus
     URL and pin the station __NO_ICY__ for the whole session.
     """
     if arg.startswith(("http://", "https://")):
@@ -211,7 +268,7 @@ try:
 except ValueError:
     log_host = "<unparseable-url>"
 
-# Hard total-duration cap — the requests timeout only covers the connect and
+# Hard total-duration cap — the socket timeout only covers the connect and
 # the pause between chunks, not the whole download. Without this the process
 # could hang and keep downloading the stream forever.
 MAX_SECONDS = 20
@@ -276,6 +333,21 @@ def _icy_blocks(chunks: Iterable[bytes], interval: int, started: float) -> Itera
             del buf[:end]
 
 
+def _within(seconds: int, ask):
+    """ask(), cut off with a TimeoutError after the given seconds. Each road's own
+    handling turns that into a failed fetch."""
+    def deadline(_signum, _frame):
+        raise TimeoutError("title deadline")
+
+    previous = signal.signal(signal.SIGALRM, deadline)
+    try:
+        signal.alarm(seconds)
+        return ask()
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 def main():
     headers = {
         'Icy-MetaData': '1',
@@ -283,36 +355,20 @@ def main():
     }
     started = time.monotonic()
 
-    # True OS-level cap: the soft MAX_SECONDS check below only runs between
-    # iter_content chunks, and a slow-drip stream (each recv gap < the 10 s
-    # socket timeout, rate far below the 4096 B chunk) never yields a chunk —
-    # SIGALRM's default action kills the process regardless. No output means
-    # an empty result to the plasmoid, which is the correct outcome here.
-    signal.alarm(MAX_SECONDS + 10)
-
     import stationplaylist
 
     station = stationplaylist.source(url)
     if station is not None:
-        def deadline(_signum, _frame):
-            raise TimeoutError("station playlist deadline")
-
-        previous = signal.signal(signal.SIGALRM, deadline)
-        try:
-            signal.alarm(8)
-            if station == ("radioplayer", "185"):
-                bounds = None
-                if len(sys.argv) == 6 and sys.argv[3] == "--air-delay":
-                    try:
-                        bounds = float(sys.argv[4]), float(sys.argv[5])
-                    except ValueError:
-                        bounds = None
-                current = stationplaylist.current(*station, air_delay=bounds)
-            else:
-                current = stationplaylist.current(*station)
-        finally:
-            signal.alarm(0)
-            signal.signal(signal.SIGALRM, previous)
+        if station == ("radioplayer", "185"):
+            bounds = None
+            if len(sys.argv) == 6 and sys.argv[3] == "--air-delay":
+                try:
+                    bounds = float(sys.argv[4]), float(sys.argv[5])
+                except ValueError:
+                    bounds = None
+            current = _within(8, lambda: stationplaylist.current(*station, air_delay=bounds))
+        else:
+            current = _within(8, lambda: stationplaylist.current(*station))
         if current is None:
             print("__STATION_PLAYLIST_UNAVAILABLE__")
         else:
@@ -321,6 +377,48 @@ def main():
                 print(current)
         return
 
+    if url.partition("?")[0].partition("#")[0].lower().endswith(".m3u8"):
+        # An HLS playlist carries no ICY interleave: the name, when there is
+        # one, is in the playlist or at the start of a segment.
+        import hlstitle
+
+        line = _within(8, lambda: hlstitle.title(url))
+        if line is not None:
+            if line:
+                print(line)
+            return
+
+    # True OS-level cap: the soft MAX_SECONDS check below only runs between
+    # iter_content chunks, and a slow-drip stream (each recv gap < the 10 s
+    # socket timeout, rate far below the 4096 B chunk) never yields a chunk —
+    # SIGALRM's default action kills the process regardless. No output means
+    # an empty result to the plasmoid, which is the correct outcome here.
+    signal.alarm(MAX_SECONDS + 10)
+
+    import http.client
+
+    import icyhttp
+
+    try:
+        try:
+            # One connection, not a check and a retry: connection-capped Icecast
+            # answers a second one with 429.
+            status, answered, chunks = icyhttp.get(url, headers, _tls_context)
+        except icyhttp.NeedsRequests:
+            _ask_through_requests(headers, started)
+            return
+        _report(status, answered.get("icy-metaint", "0"), chunks, started)
+    except (OSError, http.client.HTTPException) as exc:
+        # Silent, as below: the next poll tries again.
+        print(f"reader.py: transient {type(exc).__name__} for {log_host}", file=sys.stderr)
+    except Exception as exc:
+        print(f"reader.py: unexpected {type(exc).__name__}: {exc}", file=sys.stderr)
+        print("__NO_ICY__")
+
+
+def _ask_through_requests(headers: dict[str, str], started: float):
+    """The stations the short road leaves alone (icyhttp.NeedsRequests).
+    Importing requests costs more than the rest of a poll."""
     try:
         import requests
     except ImportError:
@@ -328,79 +426,18 @@ def main():
         print("__NO_ICY__")
         return
 
+    import http.client
+
+    import icyhttp
+
+    # urllib3 reads replies through http.client, so this teaches requests the
+    # "ICY 200 OK" of old SHOUTcast servers too. The process asks one station.
+    http.client.HTTPConnection.response_class = icyhttp.RadioResponse
+
     try:
-        # One connection, not a check and a retry: connection-capped Icecast
-        # answers a second one with 429.
         response = _session().get(url, headers=headers, stream=True, timeout=10)
-
-        if response.status_code != 200:
-            print(f"reader.py: HTTP {response.status_code} for {log_host}", file=sys.stderr)
-            # Sentinel only on DEFINITIVE failures (4xx: UA filter, 404...) —
-            # a transient server error (5xx) must not pin __NO_ICY__ for the
-            # whole listening session; exiting silently lets the poll retry.
-            # 429/408 are transient BY DEFINITION: connection-capped Icecast
-            # answers 429 to the metadata poll's second connection, and one
-            # 403 rides with them since 2026-08-11: a WAF that tolerated the
-            # first polls starts refusing the REPEAT visitor mid-session,
-            # and a refusal born from polling too visibly must not become
-            # a permanent verdict that the station carries no titles.
-            # busy moment must not erase titles for the whole session.
-            if 400 <= response.status_code < 500 \
-                    and response.status_code not in (403, 408, 429):
-                print("__NO_ICY__")
-            return
-
-        icy_metaint = int(response.headers.get('icy-metaint', 0))
-        if not (0 < icy_metaint <= 1_000_000):
-            # Sentinel: no ICY (0/absent), or a nonsensical metaint — negative
-            # would index the buffer from the end and parse audio bytes as
-            # metadata; a huge one would buffer the stream into RAM.
-            print("__NO_ICY__")
-            return
-
-        try:
-            intro = False
-            blocks = _icy_blocks(response.iter_content(chunk_size=4096), icy_metaint, started)
-            for count, raw_meta in enumerate(blocks, start=1):
-                if b'StreamTitle=' in raw_meta:
-                    stream_title = extract_field(raw_meta, b'StreamTitle=')
-                    stream_url = extract_field(raw_meta, b'StreamUrl=')
-
-                    cleaned_title = stream_title.strip()
-                    if not cleaned_title:
-                        # A new listener at KEXP gets its own preroll. Opening
-                        # the connection afresh just gets that same ad again.
-                        if extract_field(raw_meta, b'insertionType=') == "preroll":
-                            intro = True
-                            continue
-                        if re.search(rb"(?:^|;)\s*StreamTitle='\s*'(?:;|$)", raw_meta):
-                            print("__ICY_CLEAR__")
-                        return
-                    placeholders = {"-", "--", "unknown", "n/a", "none", "null"}
-                    if cleaned_title.lower() in placeholders:
-                        return
-
-                    # TAB separator: '::' appeared in real titles and broke the
-                    # QML split. A TAB cannot occur in a stream title
-                    # (we replace it with a space just in case).
-                    # Tabs are the field separator and NEWLINES are the
-                    # record separator of the line protocol — a station
-                    # whose ICY title carries either would split the line
-                    # and feed the parser a stray half-record.
-                    safe_title = cleaned_title.replace("\t", " ") \
-                                              .replace("\n", " ").replace("\r", " ")
-                    safe_url = stream_url.replace("\t", " ") \
-                                         .replace("\n", " ").replace("\r", " ")
-                    stream_metadata = safe_title + "\t" + safe_url
-                    if stream_metadata != meta:
-                        print(stream_metadata)
-                    return
-
-                if count >= MAX_META_BLOCKS and not intro:
-                    return
-
-        except KeyboardInterrupt:
-            pass
+        _report(response.status_code, response.headers.get("icy-metaint", "0"),
+                response.iter_content(chunk_size=4096), started)
     except (requests.exceptions.Timeout, requests.exceptions.ConnectionError,
             requests.exceptions.ChunkedEncodingError,
             requests.exceptions.ContentDecodingError) as exc:
@@ -423,6 +460,76 @@ def main():
     except Exception as exc:
         print(f"reader.py: unexpected {type(exc).__name__}: {exc}", file=sys.stderr)
         print("__NO_ICY__")
+
+
+def _report(status: int, metaint: str, chunks: Iterable[bytes], started: float):
+    if status != 200:
+        print(f"reader.py: HTTP {status} for {log_host}", file=sys.stderr)
+        # Sentinel only on DEFINITIVE failures (4xx: UA filter, 404...) —
+        # a transient server error (5xx) must not pin __NO_ICY__ for the
+        # whole listening session; exiting silently lets the poll retry.
+        # 429/408 are transient BY DEFINITION: connection-capped Icecast
+        # answers 429 to the metadata poll's second connection, and one
+        # 403 rides with them since 2026-08-11: a WAF that tolerated the
+        # first polls starts refusing the REPEAT visitor mid-session,
+        # and a refusal born from polling too visibly must not become
+        # a permanent verdict that the station carries no titles.
+        # busy moment must not erase titles for the whole session.
+        if 400 <= status < 500 and status not in (403, 408, 429):
+            print("__NO_ICY__")
+        return
+
+    icy_metaint = int(metaint)
+    if not (0 < icy_metaint <= 1_000_000):
+        # Sentinel: no ICY (0/absent), or a nonsensical metaint — negative
+        # would index the buffer from the end and parse audio bytes as
+        # metadata; a huge one would buffer the stream into RAM.
+        print("__NO_ICY__")
+        return
+
+    try:
+        intro = False
+        blocks = _icy_blocks(chunks, icy_metaint, started)
+        for count, raw_meta in enumerate(blocks, start=1):
+            if b'StreamTitle=' in raw_meta:
+                stream_title = extract_field(raw_meta, b'StreamTitle=')
+                stream_url = extract_field(raw_meta, b'StreamUrl=')
+
+                cleaned_title = _undoubled(stream_title.strip())
+                if not cleaned_title:
+                    # A new listener at KEXP gets its own preroll. Opening
+                    # the connection afresh just gets that same ad again.
+                    if extract_field(raw_meta, b'insertionType=') == "preroll":
+                        intro = True
+                        continue
+                    if re.search(rb"(?:^|;)\s*StreamTitle='\s*'(?:;|$)", raw_meta):
+                        print("__ICY_CLEAR__")
+                    return
+                placeholders = {"-", "--", "unknown", "n/a", "none", "null"}
+                if cleaned_title.lower() in placeholders:
+                    return
+
+                # TAB separator: '::' appeared in real titles and broke the
+                # QML split. A TAB cannot occur in a stream title
+                # (we replace it with a space just in case).
+                # Tabs are the field separator and NEWLINES are the
+                # record separator of the line protocol — a station
+                # whose ICY title carries either would split the line
+                # and feed the parser a stray half-record.
+                safe_title = cleaned_title.replace("\t", " ") \
+                                          .replace("\n", " ").replace("\r", " ")
+                safe_url = stream_url.replace("\t", " ") \
+                                     .replace("\n", " ").replace("\r", " ")
+                stream_metadata = safe_title + "\t" + safe_url
+                if stream_metadata != meta:
+                    print(stream_metadata)
+                return
+
+            if count >= MAX_META_BLOCKS and not intro:
+                return
+
+    except KeyboardInterrupt:
+        pass
 
 
 main()

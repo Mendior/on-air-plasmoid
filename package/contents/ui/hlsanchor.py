@@ -85,7 +85,7 @@ def _segments(deadline: float, *, live_opening: bool = False) -> list[tuple[str,
 
 
 def _opening(raw: bytes, container: str, deadline: float) -> tuple[str, ...]:
-    # ADTS headers disappear in the Matroska muxer. Hash only the coded AAC
+    # NUT and MPEG-TS can carry ADTS headers. Hash only the coded AAC
     # packets on both sides. A single silent or repeated opening is ambiguous.
     proc = subprocess.run(
         ["ffmpeg", "-v", "error", "-nostdin", "-protocol_whitelist", "pipe", "-f", container,
@@ -101,8 +101,10 @@ def _opening(raw: bytes, container: str, deadline: float) -> tuple[str, ...]:
 
 
 def _buffer_packets(path: str, deadline: float) -> tuple[str, ...]:
-    if not re.fullmatch(r"buffer-[0-9]+\.mka", os.path.basename(path)):
+    match = re.fullmatch(r"buffer-[0-9]+\.(mka|nut)", os.path.basename(path))
+    if not match:
         return ()
+    container = "nut" if match[1] == "nut" else "matroska"
     last_size = 0
     while time.monotonic() < deadline:
         try:
@@ -114,7 +116,7 @@ def _buffer_packets(path: str, deadline: float) -> tuple[str, ...]:
             head = b""
         if len(head) > last_size:
             last_size = len(head)
-            packets = _opening(head, "matroska", deadline)
+            packets = _opening(head, container, deadline)
             if packets:
                 return packets
         time.sleep(0.08)

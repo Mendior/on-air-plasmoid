@@ -13,11 +13,11 @@ target:
   package/contents/ui/main.qml
 
 find:
-          var audition = root._healPendingUrl !== "" && _icyStreamTarget(playMusic.source) === root._healPendingUrl;
+          var erred = standWatch.erred;
           playMusic.stop();
 
 replace:
-          var audition = root._healPendingUrl !== "" && _icyStreamTarget(playMusic.source) === root._healPendingUrl;
+          var erred = standWatch.erred;
           playMusic.pause();
 
 expect:

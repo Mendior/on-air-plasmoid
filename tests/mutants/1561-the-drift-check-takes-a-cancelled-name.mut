@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A check can be sent under the token its cancel names, and dies at birth.
+
+history:
+  The drift check is cancelled by the number in its token, and the numbers come round now.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+  app.nextSeq("drift", _driftKilled);
+
+replace:
+  app.nextSeq("drift");
+
+expect:
+  Killed by tests/qml/tst_syncengine.qml::test_the_drift_check_takes_its_names_from_a_ring_and_skips_a_cancelled_one.

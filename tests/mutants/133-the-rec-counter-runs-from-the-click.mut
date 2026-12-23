@@ -14,11 +14,11 @@ target:
 
 find:
           running: engine.recording && engine.recOnDisk
-          onTriggered: engine.recCapturedSec += 1
+          onTriggered: engine._countCaptured(Date.now())
 
 replace:
           running: engine.recording
-          onTriggered: engine.recCapturedSec += 1
+          onTriggered: engine._countCaptured(Date.now())
 
 expect:
   Killed by tests/qml/tst_recordingengine.qml::test_the_counter_says_connecting_until_the_file_exists.

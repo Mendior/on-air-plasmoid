@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Park the combined output without waiting to hear who else is in it.
+history:
+  Fifteen idle minutes took the group down under a browser playing through it,
+  and the sound server moved it onto the speaker about 50 dB louder.
+target:
+  package/contents/ui/SyncEngine.qml
+find:
+  if (alone !== true) return;
+replace:
+  if (alone === false) return;
+expect:
+  Killed by tests/qml/tst_syncengine.qml::test_idle_teardown_moves_nothing_without_an_answer.

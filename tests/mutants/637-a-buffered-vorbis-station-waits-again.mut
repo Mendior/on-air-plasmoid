@@ -11,10 +11,10 @@ target:
   package/contents/ui/relayserve.py
 
 find:
-              if rate and first and any(sample - first >= rate * LEAD_SEC for sample in samples):
+          elif head[26:39] == b"\x01\x1e\x01vorbis\x00\x00\x00\x00":
 
 replace:
-              if rate and first and any(sample - first >= rate * 60 for sample in samples):
+          elif head[26:39] == b"\x01\x1e\x01vorbiz\x00\x00\x00\x00":
 
 expect:
   Killed by tests/test_relayserve.py::test_a_vorbis_burst_with_seconds_of_audio_needs_no_second_wait. Line-neutral.

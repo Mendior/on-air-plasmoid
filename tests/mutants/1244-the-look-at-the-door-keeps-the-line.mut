@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The reader that asks a door for a byte is left connected.
+
+history:
+  A look at a live stream ends only when its reader is let go: left to the
+  next write into a closed pipe, it holds a second connection to the
+  station for as long as that takes.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+             + " 2>/dev/null | { head -c 1 | wc -c; " + stopReaderCommand(pidFile, cfg) + "; })\" -gt 0 ] 2>/dev/null"
+
+replace:
+             + " 2>/dev/null | head -c 1 | wc -c)\" -gt 0 ] 2>/dev/null"
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_a_door_is_asked_for_one_byte_and_let_go
+  and tests/test_recording_door.py::test_a_good_door_is_recorded_after_one_byte.
+  Line-neutral.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  main.qml no longer hands the recording engine the player's KinHunt.
+
+history:
+  The engine's tests make a hunt of their own, so they stay green while the
+  widget's recorder has nobody to ask and every schedule is back on the
+  saved address.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          cfg: Plasmoid.configuration; doors: kinHunt
+
+replace:
+          cfg: Plasmoid.configuration
+
+expect:
+  Killed by test_invariants::test_a_scheduled_recording_is_handed_the_players_hunt.
+  Line-neutral.

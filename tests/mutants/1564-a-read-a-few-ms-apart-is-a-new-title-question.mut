@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Each reading of the same playback asks with another delay, so with another name.
+
+history:
+  Every engine on the panel keeps every command name it is handed, so a command
+  the widget repeats on its own takes its names from a ring.
+
+target:
+  package/contents/ui/HitMixClock.qml
+
+find:
+          var zero = zeroAt = SeqLogic.steady(zeroAt, (now - position) / 1000, 0.25);
+
+replace:
+          var zero = (now - position) / 1000;
+
+expect:
+  Killed by tests/qml/tst_hitmixclock.qml::test_one_playback_is_asked_about_in_the_same_words.

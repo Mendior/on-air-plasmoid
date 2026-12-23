@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let the next death take from Up next again straight after it was put back.
+
+history:
+  With the net down and a broken download of the same show, the queue and the file took turns:
+  the queue died, the file played on and died, and the queue was tried again, without end.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+  _upNextHeld = true;
+
+replace:
+  _upNextHeld = false;
+
+expect:
+  Killed by tests/test_up_next.py::test_up_next
+  (UpNext::test_a_broken_download_does_not_send_the_queue_round_again). Line-neutral.

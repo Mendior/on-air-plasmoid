@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Read a tap on the row of a file whose Stop is still fading out as its pause.
+
+history:
+  The tap went to the transport, which no longer held the file: a bare Play put a radio
+  station on over the track the listener had just asked for.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  TransportLogic.rowTap(playMusic.source.toString() === urlStr, isOn(),
+
+replace:
+  TransportLogic.rowTap(playMusic.source.toString() === urlStr, isPlaying(),
+
+expect:
+  Killed by tests/test_up_next.py::test_up_next
+  (UpNext::test_a_row_tapped_while_its_stop_fades_starts_it_again, a file). Line-neutral.

@@ -40,6 +40,7 @@ Item {
         property bool ready: false
     }
     QtObject { id: fadeOutAnimation; property bool running: false }
+    property bool fades: false      // a Stop fades the sound out, the default
     QtObject { id: alarmEngine; property int stoodDown: 0; function standDown() { stoodDown++ } }
     ListModel { id: stationsModel }
 
@@ -71,9 +72,12 @@ Item {
     property int deskWrites: 0
 
     function isPlaying() { return playMusic.playbackState === MediaPlayer.PlayingState }
+    function isOn() { return isPlaying() && !fadeOutAnimation.running; }
     function _mprisQueueWrite() { deskWrites++ }
     function setPodcastRate(r) { log.push("rate " + r) }
     function setUserVolume(v) { log.push("volume " + v) }
+    property int lifted: 0          // times a Play of the listener's own lifted their mute
+    function _liftOwnMute() { lifted++ }
 
     // ── main.qml's own lines: the kept file and the facts ───────────────
     property var _pausedFile: null
@@ -81,11 +85,11 @@ Item {
     readonly property var _nowPlays: ({ "audible": isPlaying(), "preview": _previewUrl !== "", "source": playMusic.source.toString(),
         "episode": _podPlayingKey !== "" ? _podPlayingUrl : "", "tone": _alarmToneUrl.toString(), "bufferPath": timeshift.bufPath, "shifted": timeshift.shifted,
         "casting": _casting, "stopping": fadeOutAnimation.running, "raw": _podPlayingRawUrl, "title": currentStation, "key": _podPlayingKey, "show": _podPlayingShow, "art": _podPlayingArt, "feed": _currentEpisodeFeed })
-    readonly property var _keyFacts: [isPlaying(), _casting, _wantsPlaying, _tsPaused, timeshift.shifted, TransportLogic.ownFile(_nowPlays),
+    readonly property var _keyFacts: [isOn(), _casting, _wantsPlaying, _tsPaused, timeshift.shifted, TransportLogic.ownFile(_nowPlays),
         _pausedFile !== null, TransportLogic.inPlace(_pausedFile, playMusic.playbackState === MediaPlayer.PausedState), _previewComing]
     readonly property bool _previewComing: TransportLogic.auditionComing(_previewUrl, _friendlyError)
     readonly property string bigFace: TransportLogic.face(_keyFacts, tsPauseAvailable)
-    readonly property bool canPlay: TransportLogic.canPlay(isPlaying(), _casting, _tsPaused, timeshift.shifted, _lastAudition !== null, lastPlay, stationsModel.count, _pausedFile !== null)
+    readonly property bool canPlay: TransportLogic.canPlay(isOn(), _casting, _tsPaused, timeshift.shifted, _lastAudition !== null, lastPlay, stationsModel.count, _pausedFile !== null)
     onCanPlayChanged: _mprisQueueWrite()
     readonly property bool onOrKept: playMusic.playbackState === MediaPlayer.PlayingState || _casting || _pausedFile !== null
     // The Stop beside the big button, as the Playing page asks for it.
@@ -107,6 +111,7 @@ Item {
         root._tsPaused = false;
         if (root._previewUrl === "") root._lastAudition = null;
         root.currentStation = name;
+        fadeOutAnimation.running = false;       // startWithFade: a stop still fading is over
         playMusic.stop();
         playMusic.source = url;
         playMusic.playbackState = MediaPlayer.PlayingState;
@@ -120,6 +125,7 @@ Item {
         alarmEngine.standDown(); root._volumeOverridePct = -1;
         root._previewUrl = ""; root._friendlyError = "";
         root._casting = false;
+        if (root.fades) fadeOutAnimation.running = true;    // as main.qml: the player sounds on for the fade
         if (fadeOutAnimation.running) return;   // the fade finishes the stop, see stopFades()
         playMusic.stop();
         playMusic.source = "";
@@ -147,6 +153,9 @@ Item {
         root._previewUrl = url; root._lastAudition = { "name": name, "url": url };
         _podHandoff();
         _sound(name, url);
+    }
+    function _replayAudition(a) {
+        previewStation(a.name, a.url, a.favicon, a.uuid, a.rawUrl, a.codec, a.bitrate, a.country);
     }
     // An audition on its way to sound: its address stands and nothing plays yet. On the relay road the player
     // is started when the tap is up, one to four seconds later; a plain one first asks where its playlist leads.
@@ -181,7 +190,8 @@ Item {
     function alarmFiresEpisode(furl, key) {
         root._volumeOverridePct = 40;
         root._alarmFiring = true;
-        if (!(isPlaying() && playMusic.source.toString() === furl)) playPodcastEpisode(furl, "Morning", key, "The Show", "", "");
+        _podHandoff();
+        playPodcastEpisode(furl, "Morning", key, "The Show", "", "");
         root._alarmFiring = false;
     }
     // The sleep timer's last tick.
@@ -206,7 +216,7 @@ Item {
     function playPodcastEpisode(fileUrl, title, key, showTitle, showArt, feedUrl) {
         var raw = fileUrl.toString();
         var isThisOn = playMusic.source.toString() === raw || (_podPlayingRawUrl !== "" && _podPlayingRawUrl === raw);
-        if (TransportLogic.rowTap(isThisOn, isPlaying(), _pausedFile !== null, root._alarmFiring)) { transport("PlayPause"); return; }
+        if (TransportLogic.rowTap(isThisOn, isOn(), _pausedFile !== null, root._alarmFiring)) { transport("PlayPause"); return; }
         playLocalFile(fileUrl, title);
         log[log.length - 1] = "episode " + key;
         root._currentEpisodeFeed = feedUrl; root._podPlayingKey = key; root._podPlayingRawUrl = raw;
@@ -216,7 +226,7 @@ Item {
 
     function playLocalFile(fileUrl, displayName) {
         var urlStr = fileUrl.toString();
-        if (TransportLogic.rowTap(playMusic.source.toString() === urlStr, isPlaying(), _pausedFile !== null, root._alarmFiring)) { transport("PlayPause"); return; }
+        if (TransportLogic.rowTap(playMusic.source.toString() === urlStr, isOn(), _pausedFile !== null, root._alarmFiring)) { transport("PlayPause"); return; }
         _podHandoff();
         if (!root._alarmFiring) {
             alarmEngine.standDown();
@@ -237,23 +247,22 @@ Item {
             else playLocalFile(held.url, held.title);
             if (sec >= 0) { _podPendingSeekUrl = playMusic.source.toString(); _podPendingSeekSec = sec; }
         } else if (pick.what === "audition") {
-            var a = root._lastAudition;
-            previewStation(a.name, a.url, a.favicon, a.uuid, a.rawUrl, a.codec, a.bitrate);
+            _replayAudition(root._lastAudition);
         } else if (pick.what === "station") {
-            refreshServer(pick.index);
+            refreshServer(pick.index, true, true);
         }
     }
 
-    function transport(cmd) {
+    function transport(cmd, keepRecording) {
         var act = TransportLogic.keyFor(cmd, _keyFacts);
         if (act === "pause" && timeshiftPause()) return;
-        if (act === "stop" || act === "pause") stopWithFade();
+        if (act === "stop" || act === "pause") stopWithFade(keepRecording);
         else if (act === "keep") {
             _stampPodPosition(); _flushPodPositions(); alarmEngine.standDown(); _volumeOverridePct = -1; _abortSleepFade();
             root._pausedFile = TransportLogic.filePause(Object.assign({ "positionMs": playMusic.position, "seekSec": _podPendingSeekUrl === playMusic.source.toString() ? _podPendingSeekSec : -1 }, _nowPlays));
             playMusic.pause();
         } else if (act === "resume") timeshiftResume();
-        else if (act === "unpause") { root._pausedFile = null; playMusic.play(); }
+        else if (act === "unpause") { root._pausedFile = null; _liftOwnMute(); playMusic.play(); }
         else if (act === "bare") playLast();
     }
 
@@ -348,7 +357,7 @@ Item {
     }
 
     // What the desk is told, from the facts _mprisWriteState hands over.
-    function status() { return TransportLogic.playbackStatus(isPlaying(), _casting, _tsPaused, timeshift.shifted, _pausedFile !== null) }
+    function status() { return TransportLogic.playbackStatus(isOn(), _casting, _tsPaused, timeshift.shifted, _pausedFile !== null) }
 
     TestCase {
         name: "TransportRoads"
@@ -365,7 +374,7 @@ Item {
             stationsModel.append({ "name": "Second FM", "hostname": "http://second.example/live" })
             playMusic.playbackState = MediaPlayer.StoppedState; playMusic.source = ""; playMusic.position = 0
             playMusic.duration = 1800000; playMusic.seekable = true
-            timeshift.shifted = false; timeshift.ready = false; fadeOutAnimation.running = false
+            timeshift.shifted = false; timeshift.ready = false; fadeOutAnimation.running = false; root.fades = false
             root._casting = false; root._wantsPlaying = false; root._tsPaused = false; root._alarmFiring = false
             root._previewUrl = ""; root._lastAudition = null; root.lastPlay = -1; root.currentStation = ""
             root._podPlayingKey = ""; root._podPlayingUrl = ""; root._podPlayingRawUrl = ""
@@ -375,6 +384,7 @@ Item {
             root.metadata = ""; root.upNext = []; root.continuous = true
             root.bookmarks = ({})
             alarmEngine.stoodDown = 0
+            root.lifted = 0
             root.log = []
             root.deskWrites = 0
         }
@@ -414,7 +424,9 @@ Item {
         function test_play_after_the_pause_goes_on_in_place() {
             episode(disk, 754)
             root._mprisDispatch("Pause")
+            compare(root.lifted, 0)
             root._mprisDispatch("Play")
+            compare(root.lifted, 1, "a player that only goes on keeps the mute")
             compare(root.log, ["pauses", "plays on"], "Play after Pause did something else than go on")
             compare(playMusic.source, disk)
             compare(playMusic.position, 754000)
@@ -535,13 +547,71 @@ Item {
             compare(root.sleepFading, false, "the sleep fade went on over the pause and left the volume down")
         }
 
-        function test_what_a_stop_is_fading_out_is_stopped_by_a_second_press_too() {
-            episode(disk, 754)
-            fadeOutAnimation.running = true
+        // ── a stop that is still fading out ───────────────────────────────
+        // The player sounds on for the length of the fade. A Play in that
+        // time was answered as if nothing had been stopped, and the room went
+        // quiet with the last command being Play.
+
+        // A Stop pressed, its sound still on the way down.
+        function stopFading() {
+            root.fades = true
             root._mprisDispatch("Stop")
-            root._mprisDispatch("PlayPause")
-            compare(root.log, ["stop", "stop"])
+            verify(root.isPlaying() && fadeOutAnimation.running, "the case is about a player that still sounds")
+            root.log = []
+        }
+        function fadingStation() {
+            root.refreshServer(1)
+            stopFading()
+        }
+
+        function test_a_stop_still_fading_out_already_reads_stopped() {
+            fadingStation()
+            compare(root.bigFace, "play")
+            compare(root.status(), "Stopped")
+            compare(root.stopBeside, false)
+            root._mprisDispatch("Stop")
+            root._mprisDispatch("Pause")
+            compare(root.log, [], "a second Stop or a Pause did something")
+        }
+
+        function test_a_play_inside_a_stops_fade_starts_the_station_again_data() {
+            return [{tag: "Play", cmd: "Play"}, {tag: "PlayPause, and the big button", cmd: "PlayPause"}]
+        }
+        function test_a_play_inside_a_stops_fade_starts_the_station_again(d) {
+            fadingStation()
+            root._mprisDispatch(d.cmd)
+            compare(root.log, ["station 1"])
+        }
+
+        function test_an_episode_stopped_and_still_fading_is_not_kept_by_a_pause() {
+            episode(disk, 754)
+            stopFading()
+            root._mprisDispatch("Pause")
+            compare(root.log, [])
             compare(root._pausedFile, null)
+        }
+
+        function test_a_row_tapped_inside_a_stops_fade_starts_again_data() {
+            return [{tag: "an episode", row: "episode"}, {tag: "a file", row: "file"}]
+        }
+        function test_a_row_tapped_inside_a_stops_fade_starts_again(d) {
+            d.row === "episode" ? episode(disk, 754) : file(30)
+            stopFading()
+            if (d.row === "episode") {
+                root.playPodcastEpisode(disk, "Episode one", "guid-1", "The Show", "", "http://feed.example/rss")
+                compare(root.log, ["episode guid-1"])
+                compare(root._podPendingSeekSec, 751, "it did not take up where the stop left it")
+            } else {
+                root.playLocalFile(song, "A song")
+                compare(root.log, ["file " + song])
+            }
+        }
+
+        function test_with_nothing_to_start_play_goes_dark_at_the_stop() {
+            stationsModel.clear()
+            file(30)
+            stopFading()
+            compare(root.canPlay, false, "the desk is offered a Play that does nothing")
         }
 
         // ── letting go of it ─────────────────────────────────────────────
@@ -684,6 +754,15 @@ Item {
             compare(root.log, ["episode guid-1"])
             compare(root._volumeOverridePct, 40, "the wake-up lost its volume floor to the resume")
             compare(root._pausedFile, null)
+        }
+
+        function test_the_wake_up_over_its_own_episode_starts_it_and_never_pauses_it() {
+            episode(disk, 754)
+            root.alarmFiresEpisode(disk, "guid-1")
+            compare(started(), ["episode guid-1"])
+            compare(root.log.indexOf("pauses"), -1, "the alarm toggled the episode it came to play")
+            compare(root.status(), "Playing")
+            compare(root.bookmarks["guid-1"], 754, "the second it stood at is lost")
         }
 
         function test_the_sleep_timer_ending_over_a_pause_starts_nothing() {

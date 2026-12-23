@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station that filled its buffer is counted as playing again two seconds
+  later: two clicks and two address commits for one start.
+
+history:
+  BufferedMedia and two seconds of audio are two signs of one thing, and
+  whichever comes first is the only one that counts.
+
+target:
+  package/contents/ui/PlayProof.qml
+
+find:
+              else if (proof.player.mediaStatus === MediaPlayer.BufferedMedia) proof._run.heard = true
+
+replace:
+              else if (proof.player.mediaStatus === MediaPlayer.BufferedMedia) proof._run.steady = false
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_a_buffer_that_fills_first_counts_once.

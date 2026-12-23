@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The station row holds room for its trash can although nobody sees it.
+
+history:
+  The row's right side was kept for buttons that show only under the pointer,
+  and in a narrow window 4 to 7 letters of a station's name were left.
+
+target:
+  package/contents/ui/MediaListItem.qml
+
+find:
+            visible: listItem.rowEditing && (armed || listItem.revealed)
+
+replace:
+            visible: listItem.rowEditing
+
+expect:
+  Killed by tests/test_rows_give_room.py::test_the_rows_give_their_text_the_room_of_hidden_buttons.

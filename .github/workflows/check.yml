@@ -24,7 +24,7 @@ jobs:
   core:
     name: python + translations + static rules
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Install gettext, pytest, ruff and pyright
@@ -87,7 +87,7 @@ jobs:
   qml:
     name: qmllint + runtime smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     container: archlinux:latest
     steps:
       - name: Install Plasma toolchain

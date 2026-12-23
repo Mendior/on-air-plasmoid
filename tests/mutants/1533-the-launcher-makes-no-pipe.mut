@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Nothing makes the pipe, and every key waits for the once-a-second reading.
+
+history:
+  The slow road is kept for a folder that cannot hold a pipe. It must not
+  become the only one.
+
+target:
+  package/contents/ui/start-mpris.sh
+
+find:
+  [[ -p "$CMD_FILE.wake" ]] || { rm -f "$CMD_FILE.wake"; mkfifo -m 600 "$CMD_FILE.wake"; }
+
+replace:
+  :
+
+expect:
+  Killed by tests/test_mpris_seq.py::test_the_launcher_makes_the_pipe_the_widget_waits_on.

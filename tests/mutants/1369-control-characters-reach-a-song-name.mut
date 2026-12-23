@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A name keeps its escapes and bidi overrides.
+
+history:
+  An HLS tag is the station's own bytes, and a right-to-left override turns the header around.
+
+target:
+  package/contents/ui/hlstitle.py
+
+find:
+  return " ".join("".join(ch if ch.isprintable() else " " for ch in text).split())
+
+replace:
+  return " ".join(text.split())
+
+expect:
+  Killed by tests/test_hlstitle.py::test_a_name_is_cleaned_like_any_foreign_text.

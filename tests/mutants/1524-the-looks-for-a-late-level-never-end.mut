@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The speakers are looked at every second for as long as the alarm rings.
+
+history:
+  An alarm nobody stops rings for an hour, and each look starts a shell.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+  { _ringLooks--; _ringNow(); }
+
+replace:
+  { _ringNow(); }
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_the_looks_for_a_late_level_come_to_an_end.

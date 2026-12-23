@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Nothing stands behind a logo that leaves its frame empty.
+
+history:
+  A small logo in a frame of 310 reads as an empty box with something lost
+  in it unless the frame around it is a calm ground of its own.
+
+target:
+  package/contents/ui/CoverImage.qml
+
+find:
+  sourceComponent: LogoFrame { picture: img; accent: cover.accent; ground: cover.framed }
+
+replace:
+  sourceComponent: LogoFrame { picture: img; accent: cover.accent; ground: false }
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_small_logo_stands_on_a_calm_ground_of_its_own.
+  Line-neutral.

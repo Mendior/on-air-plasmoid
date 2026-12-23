@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Use a previous sound check to decide whether to restart the station.
+history:
+  During a 17-second PipeWire freeze the incoming FLAC kept growing.
+  The player reconnected even though the station was healthy.
+target:
+  package/contents/ui/StandWatch.qml
+find:
+  engine.outputTimeout === _outputCheck
+replace:
+  engine.outputTimeout === _outputCheck - 1
+expect:
+  Killed by tests/qml/tst_standwatch.qml::test_an_unresponsive_audio_server_spares_a_healthy_station.

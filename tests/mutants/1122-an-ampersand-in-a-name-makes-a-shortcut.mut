@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station name goes into a button's text as it is.
+
+history:
+  Qt takes "&x" in an action's text for Alt+X, so a row of "R&B Hits" would
+  have answered Alt+B on the whole page.
+
+target:
+  package/contents/ui/DoorLogic.js
+
+find:
+      return String(name).replace(/&/g, "&\u200B");
+
+replace:
+      return String(name);
+
+expect:
+  Killed by tests/qml/tst_doorlogic.qml::test_a_name_goes_into_an_action_without_a_shortcut
+  and tst_stationspage.qml::test_an_ampersand_in_a_station_name_is_no_shortcut.

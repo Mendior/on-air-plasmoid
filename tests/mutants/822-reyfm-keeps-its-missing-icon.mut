@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the missing icon for REYFM.
+history:
+  The old link points to a file the station no longer serves.
+target:
+  package/contents/ui/FaviconLogic.js
+find:
+          return "https://rey.fm/icons/apple-touch-icon.png";
+replace:
+          return icon || "";
+expect:
+  Killed by tests/qml/tst_faviconlogic.qml::test_network_icons_follow_verified_station_streams.

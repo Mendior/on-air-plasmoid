@@ -5,8 +5,11 @@
 # The buffer writer's two safety nets for a host that dies without running
 # its teardown, which is what a crash or a kill does.
 #
-#   tsguard.sh watch SHELL_PID HOST_PID WRITER_PID [SECONDS]
+#   tsguard.sh watch SHELL_PID HOST_PID WRITER_PID [SECONDS [DIR MIN_KIB NOTE]]
 #   tsguard.sh sweep DIR SINCE_EPOCH_SECONDS
+#
+# The watch also keeps the disk under the buffer: once DIR's filesystem has
+# less than MIN_KIB free, the writer is stopped and NOTE is left for its shell.
 #
 # Measured on the bench 2026-09-23: with the viewer killed mid-preview, the
 # relay writer's shell was taken in by systemd --user and the whole chain
@@ -44,8 +47,16 @@ still_home() {
     read_stat "$1" && [ "$ST_PARENT" = "$2" ]
 }
 
+# Whether DIR's filesystem has less than MIN_KIB free. No answer, no verdict.
+short_of_room() {
+    local avail=""
+    { read -r _; read -r _ _ _ avail _; } < <(df -Pk "$1" 2>/dev/null)
+    [[ $avail =~ ^[0-9]+$ ]] && [ "$avail" -lt "$2" ]
+}
+
 watch() {
     local shell=${1:-} host=${2:-} writer=${3:-} every=${4:-5} born
+    local dir=${5:-} floor=${6:-} note=${7:-} tick=0
     [[ $shell =~ ^[0-9]+$ && $host =~ ^[0-9]+$ && $writer =~ ^[0-9]+$ ]] || {
         echo "tsguard watch: SHELL HOST WRITER must be pids" >&2
         exit 2
@@ -60,7 +71,14 @@ watch() {
         # start time makes sure the number is still the same process before
         # anything is sent to it.
         read_stat "$writer" && [ "$ST_START" = "$born" ] || exit 0
-        still_home "$shell" "$host" && continue
+        if still_home "$shell" "$host"; then
+            # Every third tick: a FLAC station writes 10 MB in fifteen
+            # seconds, well inside the floor's margin.
+            if [[ -z $note ]] || (( ++tick % 3 != 0 )) || ! short_of_room "$dir" "$floor"; then
+                continue
+            fi
+            : > "$note"
+        fi
         # The same signal the stop road sends: ffmpeg closes the file, curl
         # leaves on the broken pipe, and the shell (if it is still there)
         # removes the pid and url files after its wait.
@@ -135,5 +153,5 @@ take() {
 case "${1:-}" in
     watch) shift; watch "$@" ;;
     sweep) shift; sweep "$@" ;;
-    *) echo "usage: tsguard.sh watch SHELL HOST WRITER [SECONDS] | sweep DIR SINCE" >&2; exit 2 ;;
+    *) echo "usage: tsguard.sh watch SHELL HOST WRITER [SECONDS [DIR MIN_KIB NOTE]] | sweep DIR SINCE" >&2; exit 2 ;;
 esac

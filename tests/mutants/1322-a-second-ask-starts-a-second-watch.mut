@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every arm gets a fresh name, so a revived bridge asking while the watch still
+  waits leaves two watches and two loops on one file.
+
+history:
+  The name changes only once a watch has answered. A number per call, as the
+  title reader uses, would double the watches at each revive.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              connectSource("[ -p '" + safe + ".wake' ] && timeout 900 head -n 1 '" + safe + ".wake' >/dev/null; rc=$?; cat '" + safe + "' 2>/dev/null; exit $rc # " + watchRound);
+
+replace:
+              connectSource("[ -p '" + safe + ".wake' ] && timeout 900 head -n 1 '" + safe + ".wake' >/dev/null; rc=$?; cat '" + safe + "' 2>/dev/null; exit $rc # " + nextSeq());
+
+expect:
+  Killed by tests/test_media_keys.py::test_media_keys, in the case
+  test_one_watch_at_a_time.

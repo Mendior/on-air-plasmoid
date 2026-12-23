@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station starred on the Playing page disappears from its country's results.
+
+history:
+  The directory listed HitMix in Finland. Starring the row saved its
+  country, but starring the same stream while listening saved an empty
+  country and left the local Finland filter with no match.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                                                        station.uuid, station.codec, station.bitrate, station.country)
+
+replace:
+                                                        station.uuid, station.codec, station.bitrate)
+
+expect:
+  Killed by test_playback_routes in test_starring_a_preview_keeps_its_own_country.

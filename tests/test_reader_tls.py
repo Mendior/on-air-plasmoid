@@ -29,9 +29,12 @@ import pytest
 READER = Path(__file__).resolve().parent.parent / "package" / "contents" / "ui" / "reader.py"
 METAINT = 16
 
-# Without requests the reader prints __NO_ICY__ by design, and there is
-# nothing of the network road left to test.
+# Behind a proxy the reader needs requests; without it there is no road to compare with.
 pytest.importorskip("requests")
+
+# Every test runs with a proxy in the environment and without one: the reader
+# takes a different road to the station for the two.
+pytestmark = pytest.mark.usefixtures("reader_road")
 
 
 def _openssl(*args: str) -> None:
@@ -51,7 +54,7 @@ def pki(tmp_path_factory):
     d = tmp_path_factory.mktemp("pki")
     p = {k: str(d / k) for k in ("ca.key", "ca.pem", "leaf.key", "leaf.csr", "lapsed.pem",
                                   "other.pem", "self.key", "self.pem", "ip.ext", "other.ext",
-                                  "cn.csr", "cn.pem", "cn.ext")}
+                                  "cn.csr", "cn.pem", "cn.ext", "named.pem", "named.ext")}
     # Python's default context checks strictly (VERIFY_X509_STRICT), so the
     # test authority and its certificates carry what a real one's do.
     leaf = ("basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n"
@@ -59,6 +62,7 @@ def pki(tmp_path_factory):
     (d / "ip.ext").write_text(leaf + "subjectAltName=IP:127.0.0.1\n")
     (d / "other.ext").write_text(leaf + "subjectAltName=DNS:other.example\n")
     (d / "cn.ext").write_text(leaf)
+    (d / "named.ext").write_text(leaf + "subjectAltName=DNS:localhost,IP:127.0.0.1\n")
     _openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=Test Authority",
              "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign",
              "-keyout", p["ca.key"], "-out", p["ca.pem"])
@@ -76,6 +80,8 @@ def pki(tmp_path_factory):
     _openssl("req", "-new", "-key", p["leaf.key"], "-subj", "/CN=localhost", "-out", p["cn.csr"])
     _openssl("x509", "-req", "-in", p["cn.csr"], "-CA", p["ca.pem"], "-CAkey", p["ca.key"],
              "-set_serial", "4", "-days", "1", "-extfile", p["cn.ext"], "-out", p["cn.pem"])
+    _openssl("x509", "-req", "-in", p["leaf.csr"], "-CA", p["ca.pem"], "-CAkey", p["ca.key"],
+             "-set_serial", "5", "-days", "1", "-extfile", p["named.ext"], "-out", p["named.pem"])
     return p
 
 
@@ -172,6 +178,17 @@ def test_a_title_behind_a_lapsed_certificate_comes_through(pki, serve):
     assert "Warning" not in got.stderr, got.stderr
 
 
+def test_a_lapsed_certificate_costs_no_import_of_requests(pki, serve, tmp_path, reader_road):
+    # Such a station is polled as often as any other.
+    if reader_road != "no-proxy":
+        pytest.skip("behind a proxy the reader needs requests")
+    (tmp_path / "requests.py").write_text("raise RuntimeError('requests was loaded')\n")
+    url, handler = serve(pki["lapsed.pem"], pki["leaf.key"])
+    got = _ask(url, SSL_CERT_FILE=pki["ca.pem"], PYTHONPATH=str(tmp_path))
+    assert got.stdout == "Artist - Song\t\n", (got.stdout, got.stderr)
+    assert handler.connections == 1
+
+
 def test_a_refusal_behind_a_lapsed_certificate_is_still_a_refusal(pki, serve):
     url, handler = serve(pki["lapsed.pem"], pki["leaf.key"])
     handler.status = 404
@@ -211,3 +228,64 @@ def test_a_certificate_for_another_host_is_still_refused(pki, serve):
     assert handler.connections == 0
     assert got.stdout == "", (got.stdout, got.stderr)
     assert "SSLError" in got.stderr, got.stderr
+
+
+def _ask(url: str, **env):
+    return subprocess.run([sys.executable, str(READER), url, ""], capture_output=True, text=True, timeout=60,
+                          env=dict(os.environ, **env))
+
+
+def test_curls_bundle_variable_counts_as_well(pki, serve):
+    url, _ = serve(pki["named.pem"], pki["leaf.key"])
+    got = _ask(url, CURL_CA_BUNDLE=pki["ca.pem"])
+    assert got.stdout == "Artist - Song\t\n", (got.stdout, got.stderr)
+
+
+def test_a_bundle_that_is_not_there_is_final(pki, serve, tmp_path):
+    url, handler = serve(pki["named.pem"], pki["leaf.key"])
+    got = _ask(url, REQUESTS_CA_BUNDLE=str(tmp_path / "gone.pem"))
+    assert got.stdout == "__NO_ICY__\n", (got.stdout, got.stderr)
+    assert got.stderr.startswith("reader.py: unexpected OSError: Could not find a suitable TLS CA"), got.stderr
+    assert handler.connections == 0
+
+
+def test_a_redirect_from_http_to_https_is_followed(pki, serve):
+    url, handler = serve(pki["named.pem"], pki["leaf.key"])
+
+    class Door(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", url.replace("127.0.0.1", "localhost"))
+            self.end_headers()
+
+        def log_message(self, format, *args):
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Door) as door:
+        threading.Thread(target=door.serve_forever, daemon=True).start()
+        got = _ask("http://127.0.0.1:%d/" % door.server_address[1], REQUESTS_CA_BUNDLE=pki["ca.pem"])
+        door.shutdown()
+    assert got.stdout == "Artist - Song\t\n", (got.stdout, got.stderr)
+    assert handler.connections == 1
+
+
+def test_an_authority_only_certifi_knows_is_trusted(pki, serve, tmp_path):
+    certifi = pytest.importorskip("certifi")
+    certs = pytest.importorskip("requests.certs")
+    if certs.where() != certifi.where():
+        pytest.skip("this requests takes its authorities from the system store")
+    package = tmp_path / "other" / "certifi"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text(
+        "import os\n\ndef where():\n    return os.path.join(os.path.dirname(__file__), 'cacert.pem')\n")
+    shutil.copy(pki["ca.pem"], package / "cacert.pem")
+    url, _ = serve(pki["named.pem"], pki["leaf.key"])
+    assert _ask(url).stdout == "", "the test authority is trusted without the stand-in"
+    got = _ask(url, PYTHONPATH=str(package.parent))
+    assert got.stdout == "Artist - Song\t\n", (got.stdout, got.stderr)
+
+
+def test_a_name_with_a_dot_at_its_end_matches_its_certificate(pki, serve):
+    url, _ = serve(pki["named.pem"], pki["leaf.key"])
+    got = _ask(url.replace("127.0.0.1", "localhost."), REQUESTS_CA_BUNDLE=pki["ca.pem"])
+    assert got.stdout == "Artist - Song\t\n", (got.stdout, got.stderr)

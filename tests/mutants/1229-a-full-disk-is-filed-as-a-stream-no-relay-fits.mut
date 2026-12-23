@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Read the writer's no-space answer as a birth death.
+
+history:
+  The exit line follows the writer's own word. Read alone it said the stream cannot
+  be relayed and kept the relay off it for ten minutes.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+              if (stdout.indexOf("__TS_EXIT__") !== -1 && stdout.indexOf("__TS_NOSPACE__") === -1) {
+
+replace:
+              if (stdout.indexOf("__TS_EXIT__") !== -1) {
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml test_a_writer_without_room_for_flac_says_so_and_goes_direct.
+  Line-neutral.

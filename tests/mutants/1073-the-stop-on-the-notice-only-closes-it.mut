@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Pressing Stop on the wake-up notice closes the notice and leaves the radio on.
+
+history:
+  The button is there and does nothing that can be heard.
+
+target:
+  package/contents/ui/AlarmNotice.qml
+
+find:
+          onActivated: notice.stopRadio()
+
+replace:
+          onActivated: notice.close()
+
+expect:
+  Killed by tests/qml/tst_alarmnotice.qml.

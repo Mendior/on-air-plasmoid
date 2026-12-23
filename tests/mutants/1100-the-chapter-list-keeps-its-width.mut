@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The chapter list keeps its full width in a narrow window.
+
+history:
+  An episode with chapters made the seek row 370 px wide, and at 288 px the
+  skip buttons at both ends were cut off.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                        Layout.fillWidth: true; Layout.minimumWidth: Kirigami.Units.gridUnit * 2   // gives way first
+
+replace:
+                        // no room given back
+
+expect:
+  Killed by tests/test_playing_page_fits.py::test_the_playing_page_fits_the_default_popup.

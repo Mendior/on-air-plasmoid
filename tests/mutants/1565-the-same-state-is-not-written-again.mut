@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A state that reads the same as the last one is not written.
+
+history:
+  The bridge counts an episode's position on from the last write. A chapter touched twice left
+  the desk's card up to a minute ahead, and a bridge that had died was not found by the write
+  that follows an edit of the list.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          var json = JSON.stringify(state).replace(/'/g, "'\\''");
+
+replace:
+          var json = JSON.stringify(state).replace(/'/g, "'\\''"); if (json === _icyUrlFileFor) return; _icyUrlFileFor = json;
+
+expect:
+  Killed by tests/test_mpris_state_write.py::test_the_state_is_written_when_it_is_asked_for, in
+  test_the_same_words_move_the_needle_again.

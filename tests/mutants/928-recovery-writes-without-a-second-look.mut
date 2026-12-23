@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A move is written although nothing can ask the old address.
+history:
+  An address dead for five minutes is written at once; without curl there
+  was never a question to it.
+target:
+  package/contents/ui/main.qml
+find:
+          if (!kinHunt.reusable(newUrl) || headerAsk.unfit) {
+replace:
+          if (!kinHunt.reusable(newUrl)) {
+expect:
+  Killed by tests/test_header_ask.py::test_recovery_writes_no_address_without_a_usable_curl and
+  tests/test_invariants.py::test_every_question_about_a_stream_ends_at_its_headers.

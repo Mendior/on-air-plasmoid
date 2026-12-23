@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station whose earlier buffer showed what it writes is checked against the
+  flat FLAC figure as well.
+
+history:
+  A 16-bit FLAC station writes about 5 MiB a minute. With a four-hour window it
+  fitted on the disk and was still turned away for 8 MiB a minute.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+              measured: _rateKiB[url] > 0, once: isRelay === true && _relayCarried[url] !== true
+
+replace:
+              measured: false, once: isRelay === true && _relayCarried[url] !== true
+
+expect:
+  Killed by
+  tests/qml/tst_timeshiftengine.qml::test_a_flac_stations_next_buffer_asks_for_what_it_wrote.

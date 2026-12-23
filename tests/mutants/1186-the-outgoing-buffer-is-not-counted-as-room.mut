@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The check before a new buffer no longer counts what the one it replaces
+  gives back.
+
+history:
+  At the hour's end a nearly full disk refused the next buffer, although the
+  old one was about to be removed and held more than the new one needed.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+      if (retiring && retiring.length)
+
+replace:
+      if (false)
+
+expect:
+  Killed by
+  tests/test_timeshift_disk.py::test_what_the_outgoing_buffer_holds_counts_as_free
+  and
+  tests/qml/tst_timeshiftlogic.qml::test_the_preflight_counts_what_the_outgoing_buffer_gives_back.

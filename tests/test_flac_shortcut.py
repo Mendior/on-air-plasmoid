@@ -117,6 +117,69 @@ def test_the_second_start_goes_straight_to_the_port_the_first_was_sent_to(buffer
         assert (len(door_asked), len(studio_asked)) == (1, 2), "the redirect was asked for again"
 
 
+def test_a_split_flac_header_keeps_the_fast_connection(
+    buffer, tmp_path: Path, broadcast: bytes
+) -> None:
+    def fragmented(handler) -> None:
+        audio(broadcast[:15])(handler)
+        time.sleep(0.1)
+        handler.wfile.write(broadcast[15:])
+
+    with station(fragmented) as (studio, requests), station(gone) as (door, fallback):
+        saved = door + "/radio.ogg"
+        buffer._remember(saved, studio + "/radio.ogg")
+        rc, output = listen(buffer, tmp_path, saved)
+        assert not fallback, "a split header cost another connection"
+        assert rc == 0 and output.read_bytes() == broadcast
+        assert requests == ["/radio.ogg"]
+
+
+def test_silence_after_a_partial_header_uses_only_the_remaining_time(
+    buffer, monkeypatch
+) -> None:
+    monkeypatch.setattr(buffer, "SHORTCUT_WAIT", 1.5)
+    reader, writer = socket.socketpair()
+    with reader, writer:
+        writer.sendall(b"O")
+        tail = threading.Timer(0.9, writer.sendall, args=(b"ggS",))
+        tail.start()
+        try:
+            began = time.monotonic()
+            with pytest.raises(TimeoutError):
+                buffer._shortcut_head(reader)
+            assert 1.3 < time.monotonic() - began < 2.0
+        finally:
+            tail.cancel()
+            tail.join()
+
+
+def test_one_byte_at_a_time_cannot_extend_the_shortcut_deadline(
+    buffer, tmp_path: Path, broadcast: bytes, monkeypatch
+) -> None:
+    monkeypatch.setattr(buffer, "SHORTCUT_WAIT", 0.4)
+
+    def trickle(handler) -> None:
+        audio(broadcast[:1])(handler)
+        try:
+            for byte in broadcast[1:79]:
+                time.sleep(0.06)
+                handler.wfile.write(bytes([byte]))
+        except (BrokenPipeError, ConnectionResetError):
+            return
+
+    with (
+        station(trickle) as (old, requests),
+        station(audio(broadcast)) as (door, fallback),
+    ):
+        saved = door + "/radio.ogg"
+        buffer._remember(saved, old + "/radio.ogg")
+        began = time.monotonic()
+        rc, output = listen(buffer, tmp_path, saved)
+        assert time.monotonic() - began < 2
+        assert rc == 0 and output.read_bytes() == broadcast
+        assert requests == fallback == ["/radio.ogg"]
+
+
 def test_a_remembered_port_that_is_gone_falls_back_to_the_saved_address(buffer, tmp_path, broadcast):
     with station(audio(broadcast)) as (studio, _), station(gone) as (old, old_asked), \
             station(moved(studio + "/radio.ogg")) as (door, door_asked):

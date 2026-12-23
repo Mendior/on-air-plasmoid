@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A song liked before titles were tidied is no longer found as liked.
+
+history:
+  The liked list stores the title as it was shown. Once titles are
+  tidied, an entry saved with the station's double spaces in it has to
+  match the tidied title, or the heart goes out and a second like files
+  a twin.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (TrackLogic.sameSong(likedModel.get(i), artist, trackName)) return i;
+
+replace:
+              if (likedModel.get(i).trackName === trackName && likedModel.get(i).artist === artist) return i;
+
+expect:
+  Killed by tests/test_station_title.py::test_a_title_is_shown_and_parsed_without_stray_spaces.

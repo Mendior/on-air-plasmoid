@@ -15,8 +15,8 @@
 // One display row, always the same five roles the delegates bind.
 function _row(s, idx) {
     return {
-        name: s.name || "",
-        hostname: s.hostname || "",
+        name: String(s.name || ""),
+        hostname: String(s.hostname || ""),
         favicon: s.favicon || "",
         active: s.active !== false,
         originalIndex: idx
@@ -49,9 +49,10 @@ function _swappedLetters(name, query) {
 // whatever their names say: "Example FM", filed under Estonia and jazz, is a
 // row under "estonia" and under "jazz". Without text every row shows anyway,
 // and the favourites view still shows favourites alone.
-function buildFilteredRows(stations, favoriteNames, filterRaw, favOnly, named) {
-    const audio = SearchLogic.audioQuery(filterRaw)
-    const text = audio ? audio.text : filterRaw
+function buildFilteredRows(stations, favoriteNames, filterRaw, favOnly, named, search, resolveCountry) {
+    const audio = search ? search.audio : SearchLogic.audioQuery(filterRaw)
+    const text = search ? search.text : (audio ? audio.text : filterRaw)
+    const scopeCc = search ? search.country : ""
     const filter = SearchLogic.fold(text)
     const words = SearchLogic.words(text)
     // Everything that was typed, when a codec word in it may be part of a
@@ -59,10 +60,12 @@ function buildFilteredRows(stations, favoriteNames, filterRaw, favOnly, named) {
     // in Opus and hits in MP3, neither was in its own list, where 2026.44
     // found both by name. A rate with its unit is never a name: a saved
     // "Folk 320 kb/s" whose rate nobody knows is no answer to "320 kb/s".
-    const typed = audio && audio.codec !== "" ? SearchLogic.fold(filterRaw) : ""
+    const literal = search?.read?.scoped && audio?.codec
+        ? SearchLogic.scopedQuery(filterRaw, resolveCountry) : null
+    const typed = audio && audio.codec !== "" ? SearchLogic.fold(literal ? literal.text : filterRaw) : ""
     // The indices of the named stations. Null-prototype like idxByName below.
     const found = Object.create(null)
-    if ((audio || filter !== "") && Array.isArray(named))
+    if ((scopeCc || audio || filter !== "") && Array.isArray(named))
         for (var h = 0; h < named.length; h++) {
             const at = SearchLogic.knownStationAt(stations, named[h])
             if (at !== -1) found[at] = true
@@ -70,6 +73,12 @@ function buildFilteredRows(stations, favoriteNames, filterRaw, favOnly, named) {
     const exact = [], other = [], swaps = []
     let literalMatch = false
     function add(station, idx) {
+        if (scopeCc && !found[idx]) {
+            // Older saved rows can have a country name, an ISO code, or neither.
+            // A match in the scoped directory answer also identifies the station.
+            const country = String(station.country || "").trim()
+            if (country.toUpperCase() !== scopeCc && resolveCountry(country) !== scopeCc) return
+        }
         const name = filter === "" && typed === "" ? "" : SearchLogic.fold(station.name)
         const byName = typed !== "" && name.indexOf(typed) !== -1
         // A matching directory row can supply metadata missing from an old favourite.
@@ -121,12 +130,101 @@ function syncModelToRows(model, rows) {
     }
     for (var j = 0; j < rows.length; j++) {
         const m = model.get(j), r = rows[j]
-        if (m.favicon !== r.favicon) model.setProperty(j, "favicon", r.favicon)
-        if (m.active !== r.active) model.setProperty(j, "active", r.active)
-        if (m.originalIndex !== r.originalIndex)
-            model.setProperty(j, "originalIndex", r.originalIndex)
+        for (const role in r)
+            if (m[role] !== r[role]) model.setProperty(j, role, r[role])
     }
     return true
+}
+
+// For each row of `was`, the index in `rows` of the same station, or -1. A
+// healed station keeps its name and gets a new address, so what the address
+// does not match is matched by name.
+function _matches(was, rows) {
+    var to = was.map(function() { return -1 })
+    var taken = []
+    function pass(keyOf) {
+        var spots = Object.create(null)
+        for (var j = rows.length - 1; j >= 0; j--) {
+            if (taken[j]) continue
+            var k = keyOf(rows[j])
+            if (!spots[k]) spots[k] = []
+            spots[k].push(j)
+        }
+        for (var i = 0; i < was.length; i++) {
+            if (to[i] >= 0) continue
+            var at = spots[keyOf(was[i])]
+            if (at && at.length) {
+                to[i] = at.pop()
+                taken[to[i]] = true
+            }
+        }
+    }
+    pass(function(r) { return r.name + "\u0001" + r.hostname })
+    pass(function(r) { return r.name })
+    return to
+}
+
+// Which rows can stay where they are: the longest run whose new places still
+// rise. A forced row is in it unless one forced before it rules it out.
+function _inOrder(to, forced) {
+    var can = to.map(function(t) { return t >= 0 })
+    forced.forEach(function(f) {
+        if (!can[f]) return
+        for (var i = 0; i < to.length; i++)
+            if (i !== f && (i < f) !== (to[i] < to[f])) can[i] = false
+    })
+    var ends = [], back = []
+    for (var i = 0; i < to.length; i++) {
+        if (!can[i]) continue
+        var lo = 0, hi = ends.length
+        while (lo < hi) {
+            var mid = (lo + hi) >> 1
+            if (to[ends[mid]] < to[i]) lo = mid + 1
+            else hi = mid
+        }
+        back[i] = lo > 0 ? ends[lo - 1] : -1
+        ends[lo] = i
+    }
+    var stays = []
+    for (var at = ends.length ? ends[ends.length - 1] : -1; at >= 0; at = back[at]) stays[at] = true
+    return stays
+}
+
+// Turn the rows in `model` into `rows` with as few changes as it takes, so a
+// view keeps its place: a row that stays is not touched and only the others
+// are removed or inserted. `top` and `current` are the rows the listener is
+// looking at, so an order that changed moves the rest around them. Returns
+// where `current` is now, or -1 when it is gone.
+function reconcileModel(model, rows, top, current) {
+    var was = []
+    for (var i = 0; i < model.count; i++) {
+        var m = model.get(i)
+        was.push({ name: m.name, hostname: m.hostname })
+    }
+    var to = _matches(was, rows)
+    var stays = _inOrder(to, [top, current])
+    for (var end = was.length; end > 0; ) {
+        if (stays[end - 1]) { end--; continue }
+        var start = end - 1
+        while (start > 0 && !stays[start - 1]) start--
+        model.remove(start, end - start)
+        end = start
+    }
+    var held = []
+    for (i = 0; i < was.length; i++)
+        if (stays[i]) held[to[i]] = true
+    for (var j = 0; j < rows.length; j++) {
+        if (held[j]) continue
+        var k = j + 1
+        while (k < rows.length && !held[k]) k++
+        model.insert(j, rows.slice(j, k))
+        j = k - 1
+    }
+    for (i = 0; i < was.length; i++)
+        if (stays[i] && was[i].hostname !== rows[to[i]].hostname)
+            model.setProperty(to[i], "hostname", rows[to[i]].hostname)
+    syncModelToRows(model, rows)
+    return current >= 0 && current < was.length ? to[current] : -1
 }
 
 // The station list the way it is saved: one plain object per row with the

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A segment address may point at a file on the listener's machine.
+
+history:
+  urllib opens file: as readily as http:, and the address is the station's own text.
+
+target:
+  package/contents/ui/hlstitle.py
+
+find:
+  if urllib.parse.urlsplit(address).scheme not in {"http", "https"}:
+
+replace:
+  if False:
+
+expect:
+  Killed by tests/test_hlstitle.py::test_a_list_cannot_name_a_file_on_this_machine.

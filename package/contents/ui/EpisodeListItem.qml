@@ -59,11 +59,17 @@ PlasmaComponents3.ItemDelegate {
                                           && root.onOrKept
     readonly property bool isDownloading: root.podcastIsDownloading(epItem.epKey, root.podcastEpisodesFor)
     // The maps are mutated in place; the rev ticks are their change signals.
-    readonly property var bookmark: { root._podPosRev; return root._podPositions[epKey] }
+    readonly property var bookmark: {
+        void root._podPosRev
+        return root._podPositions[PodcastLogic.historyKey(epKey, root.podcastEpisodesFor)]
+    }
     readonly property int resumeSec: bookmark && bookmark.sec > 0 ? bookmark.sec : 0
     // The downloaded audio can have a different length from the one in the feed.
     readonly property int playbackDurationSec: bookmark && bookmark.dur > 0 ? bookmark.dur : durationSec
-    readonly property bool played: { root._podPlayedRev; return root.isEpisodePlayed(epKey) }
+    readonly property bool played: {
+        void root._podPlayedRev
+        return root.isEpisodePlayed(epKey, root.podcastEpisodesFor)
+    }
     readonly property string shownTitle: title !== "" ? title : i18n("Episode")
 
     readonly property string metaLine: {
@@ -90,6 +96,12 @@ PlasmaComponents3.ItemDelegate {
     width: ListView.view
            ? ListView.view.width - ListView.view.leftMargin - ListView.view.rightMargin
            : 0
+    // Buttons that come and go take room only while the row is looked at, so
+    // at rest the title has it. It showed about 18 letters, 4 to 6 in a narrow
+    // window, with the date cut in half.
+    readonly property bool revealed: hovered || activeFocus || Kirigami.Settings.tabletMode
+                                     || markButton.activeFocus || notesButton.activeFocus
+                                     || queueButton.activeFocus || actionButton.activeFocus
     readonly property real rowHeight: Kirigami.Units.gridUnit * 3
     height: rowHeight + (expanded && hasDetails
                          ? detailsCol.implicitHeight + Kirigami.Units.smallSpacing : 0)
@@ -162,8 +174,9 @@ PlasmaComponents3.ItemDelegate {
             Rectangle {
                 anchors.fill: parent
                 radius: Kirigami.Units.smallSpacing
-                color: Qt.alpha(Kirigami.Theme.textColor, 0.08)
+                color: artInk.plate || Qt.alpha(Kirigami.Theme.textColor, 0.08)
                 clip: true
+                LogoInk { id: artInk; picture: artImg }
 
                 Image {
                     id: artImg
@@ -288,23 +301,58 @@ PlasmaComponents3.ItemDelegate {
         }
 
         // Mark heard / unheard — a hover toggle so catching up needs no menu.
-        // Up next: the listener's own cross-show queue. One tap in, the
-        // second out; the tick lights while the episode waits its turn.
         CircleButton {
+            id: markButton
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
+            Layout.alignment: Qt.AlignVCenter
+            iconName: epItem.played ? "edit-undo" : "checkmark"
+            iconScale: 0.5
+            opacity: epItem.revealed ? 0.7 : 0.0
+            enabledState: opacity > 0
+            visible: !epItem.isDownloading && epItem.revealed
+            tooltipText: epItem.played ? i18n("Mark as unplayed")
+                                       : i18n("Mark as played")
+            onClicked: root.toggleEpisodePlayed(epItem.epKey, root.podcastEpisodesFor)
+        }
+
+        // Show notes toggle — only when the feed carried any.
+        CircleButton {
+            id: notesButton
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
+            Layout.alignment: Qt.AlignVCenter
+            visible: epItem.hasDetails && !epItem.isDownloading && (epItem.revealed || epItem.expanded)
+            iconName: "documentinfo"
+            iconScale: 0.5
+            checked: epItem.expanded
+            opacity: (epItem.expanded || epItem.revealed) ? 0.7 : 0.0
+            enabledState: opacity > 0
+            tooltipText: epItem.expanded ? i18n("Hide episode notes")
+                                         : i18n("Show episode notes")
+            onClicked: epItem.detailsToggled()
+        }
+
+        // Up next: the listener's own cross-show queue. One tap in, the
+        // second out; the tick lights while the episode waits its turn. It
+        // stands beside the play button, where a lit one stays put, and an
+        // open row holds its place for it so the notes button does not move.
+        CircleButton {
+            id: queueButton
             Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
             Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
             Layout.alignment: Qt.AlignVCenter
             readonly property bool queued: {
                 void root._podUpNextRev
-                return root.podcastQueueHas(epItem.epKey)
+                return root.podcastQueueHas(epItem.epKey, root.podcastEpisodesFor)
             }
             iconName: "media-playlist-append"
             iconScale: 0.5
             checked: queued
-            opacity: (queued || epItem.hovered || epItem.activeFocus
-                      || Kirigami.Settings.tabletMode) ? (queued ? 0.95 : 0.7) : 0.0
+            opacity: (queued || epItem.revealed) ? (queued ? 0.95 : 0.7) : 0.0
             enabledState: opacity > 0
             visible: !epItem.isDownloading && !epItem.isThisPlaying
+                     && (queued || epItem.revealed || epItem.expanded)
             tooltipText: queued ? i18n("Remove from Up next")
                                 : i18n("Play next (add to the queue)")
             onClicked: root.podcastQueueToggle({
@@ -313,38 +361,6 @@ PlasmaComponents3.ItemDelegate {
                 "feed": root.podcastEpisodesFor, "url": epItem.url,
                 "fileTitle": epItem.shownTitle
             })
-        }
-
-        CircleButton {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
-            Layout.alignment: Qt.AlignVCenter
-            iconName: epItem.played ? "edit-undo" : "checkmark"
-            iconScale: 0.5
-            opacity: (epItem.hovered || epItem.activeFocus
-                      || Kirigami.Settings.tabletMode) ? 0.7 : 0.0
-            enabledState: opacity > 0
-            visible: !epItem.isDownloading
-            tooltipText: epItem.played ? i18n("Mark as unplayed")
-                                       : i18n("Mark as played")
-            onClicked: root.toggleEpisodePlayed(epItem.epKey)
-        }
-
-        // Show notes toggle — only when the feed carried any.
-        CircleButton {
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
-            Layout.alignment: Qt.AlignVCenter
-            visible: epItem.hasDetails && !epItem.isDownloading
-            iconName: "documentinfo"
-            iconScale: 0.5
-            checked: epItem.expanded
-            opacity: (epItem.expanded || epItem.hovered || epItem.activeFocus
-                      || Kirigami.Settings.tabletMode) ? 0.7 : 0.0
-            enabledState: opacity > 0
-            tooltipText: epItem.expanded ? i18n("Hide episode notes")
-                                         : i18n("Show episode notes")
-            onClicked: epItem.detailsToggled()
         }
 
         PlasmaComponents3.BusyIndicator {
@@ -356,6 +372,7 @@ PlasmaComponents3.ItemDelegate {
         }
 
         CircleButton {
+            id: actionButton
             Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
             Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
             Layout.alignment: Qt.AlignVCenter
@@ -366,8 +383,7 @@ PlasmaComponents3.ItemDelegate {
                 return "download"
             }
             iconScale: 0.55
-            opacity: (epItem.downloaded || epItem.hovered || epItem.activeFocus
-                      || Kirigami.Settings.tabletMode) ? 0.85 : 0.4
+            opacity: (epItem.downloaded || epItem.revealed) ? 0.85 : 0.4
             tooltipText: {
                 if (epItem.isThisPlaying) return i18n("Stop")
                 if (epItem.downloaded)

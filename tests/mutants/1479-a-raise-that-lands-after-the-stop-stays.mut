@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A raise that was still out when the alarm was stopped is left standing.
+
+history:
+  Two shells run side by side and nothing says which ends first: the speaker
+  stayed at the alarm's level for the whole day.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+  if (!_ringing) _hush();
+
+replace:
+  void _ringing;
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_a_raise_that_lands_after_the_stop_is_taken_back.

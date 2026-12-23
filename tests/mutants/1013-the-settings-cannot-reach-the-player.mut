@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The widget never puts its audition gate on the applet.
+history:
+  The settings pages have no door to the widget of their own, and a gate
+  nobody publishes leaves both playing.
+target:
+  package/contents/ui/main.qml
+find:
+  PreviewGate { app: root; applet: Plasmoid; player: playMusic; fade: fadeOutAnimation }
+replace:
+  PreviewGate { app: root; applet: null; player: playMusic; fade: fadeOutAnimation }
+expect:
+  Killed by tests/test_invariants.py::test_a_settings_audition_reaches_the_widgets_own_player.

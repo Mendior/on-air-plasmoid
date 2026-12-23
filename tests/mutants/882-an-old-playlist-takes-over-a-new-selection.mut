@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Accept an old playlist answer when the listener reselects its station.
+history:
+  After moving from A to B and back to A, the URL is the same but the
+  first request no longer owns playback.
+target:
+  package/contents/ui/main.qml
+find:
+  if (run.seq !== _healSeq) return;
+replace:
+  if (run.orig !== root._currentOrigUrl) return;
+expect:
+  Killed by tests/test_heal_lookup.py::test_station_lookup.

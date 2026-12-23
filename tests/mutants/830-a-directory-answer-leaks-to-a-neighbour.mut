@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The first station lends its ID to its neighbour.
+history:
+  Imported stations can have the same address and no directory IDs.
+target:
+  package/contents/ui/main.qml
+find:
+          const key = SearchLogic.directoryKey(entry);
+          if (_uuidResolved[key] !== undefined) { onUuid(_uuidResolved[key]); return; }
+replace:
+          const key = entry.hostname;
+          if (_uuidResolved[key] !== undefined) { onUuid(_uuidResolved[key]); return; }
+expect:
+  Killed by test_playback_routes in test_directory_lookups_keep_separate_answers.

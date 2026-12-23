@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A scheduled recording asks for the address as it was saved, past the door
+  playback would take.
+
+history:
+  A schedule kept a Pleier ticket edge whose certificate had run out on
+  23.10.2026. The station played and recorded by hand through its permanent
+  address, and the programme set for it was never recorded.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+                  _recOpen(s.station, door || s.url, remainSec, true, s.url);
+
+replace:
+                  _recOpen(s.station, s.url, remainSec, true, s.url);
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_scheduled_recording_opens_what_playback_would.
+  Line-neutral.

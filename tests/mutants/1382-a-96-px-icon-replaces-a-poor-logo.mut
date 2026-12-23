@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A 96 px icon is taken as the better logo.
+
+history:
+  What replaces a saved logo is a square of 128 px or more. A 96 px one is a
+  write for a picture the large art still has to stretch.
+
+target:
+  package/contents/ui/FaviconLogic.js
+
+find:
+  var BETTER_SIDE = 128;
+
+replace:
+  var BETTER_SIDE = 96;
+
+expect:
+  Killed by tests/qml/tst_logobackfill.qml::test_the_old_logo_stays_when_nothing_better_is_there.

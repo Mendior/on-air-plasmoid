@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every repeated command takes a new name again.
+
+history:
+  Every engine on the panel keeps every command name it is handed, so a command
+  the widget repeats on its own takes its names from a ring.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+      function nextSeq(ring, skip) { return ring ? (_rings[ring] = SeqLogic.next(_rings[ring] || 0, skip)) : ++_execSeq; }
+
+replace:
+      function nextSeq(ring, skip) { return ++_execSeq; }
+
+expect:
+  Killed by tests/test_periodic_names.py::test_repeated_commands_take_their_names_from_a_ring.

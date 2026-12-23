@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Mark the tap that replaces a spent one as a start still waiting for its tap.
+
+history:
+  A relay broke and the engine started it over. For the third of a second that took, the
+  button said play, and Play, PlayPause or a click on the row stopped the station for good:
+  the row of a station that waits for its tap is its stop.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (armRelay(streamUrl, stationName, nowMs)) directOwed = true;
+          return true;
+
+replace:
+          if (armRelay(streamUrl, stationName, nowMs)) waitingForTap = true;
+          return true;
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_press_while_the_relay_starts_over_is_a_play). Line-neutral.

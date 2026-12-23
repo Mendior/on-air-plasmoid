@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The scrolling text slider is labelled "Marquee speed" again.
+
+history:
+  "Marquee" is a word for web pages; a listener sees text that scrolls.
+
+target:
+  package/contents/ui/config/configAppearance.qml
+
+find:
+              Kirigami.FormData.label: i18n("Scrolling text speed:")
+
+replace:
+              Kirigami.FormData.label: i18n("Marquee speed:")
+
+expect:
+  Killed by tests/qml/tst_appearancepage.qml::test_the_speed_slider_says_what_moves.

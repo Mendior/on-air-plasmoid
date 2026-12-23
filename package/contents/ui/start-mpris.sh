@@ -42,6 +42,10 @@ fi
 # daemons of other plasmoid instances. Bus names are now instance-specific,
 # so there is no name conflict.
 pkill -f "mpris.py $STATE_FILE" 2>/dev/null || true
+# Whoever still waits on the pipe goes too. It may be the watch of a shell that
+# crashed, which would take the mark of the next key, or this widget's own watch
+# on a pipe another widget's cleanup below has unlinked. The widget asks again.
+pkill -f "head -n 1 .*$CMD_FILE" 2>/dev/null || true
 sleep 0.3
 
 # Cleanup: remove orphaned file pairs whose daemon is gone
@@ -58,7 +62,7 @@ for f in "$RUN_DIR"/arp-mpris-state-*.json; do
     if ! pgrep -f "mpris.py $f" >/dev/null 2>&1; then
         ots="${f##*arp-mpris-state-}"
         ots="${ots%.json}"
-        rm -f "$f" "$RUN_DIR/arp-mpris-cmd-$ots.txt" "$RUN_DIR/arp-mpris-$ots.log" 2>/dev/null
+        rm -f "$f" "$RUN_DIR/arp-mpris-cmd-$ots.txt" "$RUN_DIR/arp-mpris-cmd-$ots.txt.wake" "$RUN_DIR/arp-mpris-$ots.log" 2>/dev/null
     fi
 done
 
@@ -81,6 +85,10 @@ done
 
 # Truncate the command file before starting so old commands aren't replayed.
 : > "$CMD_FILE"
+
+# The widget sleeps on this pipe until the next command. One already there is
+# kept: after a bridge crash the widget may be waiting on it for the new one.
+[[ -p "$CMD_FILE.wake" ]] || { rm -f "$CMD_FILE.wake"; mkfifo -m 600 "$CMD_FILE.wake"; }
 
 # Find the hosting process (plasmashell / plasmoidviewer) by walking up past
 # the transient sh/bash wrappers the QML executable engine runs us through.

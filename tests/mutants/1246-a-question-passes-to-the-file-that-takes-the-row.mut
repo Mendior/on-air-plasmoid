@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An armed trash can keeps its question when its row is given another file.
+
+history:
+  My Music sorts by date: a file written again moved up, the red button
+  stayed where it was and the second click deleted the file that had taken
+  the row.
+
+target:
+  package/contents/ui/ConfirmButton.qml
+
+find:
+      onAboutChanged: armed = false
+
+replace:
+      onAboutChanged: {}
+
+expect:
+  Killed by tests/qml/tst_confirmbutton.qml::test_a_question_does_not_outlive_what_it_was_asked_about
+  and tests/test_confirm_delete.py. Line-neutral.

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Close the reply with END even when a list did not come back.
+history:
+  A list that failed reads as empty, and an empty stream list reads as
+  nobody playing.
+target:
+  package/contents/ui/ParkLogic.js
+find:
+  " && streams=$(timeout 5 pactl list sink-inputs)"
+replace:
+  "; streams=$(timeout 5 pactl list sink-inputs)"
+expect:
+  Killed by tests/test_park_question.py.

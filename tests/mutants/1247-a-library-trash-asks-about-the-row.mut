@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The trash can in My Music does not say which file its question is about.
+
+history:
+  A folder list gives its rows new files in place, so the place on screen
+  and the file asked about come apart.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                                      about: fileItem.filePath
+
+replace:
+                                      about: ""
+
+expect:
+  Killed by tests/test_confirm_delete.py::test_a_question_does_not_pass_to_the_file_that_takes_the_row.
+  Line-neutral.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every caller downloads an HLS station's playlist and segment.
+
+history:
+  The two-second retry, a rebuffer and the popup opening all ask between the polls.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (!root._stationPlaylist && !RetryLogic.takeTitleTurn(root._titleTurn, u, root._icyUrlGen, Date.now(), root.thrifty)) return;
+
+replace:
+  if (false) return;
+
+expect:
+  Killed by tests/test_reader_reply.py::test_reader_completions (test_an_hls_name_is_asked_for_once_in_ten_seconds).

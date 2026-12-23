@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 """One HTTP player per logical stream in a chained FLAC broadcast."""
 import http.client
+import os
 import shutil
 import socket
 import subprocess
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import BinaryIO
 
@@ -308,5 +310,128 @@ runpy.run_path({str(program)!r}, run_name="__main__")
             assert response.read() == data
         assert not writer.exists()
         assert tap.proc.wait(timeout=2) == 0
+    finally:
+        tap.close()
+
+
+# A player on pause reads nothing. A connection closed with sound still queued
+# is kept by the kernel for some minutes and then dropped with it: a FLAC song
+# paused near its end came back without its last seconds. These clients never
+# read until told to, which leaves most of a song queued at the tap's end.
+
+def _until(true: Callable[[], bool], timeout: float = 5.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not true():
+        assert time.monotonic() < deadline, "waited %.0f s" % timeout
+        time.sleep(0.05)
+
+
+def _sockets(tap: Tap) -> int:
+    """How many sockets the tap holds open: its listener and its players."""
+    held = 0
+    for fd in Path("/proc/%d/fd" % tap.proc.pid).iterdir():
+        try:
+            held += os.readlink(fd).startswith("socket:")
+        except OSError:
+            pass
+    return held
+
+
+def _queued(tap: Tap) -> int:
+    """Bytes the player has yet to acknowledge, from the kernel's table."""
+    ends = (":%04X" % tap.sock.getpeername()[1], ":%04X" % tap.sock.getsockname()[1])
+    for line in Path("/proc/net/tcp").read_text().splitlines()[1:]:
+        fields = line.split()
+        if fields[1].endswith(ends[0]) and fields[2].endswith(ends[1]):
+            return int(fields[4].split(":")[0], 16)
+    return 0
+
+
+def _paused_at_the_end_of_a_song(tmp_path: Path) -> tuple[Tap, bytes, bytes]:
+    old, new = _flac_audio(44100, 4), _flac_audio(44100, 1)
+    (tmp_path / "buffer.ogg").write_bytes(old + new)
+    tap = Tap(tmp_path)
+    _until((tmp_path / "serve.port.next").exists)
+    time.sleep(1.0)  # a connection closed at the boundary is gone by now
+    return tap, old, new
+
+
+def test_a_song_is_not_closed_before_the_player_has_all_of_it(tmp_path: Path) -> None:
+    tap, old, new = _paused_at_the_end_of_a_song(tmp_path)
+    try:
+        assert _queued(tap), "the player's window took the whole song"
+        assert _sockets(tap) == 2, "the tap let go of a song with %d bytes still on their way" % _queued(tap)
+        with tap.sock.makefile("rb") as first:
+            _headers(first)
+            assert first.read() == old
+        _until(lambda: _sockets(tap) == 1)  # heard out, so closed
+        with _connect(tap, "/?chain=1") as second, second.makefile("rb") as body:
+            _headers(body)
+            assert body.read(len(new)) == new
+    finally:
+        tap.close()
+
+
+def test_the_next_song_need_not_wait_for_the_last_to_be_heard(tmp_path: Path) -> None:
+    tap, _old, new = _paused_at_the_end_of_a_song(tmp_path)
+    try:
+        with _connect(tap, "/?chain=1") as second, second.makefile("rb") as body:
+            _headers(body)
+            assert body.read(len(new)) == new
+            assert _sockets(tap) == 2, "the tap kept a player that has moved on"
+    finally:
+        tap.close()
+
+
+@pytest.mark.parametrize("gone", ["player", "buffer"])
+def test_a_song_is_let_go_when_its_player_or_buffer_is_gone(tmp_path: Path, gone: str) -> None:
+    tap, _old, _new = _paused_at_the_end_of_a_song(tmp_path)
+    try:
+        assert _sockets(tap) == 2
+        if gone == "player":
+            tap.sock.close()  # with sound unread, so the kernel answers with a reset
+            _until(lambda: _sockets(tap) == 1)
+        else:
+            tap.buf.unlink()
+            assert tap.proc.wait(timeout=3) == 0
+    finally:
+        tap.close()
+
+
+def _paused_when_the_writer_ended(tmp_path: Path, version: str = "1.0") -> tuple[Tap, bytes]:
+    song = _flac_audio(44100, 4)
+    path, writer = tmp_path / "buffer.ogg", tmp_path / "writer.cfg"
+    path.write_bytes(song)
+    writer.touch()
+    tap = Tap(tmp_path, version=version, writer=writer)
+    _until(lambda: _queued(tap) > 0)
+    writer.unlink()
+    time.sleep(1.0)  # the tap has read to the end by now
+    return tap, song
+
+
+@pytest.mark.parametrize("version", ["1.0", "1.1"])
+def test_the_last_song_is_held_until_the_player_has_it(tmp_path: Path, version: str) -> None:
+    tap, song = _paused_when_the_writer_ended(tmp_path, version)
+    try:
+        assert tap.proc.poll() is None, "the tap left with %d bytes still on their way" % _queued(tap)
+        with http.client.HTTPResponse(tap.sock) as response:
+            response.begin()
+            assert response.read() == song
+        assert tap.proc.wait(timeout=3) == 0
+    finally:
+        tap.close()
+
+
+@pytest.mark.parametrize("gone", ["player", "buffer"])
+def test_the_tap_does_not_outlive_its_player_or_buffer(tmp_path: Path, gone: str) -> None:
+    tap, _song = _paused_when_the_writer_ended(tmp_path)
+    try:
+        assert tap.proc.poll() is None
+        if gone == "player":
+            tap.sock.close()
+        else:
+            tap.buf.unlink()
+        assert tap.proc.wait(timeout=3) == 0
     finally:
         tap.close()

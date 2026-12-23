@@ -3,6 +3,7 @@
 import QtQuick
 import QtTest
 import "../../package/contents/ui" as Ui
+import "../../package/contents/ui/PodcastLogic.js" as PodcastLogic
 
 TestCase {
     id: root
@@ -46,8 +47,17 @@ TestCase {
     }
 
     function setBookmark(sec, dur) {
-        root._podPositions[row.epKey] = { sec: sec, dur: dur }
+        root._podPositions[PodcastLogic.historyKey(row.epKey, podcastEpisodesFor)] = { sec: sec, dur: dur }
         root._podPosRev++
+    }
+
+    function test_a_change_of_show_does_not_carry_over_the_resume_label() {
+        podcastEpisodesFor = "https://a.example/f"
+        setBookmark(41, 100)
+        compare(row.resumeSec, 41)
+        podcastEpisodesFor = "https://b.example/f"
+        compare(row.resumeSec, 0)
+        podcastEpisodesFor = ""
     }
 
     function test_episode_time_data() {

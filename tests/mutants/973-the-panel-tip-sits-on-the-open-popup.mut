@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The panel icon's tooltip is shown over the open popup.
+
+history:
+  Plasma switches its own applet tooltip off while the popup is open. The
+  widget's tooltip area did not, so hovering the icon, or opening the popup
+  from it, left the tip lying on top of the popup.
+
+target:
+  package/contents/ui/CompactRepresentation.qml
+
+find:
+          active: !root.expanded
+
+replace:
+          active: true
+
+expect:
+  Killed by tests/test_panel_tooltip.py::test_no_tooltip_stays_over_the_open_popup.

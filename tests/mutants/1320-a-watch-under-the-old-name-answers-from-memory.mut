@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every re-armed command watch carries the same name, so the engine answers it
+  from the watch just released.
+
+history:
+  The shipped shape until 2026.46, when the re-arm also backed off by time:
+  the stale answer looked like a watch that failed at once, and the next media
+  key waited out a one-second backoff. Measured, 758 to 910 ms for a second
+  press half a second after the first.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              connectSource("[ -p '" + safe + ".wake' ] && timeout 900 head -n 1 '" + safe + ".wake' >/dev/null; rc=$?; cat '" + safe + "' 2>/dev/null; exit $rc # " + watchRound);
+
+replace:
+              connectSource("[ -p '" + safe + ".wake' ] && timeout 900 head -n 1 '" + safe + ".wake' >/dev/null; rc=$?; cat '" + safe + "' 2>/dev/null; exit $rc");
+
+expect:
+  Killed by tests/test_media_keys.py::test_media_keys, in the case
+  test_every_key_is_obeyed_at_once: with a real write re-arming at once, the
+  old answer comes back in a loop, 1788 answers for three keys.

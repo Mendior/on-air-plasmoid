@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An unlabelled Ogg FLAC stream stays on the direct player.
+
+history:
+  An extensionless stream played its first logical Ogg stream, then fell
+  silent at the next track. The decoder identified the container and codec
+  before the first track ended.
+
+target:
+  package/contents/ui/StreamKind.qml
+
+find:
+          _watchDecoder = (!todo.relay || _guardedPreview) && !savedKind && KindLogic.probeable(_last);
+
+replace:
+          _watchDecoder = false;
+
+expect:
+  Killed by tests/qml/tst_streamkind.qml::test_unlabelled_ogg_flac_is_confirmed_once.

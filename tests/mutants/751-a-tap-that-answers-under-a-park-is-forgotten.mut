@@ -16,11 +16,11 @@ target:
   package/contents/ui/TimeshiftEngine.qml
 
 find:
-                  if (relay && active && !shifted) {
+                  if (canServe) {
                       relayPort = port;
 
 replace:
-                  if (relay && active && !shifted && !app._tsPaused) {
+                  if (canServe && !app._tsPaused) {
                       relayPort = port;
 
 expect:

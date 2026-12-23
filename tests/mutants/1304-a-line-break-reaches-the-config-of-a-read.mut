@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An address holding a line break is written into the config of a read.
+
+history:
+  Playlists and pages are read by a command of their own, and its config takes
+  a second line for a second order just as the header question's does.
+
+target:
+  package/contents/ui/HeaderLogic.js
+
+find:
+      if (!/^https?:\/\//i.test(address) || /[\x00-\x1f\x7f]/.test(address)) return "";
+      var words = "";
+
+replace:
+      if (!/^https?:\/\//i.test(address)) return "";
+      var words = "";
+
+expect:
+  Killed by tests/qml/tst_headerlogic.qml::test_a_body_is_cut_one_byte_past_its_limit_and_the_connection_with_it.
+  Line-neutral.

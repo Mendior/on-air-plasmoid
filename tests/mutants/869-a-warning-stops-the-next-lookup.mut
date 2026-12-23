@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A second directory failure takes the ten-minute lock.
+history:
+  A short play resets the retry counter. Repeating the warning is
+  unnecessary, but the next lookup still needs to run.
+target:
+  package/contents/ui/HealLogic.js
+find:
+  return { stamp: prior, say: false };
+replace:
+  return { stamp: first ? -prior : prior, say: false };
+expect:
+  Killed by tests/qml/tst_heallogic.qml::test_a_stream_that_buffers_and_dies_is_not_told_again.

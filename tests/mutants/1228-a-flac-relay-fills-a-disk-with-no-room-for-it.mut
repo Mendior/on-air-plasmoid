@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let the writer keep FLAC on a disk that only has room for a compressed stream.
+
+history:
+  The shell's check before the start allows 2 MiB a minute. FLAC writes about 8.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+              if not lossy and os.environ.get("ONAIR_NO_FLAC_ROOM"):
+
+replace:
+              if not lossy and os.environ.get("ONAIR_NO_FLAC_ROOM") == "no":
+
+expect:
+  Killed by tests/test_intense_clock.py::test_only_flac_asks_the_writer_for_eight_mib_a_minute.
+  Line-neutral.

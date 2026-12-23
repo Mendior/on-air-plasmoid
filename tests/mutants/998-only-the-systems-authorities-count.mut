@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A certificate the system's authorities do not know ends the poll, and
+  certifi is never asked.
+
+history:
+  requests trusts the authorities certifi brings as well. A station whose
+  authority is only there would lose its titles, and one that nobody
+  vouches for would be asked again at every poll.
+
+target:
+  package/contents/ui/icyhttp.py
+
+find:
+              raise NeedsRequests from None
+
+replace:
+              raise
+
+expect:
+  Killed by tests/test_reader_tls.py::test_an_authority_only_certifi_knows_is_trusted.
+  Line-neutral.

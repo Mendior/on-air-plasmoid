@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An unlabelled Ogg FLAC stream stays on the direct player for a mixed-case host.
+
+history:
+  Qt lowercased the hostname in the player's source. Comparing that spelling
+  with the station's original address lost the decoder's format notification.
+  The second track played at the first track's sample rate.
+
+target:
+  package/contents/ui/StreamKind.qml
+
+find:
+              if (!kind._sameSource(kind.player.source, kind._last)) return;
+
+replace:
+              if (String(kind.player.source) !== kind._last) return;
+
+expect:
+  Killed by tests/qml/tst_streamkind.qml::test_the_player_normalises_the_host_but_the_relay_gets_the_original_url.

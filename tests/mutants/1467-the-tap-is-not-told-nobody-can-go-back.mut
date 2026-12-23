@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The tap of a stand-in is started like the tap of a pause buffer.
+
+history:
+  Its half a day of sound would then stay on the disk, 700 MB of an ordinary
+  station.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+  (o.hls ? (o.forgets ? " hls-live" : " hls") : "")
+
+replace:
+  (o.hls ? " hls" : "")
+
+expect:
+  Killed by tests/qml/tst_timeshiftlogic.qml::test_a_tap_nobody_can_wind_back_is_told_so.

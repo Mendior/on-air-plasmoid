@@ -12,7 +12,7 @@ target:
   package/contents/ui/relayserve.py
 
 find:
-                  missing = _missing_flac_seconds(buf_path, have, tap_started + MID_FLAC_START_LIMIT - now)
+                  missing = _missing_flac_seconds(buf_path, have, LATE_FLAC_BPS if late_start else FLAC_BUFFER_BPS)
 
 replace:
                   missing = 0.0

@@ -11,10 +11,10 @@ target:
   package/contents/ui/reader.py
 
 find:
-                  if count >= MAX_META_BLOCKS and not intro:
+              if count >= MAX_META_BLOCKS and not intro:
 
 replace:
-                  if count >= MAX_META_BLOCKS:
+              if count >= MAX_META_BLOCKS:
 
 expect:
   Killed by tests/test_reader_cut.py::test_a_connection_preroll_is_followed_to_the_first_song. Line-neutral.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The episode row holds room for mark as played although nobody sees it.
+
+history:
+  An episode's title showed about 18 letters and its date was cut in half.
+
+target:
+  package/contents/ui/EpisodeListItem.qml
+
+find:
+            visible: !epItem.isDownloading && epItem.revealed
+
+replace:
+            visible: !epItem.isDownloading
+
+expect:
+  Killed by tests/test_rows_give_room.py::test_the_rows_give_their_text_the_room_of_hidden_buttons.

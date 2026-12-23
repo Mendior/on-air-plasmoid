@@ -13,10 +13,10 @@ target:
   package/contents/ui/SearchLogic.js
 
 find:
-      return x.w === y.w || (_joins(x.w) && _joins(y.w));
+      return x.w === y.w || x.bare === y.bare || (_joins(x.w) && _joins(y.w));
 
 replace:
-      return x.w.indexOf(y.w) !== -1 || (_joins(x.w) && _joins(y.w));
+      return x.w.indexOf(y.w) !== -1 || x.bare === y.bare || (_joins(x.w) && _joins(y.w));
 
 expect:
   Killed by tests/qml/tst_artpick.qml::test_a_name_joined_up_is_not_inside_a_strangers.

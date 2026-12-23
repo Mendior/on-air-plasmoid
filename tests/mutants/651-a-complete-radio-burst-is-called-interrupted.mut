@@ -12,7 +12,7 @@ target:
   package/contents/ui/RecordingEngine.qml
 
 find:
-              var recRanFull = recMedia >= recWanted || recElapsed >= recWanted - 5;
+              var recRanFull = recMedia >= recWanted - 1 || recElapsed >= recWanted - 5;
 
 replace:
               var recRanFull = recElapsed >= recWanted - 5;

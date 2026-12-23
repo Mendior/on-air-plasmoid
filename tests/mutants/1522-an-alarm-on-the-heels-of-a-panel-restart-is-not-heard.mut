@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The speakers the cleaning of an old group has turned down are not raised for
+  an alarm that began meanwhile.
+
+history:
+  A panel restart cleans up the group of the session before it, and an alarm
+  due in that second rang at 6 %.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+                  _ringSoon();
+                  app.exec(": PW_PROBE;
+
+replace:
+                  app.exec(": PW_PROBE;
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_an_alarm_on_the_heels_of_a_panel_restart_is_heard.

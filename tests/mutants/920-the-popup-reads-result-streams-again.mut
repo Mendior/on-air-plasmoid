@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The popup's result checks go back to XMLHttpRequest.
+history:
+  Six results left six streams downloading until the stations hung up.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+          makeRequest: root.headerRequest
+replace:
+          makeRequest: () => new XMLHttpRequest()
+expect:
+  Killed by tests/test_header_ask.py::test_a_search_leaves_no_station_downloading and
+  tests/test_invariants.py::test_every_question_about_a_stream_ends_at_its_headers.

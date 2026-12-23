@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The station filter keeps Ctrl+F while another page is in front.
+
+history:
+  Both pages of the SwipeView stay visible to Qt, so two search fields
+  asked for Ctrl+F at once, the key was ambiguous and neither got it.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                      inFront: root.view === 0
+
+replace:
+                      inFront: true
+
+expect:
+  Killed by tests/test_popup_pages.py::test_ctrl_f_reaches_the_search_field_in_front.

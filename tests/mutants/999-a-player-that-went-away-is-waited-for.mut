@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A player that left with sound unread is not noticed, and the tap waits for
+  bytes nobody will ever acknowledge.
+
+history:
+  Measured on loopback: after the reset the send queue keeps its size, only the
+  socket error says the player is gone. A tap waiting on the queue alone would
+  stay until the buffer was deleted.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+          if sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR):
+
+replace:
+          if False:
+
+expect:
+  Killed by tests/test_relayserve_chains.py::test_the_tap_does_not_outlive_its_player_or_buffer.
+  Line-neutral.

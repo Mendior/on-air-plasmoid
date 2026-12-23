@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Ask the player, not the widget, whether a station row's click is its stop.
+
+history:
+  A bare Play goes through the row's own click. During the fade the player still sounded, so
+  the click was a second stop.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  : (isOn()
+
+replace:
+  : (isPlaying()
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes
+  (PlaybackRoutes::test_a_row_clicked_while_its_stop_fades_starts_it_again). Line-neutral.

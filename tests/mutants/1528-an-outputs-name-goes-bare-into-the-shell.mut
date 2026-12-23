@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The name of the widget's own output reaches the shell with plain quotes round
+  it.
+
+history:
+  A name with a quote in it would end the word early, and the rest would run.
+
+target:
+  package/contents/ui/AlarmEngine.qml
+
+find:
+  PodcastLogic.shQuote(cfg.audioOutputDevice)
+
+replace:
+  "'" + cfg.audioOutputDevice + "'"
+
+expect:
+  Killed by
+  tests/qml/tst_alarmengine.qml::test_the_alarm_lifts_the_mute_of_the_output_it_plays_in.

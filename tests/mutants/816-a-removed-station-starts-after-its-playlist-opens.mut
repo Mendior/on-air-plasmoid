@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A removed station starts playing when its playlist arrives.
+history:
+  Removing the station must also cancel any pending playlist lookup.
+target:
+  package/contents/ui/main.qml
+find:
+              if (_isAuditionedStation(name, hostname, removed.uuid)) {
+replace:
+              if (false) {
+expect:
+  Killed by test_playback_routes in test_removing_the_station_while_its_playlist_opens.

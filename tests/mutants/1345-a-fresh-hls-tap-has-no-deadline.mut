@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only the first HLS tap has the connect deadline.
+
+history:
+  A writer started again by the hour cap or a fallen tap could wait on a silent station with nobody watching.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (!timeshift.hlsRelay) connectWatchdog.stop(); else if (!connectWatchdog.running) connectWatchdog.restart();
+
+replace:
+          if (!timeshift.hlsRelay) connectWatchdog.stop();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_an_hls_tap_keeps_the_connect_deadline. Line-neutral.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let a Play that names nothing act as a second click on the row.
+
+history:
+  Two presses inside the first quarter second, a media key repeating or a double click on the
+  big button, turned the radio off. The second Play found the station waiting for its tap.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              refreshServer(pick.index, true, true);
+
+replace:
+              refreshServer(pick.index);
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_second_press_before_the_first_sound_leaves_the_station_coming). Line-neutral.

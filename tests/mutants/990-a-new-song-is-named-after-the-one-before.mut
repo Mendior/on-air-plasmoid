@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The relay writer notes where the first song starts and never moves the note.
+
+history:
+  A chained Ogg FLAC stream names each song once, at its start. With the note
+  stuck at the first chain, a 192 kHz station showed the earlier song's name
+  as soon as the new one had pushed its own start out of the 4 MB window.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+                            _note_song(output, target.tell() - len(page))
+
+replace:
+                            pass
+
+expect:
+  Killed by tests/test_reader_flac_title.py::test_a_long_song_is_named_long_after_its_start_left_the_window.
+  Line-neutral.

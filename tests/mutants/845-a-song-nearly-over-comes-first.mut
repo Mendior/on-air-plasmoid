@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Forget when the song started.
+history:
+  When two stations were last checked together, the older song used to win on bitrate.
+target:
+  package/contents/ui/SongSearchLogic.js
+find:
+  a.pollAge - b.pollAge || a.songAge - b.songAge
+replace:
+  a.pollAge - b.pollAge
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_the_recent_broadcast_wins_over_a_higher_bitrate.

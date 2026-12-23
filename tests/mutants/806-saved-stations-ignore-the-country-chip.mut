@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Saved stations from other countries appear in a country-scoped search.
+
+history:
+  With Finland pinned, a search for 320 kb/s listed saved German stations
+  above the Finnish directory results. Releasing the country chip should be
+  the action that brings those stations back.
+
+target:
+  package/contents/ui/ReorderLogic.js
+
+find:
+      const scopeCc = search ? search.country : ""
+
+replace:
+      const scopeCc = ""
+
+expect:
+  Killed by test_station_audio_search in the pinned country case.

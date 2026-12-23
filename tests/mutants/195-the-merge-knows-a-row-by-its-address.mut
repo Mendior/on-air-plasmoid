@@ -21,5 +21,5 @@ replace:
       return ""
 
 expect:
-  Killed by tst_reorderlogic::test_merge_follows_a_heal_onto_an_address_another_row_holds.
+  Killed by tst_reorderlogic::test_merge_follows_the_twin_the_popup_healed_not_the_other.
   Line-neutral.

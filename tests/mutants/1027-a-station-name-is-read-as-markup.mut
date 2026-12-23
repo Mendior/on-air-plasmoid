@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The alarm's station list reads a name as markup again.
+history:
+  A name in the open directory is a stranger's text.
+target:
+  package/contents/ui/StationPicker.qml
+find:
+  textFormat: Text.PlainText
+replace:
+  textFormat: Text.AutoText
+expect:
+  Killed by tests/qml/tst_stationpicker.qml.

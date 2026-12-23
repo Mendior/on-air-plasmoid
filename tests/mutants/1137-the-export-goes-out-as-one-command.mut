@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The whole station list goes into one shell command.
+
+history:
+  Past about 128 KiB the command never started, and Export said nothing: no
+  file and no error.
+
+target:
+  package/contents/ui/DoorLogic.js
+
+find:
+          .concat(FaviconLogic._commands("printf %s", pieces, " >> " + tmp),
+
+replace:
+          .concat(["printf %s" + pieces.join("") + " >> " + tmp],
+
+expect:
+  Killed by tests/qml/tst_doorlogic.qml::test_a_long_export_is_cut_into_commands_the_shell_takes
+  and tst_stationspage.qml::test_a_list_of_five_thousand_is_exported_whole.

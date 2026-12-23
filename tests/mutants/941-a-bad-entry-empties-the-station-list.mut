@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  One unreadable entry in the saved list costs every station before it.
+
+history:
+  Rows are collected and appended in one go, so an entry that throws half way
+  down must still leave the stations read before it on the list.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (stationsModel.count === 0) stationsModel.append(rows);
+
+replace:
+              rows.length = 0;
+
+expect:
+  Killed by tests/test_station_list_reload.py::test_a_reload_fills_the_list_in_one_step.
+  Line-neutral.

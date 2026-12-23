@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Remember the two-tab player's page as the last regular tab.
+history:
+  A restart in simple view would lose the tab the listener left behind.
+target:
+  package/contents/ui/main.qml
+find:
+          if (Plasmoid.configuration.simpleView !== true && Plasmoid.configuration.rememberLastTab === true
+replace:
+          if (Plasmoid.configuration.rememberLastTab === true
+expect:
+  Killed by tests/test_simple_view.py::test_simple_view_can_be_left_as_it_was_entered.

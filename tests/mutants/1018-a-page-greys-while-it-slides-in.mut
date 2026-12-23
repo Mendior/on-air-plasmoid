@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only the current page takes input, so a sliding page is drawn disabled.
+history:
+  During a swipe or a tab change two pages are on screen, and the one that is
+  not current would turn grey in front of the listener.
+target:
+  package/contents/ui/ViewLogic.js
+find:
+  return Math.abs(page.x - swipe.contentItem.contentX) < page.width - 1;
+replace:
+  return false;
+expect:
+  Killed by tests/qml/tst_viewlogic.qml::test_a_page_takes_keys_only_while_it_shows and tests/test_popup_tab_ring.py.

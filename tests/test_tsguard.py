@@ -20,6 +20,8 @@ import textwrap
 import time
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 GUARD = ROOT / "package" / "contents" / "ui" / "tsguard.sh"
 TICK = "0.2"
@@ -103,14 +105,15 @@ class Family:
     """A fake host, the TS_RUN-shaped shell under it, and the writer the shell
     waits on, with the guard started the way the real run command starts it."""
 
-    def __init__(self, tmp: Path, writer_secs: float = 60.0):
+    def __init__(self, tmp: Path, writer_secs: float = 60.0,
+                 env: dict[str, str] | None = None, watch: list[str] | None = None):
         self.tmp = tmp
         shell = tmp / "shell.sh"
         shell.write_text(
             textwrap.dedent("""\
             "$@" 2>/dev/null &
             pid=$!
-            bash "$GUARD" watch "$$" "$PPID" "$pid" "$TICK" >/dev/null 2>&1 &
+            bash "$GUARD" watch "$$" "$PPID" "$pid" "$TICK" $WATCH >/dev/null 2>&1 &
             echo $! > "$DIR/guard.pid"
             echo "$$" > "$DIR/shell.pid"
             echo "$pid" > "$DIR/writer.pid"
@@ -118,7 +121,8 @@ class Family:
             echo done > "$DIR/shell.done"
             """)
         )
-        env = {**os.environ, "GUARD": str(GUARD), "TICK": TICK, "DIR": str(tmp)}
+        env = {**os.environ, "GUARD": str(GUARD), "TICK": TICK, "DIR": str(tmp),
+               "WATCH": " ".join(watch or []), **(env or {})}
         # The host is a shell that waits on the TS_RUN shell, so killing the
         # host leaves that shell to be taken in by whoever adopts orphans.
         argv = ["bash", "-c", 'sh "$0" "$@"; :', str(shell)] + _writer_argv(
@@ -191,6 +195,38 @@ def test_the_guard_leaves_with_a_writer_that_ends_on_its_own(tmp_path):
             "guard per station change would pile up for the whole session"
         )
         assert (tmp_path / "shell.done").exists(), "the shell never saw its writer end"
+    finally:
+        fam.cleanup()
+
+
+# ---------------------------------------------------------------- the disk
+#
+# A FLAC station writes 40 MB a minute, and the check before the writer
+# starts cannot say what a station it has never heard will write. The guard
+# watches what the disk has left while the writer runs.
+
+
+def _fake_df(folder: Path, avail: str) -> dict[str, str]:
+    """An environment whose df says avail KiB are free."""
+    folder.mkdir()
+    df = folder / "df"
+    df.write_text(
+        "#!/bin/sh\necho 'Filesystem 1024-blocks Used Available Capacity Mounted on'\n"
+        "echo 'fake 100 0 %s 0%% /'\n" % avail
+    )
+    df.chmod(0o755)
+    return {"PATH": "%s:%s" % (folder, os.environ["PATH"])}
+
+
+@pytest.mark.parametrize(("avail", "stopped"), [("511999", True), ("512000", False), ("-", False)])
+def test_the_writer_is_stopped_before_the_disk_goes_under_its_floor(tmp_path, avail, stopped):
+    flag = tmp_path / "buffer-1.ogg.low"
+    fam = Family(tmp_path, env=_fake_df(tmp_path / "bin", avail),
+                 watch=[str(tmp_path), "512000", str(flag)])
+    try:
+        # Six ticks, and the disk is looked at on every third.
+        assert _wait_gone(fam.writer, 2.0) is stopped
+        assert flag.exists() is stopped
     finally:
         fam.cleanup()
 

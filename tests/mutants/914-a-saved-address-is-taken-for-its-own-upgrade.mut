@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Ask whether the failed address is the saved one in the saved spelling only.
+
+history:
+  With no upgrade in play the failed address is the saved one, read back in Qt's spelling. Taken
+  for a better bitrate it was opened a second time before anyone looked the station up.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  StreamLogic.savedSpelling(src, original) === original) return false;
+
+replace:
+  src === original) return false;
+
+expect:
+  Killed by tests/test_address_spelling.py::test_address_spelling
+  (a_saved_address_that_will_not_open_is_looked_up, BBC %3d and a space). Line-neutral.

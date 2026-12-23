@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station search loses the specific genre.
+history:
+  Searching for Deep House Lounge should offer deep house before the broader house tag.
+target:
+  package/contents/ui/SearchLogic.js
+find:
+  for (let n = 3; n > 0; --n) {
+replace:
+  for (let n = 1; n > 0; --n) {
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_similar_uses_a_genre_before_the_station_brand.

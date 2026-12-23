@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The disk check guesses a FLAC station it has measured.
+
+history:
+  A 96 kHz FLAC station writes twice what CD sound does; the pause buffer
+  had measured it, and the check asked for CD sound.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+      return measuredKiB > 0 ? Math.ceil(measuredKiB) : 8192
+
+replace:
+      return 8192
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_the_room_asked_for_follows_what_is_written
+  and tests/qml/tst_recordingengine.qml::test_a_flac_stations_measured_rate_goes_first.
+  Line-neutral.

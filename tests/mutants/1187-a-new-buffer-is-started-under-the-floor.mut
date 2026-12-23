@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A buffer is started on a disk that has less left than the floor under it.
+
+history:
+  A short window asks for less than 500 MiB, so it could start on a disk the
+  guard would end it on at its third tick.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+      return Math.max(LOW_DISK_KIB, bufferNeedKiB(windowMin, lossless, kibPerMin));
+
+replace:
+      return bufferNeedKiB(windowMin, lossless, kibPerMin);
+
+expect:
+  Killed by
+  tests/qml/tst_timeshiftlogic.qml::test_no_buffer_starts_under_the_disks_floor.

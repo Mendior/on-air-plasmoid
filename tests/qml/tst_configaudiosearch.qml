@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Egon Greenberg
 // SPDX-License-Identifier: LGPL-2.0-or-later
+import QtMultimedia
 import QtQuick
 import QtQuick.Templates as T
 import QtTest
@@ -19,6 +20,14 @@ TestCase {
             property real speedfactor: 1
             function writeConfig() {}
         }
+        function internalAction(name) { return name === "onair-audition" ? tc.widget : null }
+    }
+    // PreviewGate.qml as a settings page meets it: an action on the applet.
+    property QtObject widget: QtObject {
+        property bool sounding: false
+        property var heard: []
+        property var player: null
+        function trigger() { heard.push(player.playbackState) }
     }
     function i18n(s, arg) { return arg === undefined ? s : s.replace("%1", arg) }
     function i18np(one, many, n) { return i18n(n === 1 ? one : many, n) }
@@ -30,27 +39,29 @@ TestCase {
         plasmoid.configuration.servers = "[]"
         const c = Qt.createComponent(Qt.resolvedUrl("../../package/contents/ui/config/configSearch.qml"))
         compare(c.status, Component.Ready, c.errorString())
+        const request = function() {
+            return { DONE: 4, open: function(method, url) { this.url = url },
+                setRequestHeader: function() {}, getResponseHeader: function() { return "audio/mpeg" }, send: function() {
+                    if (!this.url.startsWith("https://example.org/")) {
+                        tc.requests.push(this)
+                        return
+                    }
+                    const request = this
+                    Qt.callLater(function() {
+                        if (request.onreadystatechange && streamStatuses && request.url in streamStatuses)
+                            request.answer([], streamStatuses[request.url])
+                    })
+                },
+                abort: function() {}, answer: function(rows, status) {
+                    this.status = status === undefined ? 200 : status
+                    this.readyState = this.DONE
+                    this.responseText = JSON.stringify(rows)
+                    this.onreadystatechange()
+                } }
+        }
+        // The directory queries and the station checks, both answered here.
         const page = createTemporaryObject(c, tc.Window.window.contentItem, {
-            width: tc.width, height: tc.height, makeRequest: function() {
-                return { DONE: 4, open: function(method, url) { this.url = url },
-                    setRequestHeader: function() {}, getResponseHeader: function() { return "audio/mpeg" }, send: function() {
-                        if (!this.url.startsWith("https://example.org/")) {
-                            tc.requests.push(this)
-                            return
-                        }
-                        const request = this
-                        Qt.callLater(function() {
-                            if (request.onreadystatechange && streamStatuses && request.url in streamStatuses)
-                                request.answer([], streamStatuses[request.url])
-                        })
-                    },
-                    abort: function() {}, answer: function(rows, status) {
-                        this.status = status === undefined ? 200 : status
-                        this.readyState = this.DONE
-                        this.responseText = JSON.stringify(rows)
-                        this.onreadystatechange()
-                    } }
-            }
+            width: tc.width, height: tc.height, makeRequest: request, makeCheckRequest: request
         })
         verify(page)
         return page
@@ -372,6 +383,26 @@ TestCase {
         page.saveConfig()
         compare(JSON.parse(plasmoid.configuration.servers)[0].bitrate, data.expected)
     }
+    function test_an_audition_is_never_heard_over_the_widget() {
+        const page = openPage()
+        const row = station("one", "Club 80", "MP3", 128)
+        // A closed port on this machine: nothing sounds and no station is asked.
+        row.url_resolved = "http://127.0.0.1:9/one"
+        row.lastcheckok = 1
+        page._appendRow(row)
+        tryVerify(() => page.view.itemAtIndex(0) !== null)
+        widget.sounding = false
+        widget.heard = []
+        widget.player = findChild(page, "auditionPlayer")
+        verify(widget.player !== null)
+        findChild(page.view.itemAtIndex(0), "previewStationButton").clicked()
+        compare(widget.heard, [MediaPlayer.StoppedState], "the widget is asked first, before the audition plays")
+        compare(String(widget.player.source), "http://127.0.0.1:9/one")
+        // Play in the widget while the audition runs ends the audition.
+        widget.sounding = true
+        compare(String(widget.player.source), "")
+        compare(widget.player.playbackState, MediaPlayer.StoppedState)
+    }
     function test_audio_search_applies_to_every_page_then_clears() {
         const page = openPage()
         page.limit = 2
@@ -477,5 +508,56 @@ TestCase {
         wait(60)
         compare(requests.length, n)
         compare(page.view.model.get(0).name, "HitMix")
+    }
+
+    readonly property string invitation: "Search radio stations from around the world by name, country, language or tags."
+    function labelled(item, text) {
+        if (item.text === text) return item
+        for (const child of item.children || []) {
+            const hit = labelled(child, text)
+            if (hit) return hit
+        }
+        return null
+    }
+    function invited(page) {
+        const line = labelled(page.view, invitation)
+        return !!line && line.visible
+    }
+
+    // The page was blank until the server list arrived.
+    function test_an_empty_page_says_what_can_be_found_until_stations_come() {
+        const page = openPage()
+        verify(invited(page), "the page has nothing on it")
+        const line = labelled(page.view, invitation)
+        wait(50)
+        const middle = line.mapToItem(page.view, line.width / 2, line.height / 2)
+        verify(Math.abs(middle.x - page.view.width / 2) < 2, "off centre across: " + middle.x)
+        verify(Math.abs(middle.y - page.view.height / 2) < 2, "off centre down: " + middle.y)
+        verify(line.width <= page.view.width)
+        requests[0].answer({}, 500)
+        requests[requests.length - 1].answer([station("top", "Top", "AAC", 128)])
+        tryCompare(page.view, "count", 1)
+        verify(!invited(page), "it stayed over the stations")
+    }
+
+    function test_an_error_is_all_the_empty_page_says() {
+        const page = openPage()
+        requests[0].answer({}, 500)
+        for (let tries = 0; tries < 3; tries++) {
+            const asked = requests.length
+            requests[asked - 1].answer({}, 500)
+            wait(50)
+        }
+        verify(labelled(page.view, "Error: Could not connect to API servers").visible)
+        verify(!invited(page), "the invitation stood under the error")
+    }
+
+    function test_the_invitation_goes_when_a_search_starts() {
+        const page = openPage()
+        verify(invited(page))
+        page.getStations("byname", "Jazz")
+        verify(!invited(page), "it stayed while the search ran")
+        requests[requests.length - 1].answer([])
+        verify(!invited(page), "it came back over an empty result")
     }
 }

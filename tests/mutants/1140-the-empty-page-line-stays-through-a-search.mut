@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The line for the empty Search page stays while a search runs.
+
+history:
+  Before its first stations arrived the Search page was blank; the line says
+  what the page is for and must make room for the search.
+
+target:
+  package/contents/ui/config/configSearch.qml
+
+find:
+                  visible: root.isNoSearch && searchModel.count === 0 && (busy.running || !gettext.visible)
+
+replace:
+                  visible: searchModel.count === 0 && (busy.running || !gettext.visible)
+
+expect:
+  Killed by tests/qml/tst_configaudiosearch.qml::test_the_invitation_goes_when_a_search_starts.

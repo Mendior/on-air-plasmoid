@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The cover keeps its wished size whatever the rows leave of the page.
+
+history:
+  A My Music file's own floor of seven grid units left the record button half
+  under the footer at the popup's default size.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+    var side = Math.min(fits, wish);
+
+replace:
+    var side = wish;
+
+expect:
+  Killed by tests/test_playing_page_fits.py::test_the_playing_page_fits_the_default_popup.

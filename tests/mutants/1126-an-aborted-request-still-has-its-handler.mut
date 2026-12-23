@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A closing page aborts its requests with their handlers still in place.
+
+history:
+  abort() runs the handler it finds, and the old one asks the next mirror or
+  writes into the page that is going away.
+
+target:
+  package/contents/ui/OpenRequests.js
+
+find:
+              item.xhr.onreadystatechange = function() {};
+              item.xhr.abort();
+
+replace:
+              item.xhr.abort();
+
+expect:
+  Killed by tests/qml/tst_openrequests.qml.

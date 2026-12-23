@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Empty answers from the first seconds of a start count toward writing the
+  station's titles off.
+
+history:
+  The first question goes out before the station or the fresh buffer file may
+  hold a name; counted, they spend the six before the song is announced.
+
+target:
+  package/contents/ui/TitlePollLogic.js
+
+find:
+  var GRACE_MS = 6000;
+
+replace:
+  var GRACE_MS = 0;
+
+expect:
+  Killed by tests/qml/tst_titlepolllogic.qml, in the case
+  test_the_first_seconds_count_against_nobody.

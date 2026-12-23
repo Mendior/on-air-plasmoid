@@ -23,15 +23,15 @@ Item {
 
     // main.qml's root. Scheduling: exec, nextSeq, notify,
     // _schedApplyTzChange, _mprisRunDir, _mprisId. Fire: cancelSleepTimer,
-    // _podHandoff, startWithFade, _castSetVolume, targetVolume, isPlaying,
+    // _podHandoff, startWithFade, stopWithFade, _castSetVolume, targetVolume, isPlaying,
     // _healClearPending, playPodcastEpisode, _podFileUrl; the writable
     // player-state properties (_volumeOverridePct, _castCurrentUrl, the
     // _preview*/_current* families, _wantsPlaying, _healRetryAttempts,
-    // lastPlay, _orphanOrder, _healSeq, _previewSeq, _healRun); the reads
+    // lastPlay, _orphanOrder, _healSeq, _previewSeq, _resolveCallSeq,
+    // _healRun); the reads
     // _casting, _castLocalPlay, _podDownloads, _podPlayed; and the object
     // refs healRetryTimerRef, netResumeTimerRef, healTimerRef,
-    // connectWatchdogRef, playMusicRef, playMusicOutputRef,
-    // stationsModelRef.
+    // connectWatchdogRef, playMusicRef, stationsModelRef, sync.
     required property var app
     // Plasmoid configuration in production; a plain object in tests.
     required property var cfg
@@ -237,9 +237,22 @@ Item {
         _alarmArmInhibit();
     }
 
+    // A speaker turned down with the group last night, or a sink left muted,
+    // would turn the wake-up into silence. The widget can play in an output of
+    // its own, so that one is opened beside the default. Best effort: with no
+    // pactl or no PulseAudio the alarm rings as it can.
+    function _openSpeakers() {
+        app.sync.ringLevels();
+        const open = ["@DEFAULT_SINK@"].concat(cfg.audioOutputDevice ? [PodcastLogic.shQuote(cfg.audioOutputDevice)] : []);
+        app.exec(": ALARM_UNMUTE; " + open.map(sink => "pactl set-sink-mute " + sink + " 0 2>/dev/null; ").join("") + "true # " + app.nextSeq());
+    }
+
     // Fire = the reason this feature exists, so every step is belt and
     // braces: a wake-up must never end in silence.
     function _alarmFire(a) {
+        _ring++;
+        // A station still being looked up must not arrive on top of the wake-up.
+        app._resolveCallSeq++;
         // A podcast alarm wakes with the SHOW, not a stream: the newest
         // unheard downloaded episode — fully offline, the one wake-up no
         // dead WiFi can silence. Nobody else in the world does this.
@@ -258,9 +271,7 @@ Item {
         // recovery road would have done.
         app._podHandoff();
         alarmFallbackTimer.interval = 25000;   // a kick may have shortened it
-        // ...and a sink left muted last night would turn the wake-up into
-        // silence — unmute it, best-effort (no pactl / no PulseAudio is fine).
-        app.exec(": ALARM_UNMUTE; pactl set-sink-mute @DEFAULT_SINK@ 0 2>/dev/null; true");
+        _openSpeakers();
         // The alarm's own level as a one-shot override, so startWithFade's
         // fade-in target picks it up immediately — the debounced
         // setUserVolume path would lose the race against the fade, and
@@ -340,7 +351,17 @@ Item {
                 }
             }
         });
-        app.notify(i18n("Wake-up alarm"), a.station, "clock");
+        _tellRinging(a.station, "clock");
+    }
+
+    // The ringing notice carries a Stop for the ring it was sent for. A stop, a station picked by
+    // hand or the next alarm ends that ring, and the old notice stops nothing after it.
+    property int _ring: 0
+    function _tellRinging(text, icon) {
+        const ring = _ring;
+        app.notify(i18n("Wake-up alarm"), text, icon, "", function() {
+            if (ring === engine._ring) app.stopWithFade();
+        });
     }
 
     // The wake tone: if the station has not become audibly alive within the
@@ -409,7 +430,7 @@ Item {
     function _alarmFireChime(a) {
         app.cancelSleepTimer();
         app._podHandoff();
-        app.exec(": ALARM_UNMUTE; pactl set-sink-mute @DEFAULT_SINK@ 0 2>/dev/null; true # " + app.nextSeq());
+        _openSpeakers();
         app._volumeOverridePct = Math.max(15, Math.min(100, a.volumePct || 40));
         app._volumeOverrideAtMs = Date.now();
         _alarmCastConfirmed = false;
@@ -424,7 +445,7 @@ Item {
         app.lastPlay = -1;
         app.startWithFade({ "name": i18n("Wake-up alarm"), "hostname": _alarmToneUrl,
                         "favicon": "", "active": true });
-        app.notify(i18n("Wake-up alarm"), a.station, "clock");
+        _tellRinging(a.station, "clock");
     }
 
     function _alarmFirePodcast(a) {
@@ -444,7 +465,7 @@ Item {
         // The same two hardware guarantees the station road makes: the sink
         // may have been muted overnight, and the volume floor must reach the
         // fade target — playLocalFile is told not to stand either down.
-        app.exec(": ALARM_UNMUTE; pactl set-sink-mute @DEFAULT_SINK@ 0 2>/dev/null; true # " + app.nextSeq());
+        _openSpeakers();
         app._volumeOverridePct = Math.max(15, Math.min(100, a.volumePct || 40));
         app._volumeOverrideAtMs = Date.now();
         var feed = a.url.substring(8);
@@ -454,14 +475,13 @@ Item {
             var furl = app._podFileUrl(f);
             _alarmFiring = true;
             try {
-                // Already on the air (fell asleep to it): playPodcastEpisode
-                // would TOGGLE it off — raise the floor instead and let it be.
-                if (!(app.isPlaying() && app.playMusicRef.source.toString() === furl))
-                    app.playPodcastEpisode(furl, meta.title || f, meta.key || "",
+                // A start of its own, also over this same episode sounding or
+                // fading out under a Stop. The handoff saves the second it
+                // stood at first, and the start goes on from there.
+                app._podHandoff();
+                app.playPodcastEpisode(furl, meta.title || f, meta.key || "",
                                        meta.show || a.station || "", meta.art || "",
                                        meta.feed || "");
-                else
-                    app.playMusicOutputRef.volume = app.targetVolume();
             } finally {
                 _alarmFiring = false;
             }
@@ -471,7 +491,7 @@ Item {
             _alarmFallbackArmed = true;
             alarmFallbackTimer.interval = 25000;
             alarmFallbackTimer.restart();
-            app.notify(i18n("Wake-up alarm"), meta.title || a.station, "clock");
+            _tellRinging(meta.title || a.station, "clock");
         } else {
             // Nothing of the show on disk: the chime starts here, the way
             // _alarmFireChime starts it. It used to be left to the fallback
@@ -487,10 +507,9 @@ Item {
             app._previewUuid = "";
             app.startWithFade({ "name": i18n("Wake-up alarm"), "hostname": _alarmToneUrl,
                             "favicon": "", "active": true });
-            app.notify(i18n("Wake-up alarm"),
-                   i18n("No downloaded episode of %1 was on disk — waking with the chime.",
-                        a.station || i18n("the show")),
-                   "clock");
+            _tellRinging(i18n("No downloaded episode of %1 was on disk — waking with the chime.",
+                              a.station || i18n("the show")),
+                         "clock");
         }
     }
 
@@ -577,9 +596,8 @@ Item {
             app.startWithFade({ "name": i18n("Wake-up alarm"),
                             "hostname": _alarmToneUrl,
                             "favicon": "", "active": true });
-            app.notify(i18n("Wake-up alarm"),
-                   i18n("The station could not start — playing the built-in tone instead."),
-                   "dialog-warning");
+            _tellRinging(i18n("The station could not start — playing the built-in tone instead."),
+                         "dialog-warning");
         }
 
     // Tests only: the net's window and whether it is armed to fire,
@@ -590,11 +608,13 @@ Item {
     // Every stand-down road in main (a station picked by hand, a stop, a
     // local track chosen while no alarm is the caller) says "I'm up" here.
     function standDown() {
+        _ring++;
         _alarmFallbackArmed = false;
         _alarmStandingOrder = false;
         _alarmFiredAt = 0;
         _alarmFellAt = 0;
         alarmFallbackTimer.stop();
+        app.sync.ringOver();
     }
 
     // "Keep the computer awake" holder: one short-lived process group —

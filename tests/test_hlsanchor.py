@@ -74,6 +74,22 @@ def test_first_packet_picks_the_segment_actually_played(station, audio):
     assert sorted(calls) == sorted(["playlist-256000.m3u8", *NAMES])
 
 
+def test_live_buffer_keeps_the_same_station_clock(
+    station, audio, tmp_path: Path
+) -> None:
+    module, _, _ = station
+    buf = tmp_path / "buffer-8.nut"
+    reader = ["ffmpeg", "-v", "error", "-f", "mpegts", "-i", "pipe:0"]
+    subprocess.run(
+        [*reader, "-map", "0:a:0", "-c", "copy", str(buf)],
+        input=audio[1][NAMES[1]],
+        check=True,
+    )
+    assert module.buffer_origin(str(buf)) == pytest.approx(
+        START + 5.99467, abs=0.00001, rel=0
+    )
+
+
 def test_direct_clock_includes_the_end_of_the_last_segment(station):
     module, _, calls = station
     assert module.playlist_window() == pytest.approx((START, START + 3 * 5.99467, 5.99467), abs=0.00001, rel=0)

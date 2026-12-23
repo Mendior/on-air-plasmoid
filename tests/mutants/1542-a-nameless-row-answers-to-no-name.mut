@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A setting without a name matches a row without one.
+
+history:
+  An imported list can hold rows without a name.
+
+target:
+  package/contents/ui/TransportLogic.js
+
+find:
+          var named = !!row.name && row.name === was.name;
+
+replace:
+          var named = row.name === was.name;
+
+expect:
+  Killed by tests/test_last_station.py::test_last_station, in
+  test_a_setting_that_says_nothing_means_the_first_row (empty names).

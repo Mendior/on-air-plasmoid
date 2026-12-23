@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Hold a Vorbis or Opus start until a whole burst's worth has arrived.
+
+history:
+  A station with no connect burst sat on the 1.5 s clock after its header had already
+  said the stream was thin.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+              if lossy >= LOSSY_BURST_SEC or time.monotonic() - heard_at >= LOSSY_WAIT_SEC:
+
+replace:
+              if lossy >= LOSSY_BURST_SEC or time.monotonic() - heard_at >= 60:
+
+expect:
+  Killed by tests/test_relayserve.py::test_a_station_heard_in_real_time_starts_within_0_4_s_of_its_first_audio.
+  Line-neutral.

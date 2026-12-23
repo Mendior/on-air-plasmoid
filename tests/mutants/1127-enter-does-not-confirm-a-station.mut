@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Enter in the station dialog does nothing.
+
+history:
+  A station typed in by hand could only be added with the mouse: Enter left
+  the dialog open.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+              if (problem === "") accept();
+
+replace:
+              if (problem === "?") accept();
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_enter_confirms_from_any_field.

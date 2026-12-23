@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A logo the Playing page could not load is not written in the logo book.
+
+history:
+  A station whose logo is gone answered 404 to the cover and then again to
+  the record, and once more every time the station came back.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+          else logoBook.failed(url)
+
+replace:
+          else void url
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_logo_that_failed_rests_until_the_network_or_a_press_asks_again.
+  Line-neutral.

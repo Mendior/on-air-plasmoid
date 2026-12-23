@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A row is dropped into whichever list is asked for at that moment.
+
+history:
+  2026-12-22: Show only favorites pressed while a station was held. The drop
+  was read in places of the other list and moved the favorites about.
+
+target:
+  package/contents/ui/MediaListItem.qml
+
+find:
+                        ok = startFavorites
+
+replace:
+                        ok = root.favoritesOnly
+
+expect:
+  Killed by tests/test_list_keeps_place.py, by its
+  test_a_drop_lands_in_the_list_the_row_was_taken_from.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only the default output's mute is lifted for an alarm.
+
+history:
+  The widget can play in an output picked in its own menu, and muted there the
+  alarm woke nobody.
+
+target:
+  package/contents/ui/AlarmEngine.qml
+
+find:
+  cfg.audioOutputDevice ? [PodcastLogic.shQuote(cfg.audioOutputDevice)] : []
+
+replace:
+  []
+
+expect:
+  Killed by
+  tests/qml/tst_alarmengine.qml::test_the_alarm_lifts_the_mute_of_the_output_it_plays_in.

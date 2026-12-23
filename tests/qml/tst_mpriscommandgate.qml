@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
 // The gate between the MPRIS command file and the dispatch. The file only
 // ever grows (mpris.py appends), and the widget reads all of it again on
-// every poll tick, every inotify wake-up and every safety read, so a line
-// that gets through twice is a media key pressed twice. Measured on the rig
+// every wake-up, and about once a second when there is nothing to wait on, so
+// a line that gets through twice is a media key pressed twice. Measured on the rig
 // on 2026-09-23 with the number held in an int: one Next walked through six
 // stations 1.5 s apart, one PlayPause started and stopped the stream three
 // times. The numbers below are real moments in milliseconds, as mpris.py
@@ -43,10 +43,10 @@ TestCase {
         var g = makeGate();
         var file = line(t0, "Next");
         compare(read(g, file, t0 + 40), ["Next"]);
-        // The inotify road's safety read, 250 ms after the wake-up.
-        compare(read(g, file, t0 + 290), [], "the safety read obeyed the key again");
-        // And the poll, which reads the same file every 1.5 s for ten seconds.
-        compare(read(g, file, t0 + 1540), [], "the poll obeyed the key again");
+        // The next key's wake-up, a moment later.
+        compare(read(g, file, t0 + 290), [], "the next wake-up obeyed the key again");
+        // And the slow road, which reads the same file every second for ten seconds.
+        compare(read(g, file, t0 + 1540), [], "a later read obeyed the key again");
         compare(read(g, file, t0 + 9040), []);
     }
 

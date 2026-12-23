@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A settings page's audition ends the instant recording it pauses.
+
+history:
+  The audition pauses the widget, and on a station with no buffer a pause is a
+  stop. The recorder has its own connection and lost the rest of the show.
+
+target:
+  package/contents/ui/PreviewGate.qml
+
+find:
+  app.transport("Pause", true);
+
+replace:
+  app.transport("Pause");
+
+expect:
+  Killed by tests/qml/tst_previewgate.qml::test_the_audition_s_pause_keeps_the_instant_recording and
+  tests/test_relay_roads.py::test_relay_roads. Line-neutral.

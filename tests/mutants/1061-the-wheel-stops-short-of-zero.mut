@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A gesture's level keeps the dust that a row of wheel notches leaves behind.
+
+history:
+  Twelve notches down from 60 % end at 1.4e-17. Nothing is heard and nothing is
+  muted, so the next start that nobody asked for comes on at full level.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          var vol = TransportLogic.gestureLevel(v);
+
+replace:
+          var vol = Math.max(0, Math.min(1, v));
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_the_wheel_reaches_a_real_zero.

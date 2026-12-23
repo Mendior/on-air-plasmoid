@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A late reply thanks the wrong station.
+history:
+  A listener can switch stations before the vote reaches the directory.
+target:
+  package/contents/ui/main.qml
+find:
+                  if (root._voteKey === key && (ok || root._voteStatus === "busy"))
+replace:
+                  if (ok || root._voteStatus === "busy")
+expect:
+  Killed by test_playback_routes in test_a_late_vote_does_not_mark_another_station_on_the_same_mount.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  With no pipe to wait on, each look of one a second goes out under a new name.
+
+history:
+  The executable engine keeps every name it was ever given.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (!hasty) watchRound = (watchRound + 1) % 64;
+
+replace:
+              watchRound = (watchRound + 1) % 64;
+
+expect:
+  Killed by tests/test_media_keys.py::test_media_keys, in
+  test_without_the_pipe_the_file_is_read_about_once_a_second.

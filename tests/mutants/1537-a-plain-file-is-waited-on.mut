@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The watch no longer asks whether the pipe is a pipe. On a plain file it
+  answers at once with success, and the widget runs it again without end.
+
+history:
+  A crashed session can leave a plain file where the pipe belongs. Reading it
+  ends at once, every time, and the shell runs in a circle.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              connectSource("[ -p '" + safe + ".wake' ] && timeout 900
+
+replace:
+              connectSource("timeout 900
+
+expect:
+  Killed by tests/test_media_keys.py::test_media_keys, in the case "a plain file
+  in its place".

@@ -308,6 +308,18 @@ TestCase {
         near(TL.wheelLevel(0.02, -1, -1, -0.05), 0);
     }
 
+    function test_the_dust_of_twelve_notches_is_zero() {
+        var level = 0.6;
+        for (var notch = 0; notch < 12; notch++) level = TL.gestureLevel(TL.wheelLevel(level, -1, -1, -0.05));
+        verify(level === 0, "left at " + level);
+        // Only what would be saved as 0 % goes to zero, and the ends hold.
+        verify(TL.gestureLevel(0.004) === 0);
+        near(TL.gestureLevel(0.006), 0.006);
+        near(TL.gestureLevel(0.05), 0.05);
+        near(TL.gestureLevel(1.2), 1);
+        verify(TL.gestureLevel(-0.1) === 0);
+    }
+
     function test_what_is_not_a_number_is_not_a_fade_and_not_a_gesture() {
         // No fade told: the level that plays is the base.
         near(TL.wheelLevel(0.30, undefined, -1, 0.05), 0.35);
@@ -1079,6 +1091,9 @@ TestCase {
         compare(TL.rowTap(true, false, true, true), false);
         compare(TL.rowTap(true, false, true, undefined), true);
         compare(TL.rowTap(true, false, true, 1), true);
+        // Nor does it toggle the same episode that sounds or fades out.
+        compare(TL.rowTap(true, true, false, true), false);
+        compare(TL.rowTap(true, true, true, true), false);
     }
 
     function test_a_row_tap_takes_nothing_but_true() {
@@ -1804,5 +1819,105 @@ TestCase {
         compare(TL.volumeName("player", true, "no"), "device");
         compare(TL.volumeName("player", true, undefined), "device");
         compare(TL.volumeName(new Array(5000).join("sink"), true, false), "own");
+    }
+
+    // ── stationAfterSave: what Apply on the settings page leaves on the air ──
+
+    readonly property string a: "http://a.example/live"
+    readonly property string b: "http://b.example/live"
+
+    function savedAs(rows) {
+        return JSON.stringify(rows.map(r => ({ name: r[0], hostname: r[1], active: r[2] !== false })))
+    }
+
+    // Station B, the second row, is on the air unless a case says otherwise.
+    function after(rows, more) {
+        const facts = { saved: savedAs(rows), address: b, name: "B", index: 1, sole: "B",
+                        was: { name: "B", hostname: b }, pending: "", preview: false, tone: false, popup: false }
+        for (const key in more || {}) facts[key] = more[key]
+        const got = TL.stationAfterSave(facts)
+        return [got.keeps, got.row]
+    }
+
+    function test_a_row_that_came_through_stays_on() {
+        compare(after([["A", a], ["B", b]]), [true, 1])
+        compare(after([["B", b], ["A", a]]), [true, 0])
+        compare(after([["A", a, false], ["B", b]]), [true, 0])
+        compare(after([["A", a], ["B again", b]]), [true, 1])
+    }
+
+    function test_a_row_that_did_not_is_stopped() {
+        compare(after([["A", a]]), [false, -1])
+        compare(after([["A", a], ["B", b, false]]), [false, -1])
+        compare(after([["A", a], ["B", b + "/new"]]), [false, -1])
+        compare(after([]), [false, -1])
+        compare(TL.stationAfterSave({ saved: "[{", address: b, name: "B", index: 1, sole: "B",
+                                      preview: false, tone: false, popup: false }).keeps, false)
+    }
+
+    function test_two_stations_on_one_address_are_told_apart_by_name() {
+        compare(after([["Other", b], ["B", b]], { sole: "" }), [true, 1])
+        compare(after([["B", b], ["Other", b]], { sole: "" }), [true, 0])
+        compare(after([["A", a], ["Other", b]], { sole: "" }), [false, -1])
+        // Twins: the one in the old place.
+        compare(after([["B", b], ["B", b]], { sole: "" }), [true, 1])
+    }
+
+    function test_a_stopped_radio_is_known_by_the_row_it_had() {
+        compare(after([["Other", b], ["B", b]], { name: "", sole: "" }), [true, 1])
+        compare(after([["B", b], ["Other", b]], { name: "", sole: "" }), [true, 0])
+        compare(after([["Other", b], ["Another", b]], { name: "", sole: "" }), [false, -1])
+    }
+
+    // The row is marked the moment it is picked, the address comes later.
+    function test_a_station_picked_a_moment_ago_is_the_one_on() {
+        const c = { name: "C", hostname: "http://c.example/live" }
+        const rows = [["B", b], ["C", c.hostname]]
+        compare(after(rows, { pending: c.hostname, was: c, index: 2 }), [true, 1])
+        // Removed while it was being looked up.
+        compare(after([["B", b]], { pending: c.hostname, was: c, index: 2 }), [false, -1])
+        // Nothing on the way: a stale mark is not a pick.
+        compare(after(rows, { was: c, index: 2 }), [true, 0])
+    }
+
+    function test_an_audition_and_the_listeners_own_sound() {
+        compare(after([["A", a]], { preview: true }), [true, -1])
+        compare(after([["B", b]], { address: "", name: "song" }), [false, -1])
+        compare(after([["B", b]], { tone: true }), [false, -1])
+    }
+
+    function test_the_popups_own_write_is_not_judged_here() {
+        compare(after([["B", b]], { popup: true }), [false, -1])
+        compare(after([["A", a]], { popup: true, preview: true }), [false, -1])
+    }
+
+    // The reload stops at an entry it cannot read, and so does this.
+    function test_the_list_is_read_as_the_reload_reads_it() {
+        const saved = JSON.stringify([{ name: "A", hostname: a, active: true }, null,
+                                      { name: "B", hostname: b, active: true }])
+        compare(after([], { saved: saved }), [false, -1])
+    }
+
+    // --- auditionRoad: what a settings page's audition takes down -------------
+
+    function test_an_audition_off_a_cast_is_the_listeners_own_pause() {
+        compare(TL.auditionRoad(false, false, true, true), "pause");
+        compare(TL.auditionRoad(false, false, false, false), "pause");
+        // Over a silent widget that Pause is nothing at all, so a stopped or a
+        // paused one stays as it was.
+        compare(TL.mediaKey("Pause", false, false, false, false, false, false, false, false, false), "none");
+        compare(TL.mediaKey("Pause", false, false, false, false, false, false, true, true, false), "none");
+    }
+
+    function test_an_audition_beside_a_cast_takes_only_this_computers_share() {
+        // A Pause would stop the device too.
+        compare(TL.auditionRoad(true, true, true, true), "untick");
+        // Still connecting: it would come on under the audition.
+        compare(TL.auditionRoad(true, true, false, true), "untick");
+        compare(TL.auditionRoad(true, true, false, false), "none");
+        // A file of one's own plays here beside the device.
+        compare(TL.auditionRoad(true, false, true, false), "local");
+        compare(TL.auditionRoad(true, false, false, true), "none");
+        compare(TL.auditionRoad(true, false, false, false), "none");
     }
 }

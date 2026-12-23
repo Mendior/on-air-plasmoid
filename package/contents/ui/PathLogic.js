@@ -11,6 +11,27 @@
 // downloads land somewhere real and the library page that lists them stays
 // empty, with nothing on screen to explain why.
 .pragma library
+// Old recordings end with the time. New ones also name the originating
+// widget. A music download with its own notes must keep them.
+function recordingTrackList(path) {
+    const name = path.slice(path.lastIndexOf("/") + 1)
+    if (!/^REC .+ \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d(?:\.\d{3}-\d+)?\.(?:mp3|aac|ogg|opus|flac|mka|wav)$/.test(name))
+        return ""
+    return `${path.slice(0, path.lastIndexOf("."))}.tracks.txt`
+}
+
+// Remove side files only after the audio was successfully removed.
+function deleteLibraryFile(path, quote) {
+    if (path?.[0] !== "/" || path.lastIndexOf(".") <= path.lastIndexOf("/") + 1) return ""
+    const audio = quote(path)
+    const tracks = recordingTrackList(path)
+    if (tracks) return `rm -f -- ${audio} && rm -f -- ${quote(tracks)}`
+    const stem = path.slice(0, path.lastIndexOf("."))
+    const slash = stem.lastIndexOf("/")
+    const cover = `${stem.slice(0, slash)}/.covers${stem.slice(slash)}`
+    return "rm -f -- " + audio + " && for e in jpg jpeg png webp; do rm -f -- "
+           + quote(stem) + ".\"$e\" " + quote(cover) + ".\"$e\"; done"
+}
 
 // An absolute directory, or "" when there is nothing usable to anchor to.
 // home is the expanded home directory, "" if even that could not be resolved.
@@ -36,6 +57,17 @@ function absoluteDir(conf, home) {
     // from the home directory, so this keeps the two roads pointing at the
     // same place instead of only one of them working.
     return h === "" ? "" : h + "/" + s.replace(/\/+$/, "")
+}
+
+// Whether files can be saved in this folder, asked of the shell: exit 0 when
+// they can, 1 when not. A folder not made yet is fine when the nearest one
+// that does exist lets it be made. Only looks; nothing is created.
+function folderCheckCommand(path, quote, seq) {
+    const dir = String(path || "")
+    if (dir.charAt(0) !== "/") return ""
+    return ": FOLDER_CHECK " + seq + "; d=" + quote(dir) + "; "
+        + "while [ ! -e \"$d\" ] && [ ! -L \"$d\" ]; do d=${d%/*}; [ -n \"$d\" ] || d=/; done; "
+        + "[ -d \"$d\" ] && [ -w \"$d\" ] && [ -x \"$d\" ]"
 }
 
 // A file:// URL from StandardPaths as a plain path, "" for anything else.

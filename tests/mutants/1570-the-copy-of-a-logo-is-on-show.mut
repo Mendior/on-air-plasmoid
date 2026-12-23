@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The copy a logo is read from is drawn in the corner of the window.
+
+history:
+  A grab works from an item that is not shown.
+
+target:
+  package/contents/ui/LogoInk.qml
+
+find:
+              property Item asker: null
+              visible: false
+
+replace:
+              property Item asker: null
+              visible: true
+
+expect:
+  Killed by
+  tests/test_list_logos.py::test_rows_that_go_while_their_logos_are_read_leave_the_panel_up.

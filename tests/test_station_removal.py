@@ -27,17 +27,23 @@ def test_removing_a_shared_stream_row(tmp_path: Path) -> None:
         assert source
         harness, hits = re.subn(method, lambda _, body=source[0]: body, harness)
         assert hits == 1
+    for name in ("_isAuditionedStation", "_markLastStation"):
+        source = re.search(rf"(?ms)^    function {name}\(.*?^    }}", main)
+        assert source, name
+        harness = harness.replace("    TestCase {", source[0] + "\n    TestCase {", 1)
     (tmp_path / "ui").symlink_to(UI, target_is_directory=True)
     harness = harness.replace("../../package/contents/ui/", "ui/").replace(
         "Plasmoid.configuration.servers", "cfg.servers"
-    )
+    ).replace("Plasmoid.configuration.lastStation", '""')
     harness = harness.replace(
         "import QtTest", 'import QtTest\nimport "ui/DoorLogic.js" as DoorLogic\n'
-        'import "ui/ReorderLogic.js" as ReorderLogic'
+        'import "ui/ReorderLogic.js" as ReorderLogic\nimport "ui/SearchLogic.js" as SearchLogic'
     )
     harness = harness.replace("    TestCase {", """
     function _orderSpent() { _wantsPlaying = false; _orphanOrder = null; _healRetryAttempts = 0; healRetryTimer.stop() }
     property string _currentResolvedUrl: _currentOrigUrl
+    property int _previewSeq: 0
+    property var _lastAudition: null
     property var _orphanOrder: null
     property int _healRetryAttempts: 2
     property bool _casting: false

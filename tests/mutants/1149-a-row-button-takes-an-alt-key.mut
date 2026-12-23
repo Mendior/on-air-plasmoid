@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The station rows' buttons take the Alt keys Plasma's style picks for them.
+
+history:
+  With the station's name in each button's text for a screen reader, the style
+  picked a key per row: Alt+J removed "Jazz FM" and Alt+L hid "Klassika".
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+              Component.onCompleted: _takeNoKeys(swipeListItem)
+
+replace:
+              Component.onCompleted: {}
+
+expect:
+  Killed by tests/test_station_row_keys.py::test_no_station_row_button_takes_an_alt_key.

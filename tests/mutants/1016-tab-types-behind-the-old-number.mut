@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The old number stays unselected when the keyboard comes to a number box.
+history:
+  Typing 90 into a box reading 60 min wrote behind the unit, and leaving the
+  box gave 60 back.
+target:
+  package/contents/ui/NumberBox.qml
+find:
+  if (field.activeFocus && field.text === shown) field.selectAll()
+replace:
+  return
+expect:
+  Killed by tests/test_minute_fields.py.

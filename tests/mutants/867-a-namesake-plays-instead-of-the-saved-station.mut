@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let an exact name in the same country start another broadcaster.
+history:
+  Two unrelated stations can have the same name and country.
+  The automatic choice also needs the station's own domain.
+target:
+  package/contents/ui/main.qml
+find:
+  if (!root._alarmStandingOrder && !HealLogic.verifiedStation(run.orig, res.cands[j])) {
+replace:
+  if (!root._alarmStandingOrder && !res.cands[j].exact) {
+expect:
+  Killed by tests/test_heal_lookup.py::test_station_lookup.

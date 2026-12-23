@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Treat every return to the broadcast as the listener's own, the engine's fallbacks too.
+
+history:
+  A tap whose writer found the station away sent the player straight to the broadcast, and
+  that start lifted the listener's mute.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  "active": true, "automated": asked !== true });
+
+replace:
+  "active": true });
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_mute_holds_when_a_dead_writer_sends_the_player_direct). Line-neutral.

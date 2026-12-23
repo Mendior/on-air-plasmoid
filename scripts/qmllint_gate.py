@@ -56,6 +56,12 @@ PROBE = (
 # is the missing member's name, or else the text qmllint points at. The count
 # is exact: one more is a new one, one fewer means the row is out of date.
 KNOWN: list[tuple[str, str, str, int, str]] = [
+    ("ui/ConfirmButton.qml", "missing-property", "mouseDoubleClickInterval", 1,
+     "Qt's description types Qt.styleHints as a bare QObject; the QStyleHints behind it has it"),
+    ("ui/FullRepresentation.qml", "missing-property", "activeControl", 1,
+     "the ticks of Plasma's own slider background, asked for by name before they are set"),
+    ("ui/config/configAppearance.qml", "missing-property", "activeControl", 2,
+     "the same ticks under the volume and speed sliders, asked for by name the same way"),
     ("ui/FullRepresentation.qml", "missing-property", "count", 2,
      "webRows is declared Item and holds the Repeater that registers itself in it"),
     ("ui/FullRepresentation.qml", "missing-property", "itemAt", 2,
@@ -75,10 +81,6 @@ KNOWN: list[tuple[str, str, str, int, str]] = [
     ("ui/config/configGeneral.qml", "id-shadows-member", "listItem", 2,
      "the id wins, and the row it names is the one whose ListView the drag handle needs"),
     # A read with no use is how a binding is told to run again.
-    ("ui/EpisodeListItem.qml", "confusing-expression-statement", "root._podPosRev;", 1,
-     "read so the binding runs again when a position is saved"),
-    ("ui/EpisodeListItem.qml", "confusing-expression-statement", "root._podPlayedRev;", 1,
-     "read so the binding runs again when an episode is marked played"),
     ("ui/FullRepresentation.qml", "confusing-expression-statement", "root._podPlayedRev", 1,
      "read so the binding runs again when an episode is marked played"),
     ("ui/FullRepresentation.qml", "confusing-expression-statement", "podcastSubsModel.count", 2,

@@ -7,9 +7,26 @@ import QtQuick
 import QtTest
 
 import "../../package/contents/ui/DoorLogic.js" as DL
+import "../../package/contents/ui/PodcastLogic.js" as PodcastLogic
 
 TestCase {
     name: "DoorLogic"
+
+    function test_correct_the_retired_directory_record_on_its_original_mount_only() {
+        const old = "b7da048a-bc9b-4493-afd8-172ff13c80e1"
+        const live = "6675d9a2-382f-46c3-a894-ada62e688ddc"
+        const saved = {name:"My holiday music", hostname:"https://icecast.walmradio.com:8443/christmas",
+                       uuid:old, active:false, favicon:"https://art.example/my.png"}
+        const other = Object.assign({}, saved, {hostname:saved.hostname + "2"})
+        const own = Object.assign({}, saved, {uuid:"custom"})
+        const rows = [other, saved, own]
+        const text = JSON.stringify(rows)
+        const result = DL.updatedDirectoryRecords(text)
+        compare(JSON.parse(result), [other, Object.assign({}, saved, {uuid:live}), own])
+        compare(DL.updatedDirectoryRecords(result), result)
+        for (const raw of [" {", "null", "[]", "[null]", '[ {"active":false} ]'])
+            compare(DL.updatedDirectoryRecords(raw), raw)
+    }
 
     function test_entered_stream_addresses_keep_their_spelling() {
         const signed = "https://radio.example/live?key=a%2Bbc%3D&format=OGG"
@@ -101,8 +118,10 @@ TestCase {
     }
 
     function test_normalize_drops_a_prev_that_is_the_saved_address() {
-        var out = DL.normalize({ "hostname": edge, "prev": edge.replace("https://", "http://").toUpperCase() + "/" });
+        var out = DL.normalize({ "hostname": edge, "prev": edge.replace("https://le06.euddn.net", "HTTP://LE06.EUDDN.NET") + "/" });
         compare(out.prev, "");
+        const otherMount = edge.replace("elmar.aac", "ELMAR.AAC");
+        compare(DL.normalize({ hostname: edge, prev: otherMount }).prev, otherMount);
         out = DL.normalize({ "hostname": edge, "prev": "https://le03.euddn.net/aa/elmar.aac" });
         compare(out.prev, "https://le03.euddn.net/aa/elmar.aac");
     }
@@ -209,6 +228,18 @@ TestCase {
         compare(out.hostname, "https://le03.euddn.net/aa/elmar.aac");
         compare(out.prev, "");
         compare(out.uuid, u1);
+    }
+
+    function test_editing_a_case_sensitive_channel_drops_its_old_directory_record() {
+        const base = "https://stream.zeno.fm/"
+        for (const [before, after] of [["Live", "live"], ["play?id=A", "play?id=a"]]) {
+            const old = _r("Channel A", base + before, {uuid: u1, prev: edge})
+            const changed = _r("Channel B", base + after)
+            const result = DL.editedRow(old, old, changed, changed)
+            compare(result.uuid, "", before)
+            compare(result.prev, "", before)
+            compare(result.hostname, base + after)
+        }
     }
 
     function test_each_field_the_listener_touched_is_theirs() {
@@ -416,4 +447,83 @@ TestCase {
         compare(DL.removal(rows, 0, "A", "s", 1, "s"), {index: 1, survivor: 0, ordered: false});
     }
 
+    // A row button's text carries the station's name for a screen reader, and
+    // Qt takes "&x" in such a text for Alt+X.
+    function test_a_name_goes_into_an_action_without_a_shortcut() {
+        compare(DL.inActionText("R&B Hits"), "R&\u200BB Hits")
+        compare(DL.inActionText("A && B"), "A &\u200B&\u200B B")
+        compare(DL.inActionText("Jazz"), "Jazz")
+    }
+
+    function test_why_the_dialog_does_not_offer_ok_data() {
+        const rows = [{name: "Alpha", hostname: "http://a.example/s"},
+                      {name: "Moved", hostname: "http://m.example/new", prev: "http://m.example/old"}]
+        const twins = [{name: "One", hostname: "http://a.example/s"}, {name: "Two", hostname: "http://a.example/s"}]
+        const add = (tag, name, typed, why) => ({tag: tag, name: name, typed: typed, rows: rows,
+                                                 editing: -1, opened: "", why: why})
+        const edit = (tag, typed, editing, opened, why, list) => ({tag: tag, name: "Alpha", typed: typed,
+                                                                 rows: list || rows, editing: editing,
+                                                                 opened: opened, why: why})
+        return [
+            add("nothing typed yet", "", "", "name"),
+            add("no address yet", "Jazz", "  ", "noaddress"),
+            add("a wrong address comes before the missing name", "", "radio", "badaddress"),
+            add("already listed", "Jazz", "http://a.example/s", "listed"),
+            add("the same stream spelled another way", "Jazz", "HTTPS://A.EXAMPLE/s/", "listed"),
+            add("where a moved station used to be", "Jazz", "http://m.example/old", "listed"),
+            add("a new one", "Jazz", "radio.example:8000/live", ""),
+            add("a new one without a name", "  ", "http://n.example/s", "name"),
+            edit("an edit keeps its own address", "http://a.example/s", 0, "http://a.example/s", ""),
+            edit("an edit onto another row", "http://m.example/new", 0, "http://a.example/s", "listed"),
+            edit("a row keeps an address it shares", "http://a.example/s", 1, "http://a.example/s", "", twins),
+            edit("the edited row was removed meanwhile", "http://a.example/s", -1, "http://a.example/s", "")
+        ]
+    }
+    function test_why_the_dialog_does_not_offer_ok(data) {
+        compare(DL.formProblem(data.name, data.typed, data.rows, data.editing, data.opened), data.why)
+    }
+
+    // The words of a command as the shell takes them apart: '...' and \'.
+    function words(shell) {
+        const out = []
+        const word = /((?:'[^']*'|\\')+)/g
+        let m
+        while ((m = word.exec(shell)) !== null)
+            out.push(m[1].replace(/'([^']*)'|\\'/g, (all, quoted) => quoted === undefined ? "'" : quoted))
+        return out
+    }
+    function bytes(text) {
+        let total = 0
+        for (const c of text) {
+            const code = c.codePointAt(0)
+            total += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4
+        }
+        return total
+    }
+
+    // One command reaches the shell as one argument, which holds 128 KiB.
+    function test_a_long_export_is_cut_into_commands_the_shell_takes() {
+        const text = "[\"Радио Sam's \\\\ Ω\\n\"]".repeat(9000) + "x" + "🎵".repeat(70000)
+        const commands = DL.exportCommands(text, "/home/me/Sam's.arp", PodcastLogic.shQuote, 7)
+        const tmp = PodcastLogic.shQuote("/home/me/Sam's.arp.tmp")
+        const file = PodcastLogic.shQuote("/home/me/Sam's.arp")
+        verify(commands.length > 4, "one command only")
+        compare(commands[0], ": EXPORT 7.0; : > " + tmp)
+        compare(commands[commands.length - 1], ": EXPORT 7." + (commands.length - 1)
+                + "; mv " + tmp + " " + file + " && cat " + file)
+        let written = ""
+        for (let i = 1; i < commands.length - 1; i++) {
+            const cmd = commands[i]
+            // Numbered, because the shell runs one command once while it is connected.
+            const head = ": EXPORT 7." + i + "; printf %s "
+            verify(cmd.startsWith(head) && cmd.endsWith(" >> " + tmp), cmd.slice(0, 40))
+            verify(bytes(cmd) < 131072, "a command of " + bytes(cmd) + " bytes")
+            for (const word of words(cmd.slice(head.length, cmd.length - tmp.length - 4))) {
+                verify(!/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/.test(word), "a character cut in two")
+                written += word
+            }
+        }
+        compare(written.length, text.length)
+        verify(written === text, "the file would differ from the list")
+    }
 }

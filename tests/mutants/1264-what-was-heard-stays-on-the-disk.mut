@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Nothing the player has been sent leaves the disk.
+
+history:
+  A listener with the pause buffer off had an hour of every HLS station on
+  the disk, and the writer had to be changed every hour to keep it at that.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+      gone = KEPT_START if forgets else -1
+
+replace:
+      gone = -1
+
+expect:
+  Killed by
+  tests/test_relayserve.py::test_a_station_nobody_can_wind_back_leaves_the_disk_as_it_is_heard.

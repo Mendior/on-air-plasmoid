@@ -8,9 +8,8 @@ import "PodcastLogic.js" as PodcastLogic
 
 // Which lines of the MPRIS command file are new. mpris.py appends one
 // "<number>\t<command>" line per media-key press and the widget re-reads the
-// whole file every time (the 1.5 s poll, or the inotify wake-up plus its
-// safety read 250 ms later), so the same line comes past many times and only
-// the first sighting may reach the dispatch.
+// whole file every time it is woken, so the same line comes past many times
+// and only the first sighting may reach the dispatch.
 QtObject {
     // The number of the last command handed on. A double, never an int: the
     // number is a moment in milliseconds (about 1.79e12) and a QML int is 32

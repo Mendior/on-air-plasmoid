@@ -15,10 +15,9 @@
 // to sound and its ICY titles straight off the socket, 5.5 s and no titles
 // as an audition through the relay). So streamkind.py is asked what the
 // stream is, beside the start, and the answer may correct the road in
-// those two places only. Vorbis and Opus keep the road they had: through
-// the relay a Vorbis station shows its titles (1.8 s to sound), played
-// plainly it starts in 0.1 s and has none. Pure functions; StreamKind.qml
-// asks.
+// those two places. A station known to send Vorbis or Opus takes the relay
+// too: there its songs run on one clock and its titles show. Pure
+// functions; StreamKind.qml asks.
 .pragma library
 .import "TimeshiftLogic.js" as TimeshiftLogic
 .import "StreamLogic.js" as StreamLogic
@@ -55,9 +54,23 @@ function _club80Mount(url) {
             "8052/trance80.flac24bits", "8032/stream.euro80flac"].indexOf(mount[2]) !== -1;
 }
 
+// Two extensionless Vorbis streams that can freeze after the first packets in
+// Qt, and have the relay from the start.
+function _vorbisMount(url) {
+    return /^https:\/\/ogg\.theradio\.cc\/?$/i.test(url)
+        || url === "https://streams.radiomast.io/ref-64k-ogg-vorbis-stereo";
+}
+
+// Contract: true when url is on the relay only because it is known to send
+// Vorbis or Opus, so that its songs do not go silent: neither its ending, nor
+// its audition's label, nor its mount would have put it there.
+function relayedForSongs(url, known, brought) {
+    return known === "ogg" && probeable(url) && !_vorbisMount(url) && roadBefore(url, brought) === "plain";
+}
+
 // HLS carries a playlist on its own playback road. Probing its text for an
 // Ogg header cannot tell us what codec the segments contain.
-function _probeable(url) {
+function probeable(url) {
     return TimeshiftLogic.canTimeshift(url) && StreamLogic.streamFormat(url, true) !== "hls";
 }
 
@@ -70,7 +83,7 @@ function _probeable(url) {
 // never an address the relay could not carry.
 // Contract: true or false; never throws.
 function hinted(url, label) {
-    if (!_probeable(url)) return false;
+    if (!probeable(url)) return false;
     var ending = StreamLogic.streamFormat(url, true);
     if (ending === "ogg" || ending === "opus") return false;
     return ending === "flac" || /\.oga$/i.test(String(url).split("?")[0]) || labelHints(label);
@@ -153,24 +166,29 @@ function mapKept(text, saved) {
 //   ask    ask the helper beside the start
 //   pull   the start is on the relay on a guess, and an answer of "flac" or
 //          "other" may take it back to the plain start
-// Known Ogg FLAC relays and known plain FLAC or "other" starts plainly,
-// whatever the address or the label says. Known "ogg" and an address
-// nothing is known of take the road they took before (roadBefore). A known
-// address is never asked about, nor is one without a hint. Radio Paradise's
-// published Ogg FLAC mounts can start on the relay without a probe. All false
-// for an address the relay cannot carry.
+// Anything known to be in Ogg relays and known plain FLAC or "other" starts
+// plainly, whatever the address or the label says. An address nothing is
+// known of takes the road it took before (roadBefore). A known address is
+// never asked about, nor is one without a hint. Radio Paradise's published
+// Ogg FLAC mounts can start on the relay without a probe. All false for an
+// address the relay cannot carry.
 function plan(url, known, brought, label) {
-    if (!_probeable(url)) return { relay: false, ask: false, pull: false };
-    if (known === "ogg-flac" || (!known && TimeshiftLogic.radioParadiseTitleUrl(url)))
+    if (!probeable(url)) return { relay: false, ask: false, pull: false };
+    // Vorbis and Opus stations begin a new Ogg stream with every song, and
+    // some set its clock back to zero. Qt then waits in silence for the clock
+    // to reach the place the last song had come to: 178 of 600 seconds on one
+    // such station (2026-12-22). The relay's FFmpeg writes the songs on one
+    // running clock. It keeps the first song's Vorbis settings, though: a
+    // song at another quality (-q 6 after -q 2) came out of it all but
+    // silent (FFmpeg 9.1).
+    if (known === "ogg-flac" || known === "ogg" || (!known && TimeshiftLogic.radioParadiseTitleUrl(url)))
         return { relay: true, ask: false, pull: false };
     if (known === "flac" || known === "other") return { relay: false, ask: false, pull: false };
-    // TheRadio.CC publishes Vorbis at the bare origin. Qt plays only the
-    // first few packets directly; the relay keeps its timestamps continuous.
-    var vorbisMount = /^https:\/\/ogg\.theradio\.cc\/?$/i.test(url);
-    if (vorbisMount || (!known && _club80Mount(url)))
+    // The mounts that freeze take the relay, subject to the header check.
+    if (_vorbisMount(url) || (!known && _club80Mount(url)))
         return { relay: true, ask: !known, pull: !known };
     var before = roadBefore(url, brought) === "relay";
-    var ask = known !== "ogg" && hinted(url, label);
+    var ask = hinted(url, label);
     return { relay: before, ask: ask, pull: before && ask };
 }
 

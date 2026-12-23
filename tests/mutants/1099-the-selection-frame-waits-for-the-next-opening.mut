@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The keyboard stays on the list when the popup closes.
+
+history:
+  After the arrows had been used once, every next opening showed a frame
+  on a row before any key was pressed.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+        function onFaceShownChanged() { if (!root.faceShown && swipeView.focus && scrollView.focus) headerArea.forceActiveFocus() }
+
+replace:
+        function onFaceShownChanged() { }
+
+expect:
+  Killed by tests/test_popup_keys.py::test_the_arrows_work_from_the_moment_the_popup_opens.

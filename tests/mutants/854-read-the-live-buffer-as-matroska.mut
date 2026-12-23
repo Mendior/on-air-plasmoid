@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep using the old container when looking up the current song.
+history:
+  The clock compares the first four packets with broadcast segments.
+  Opening a NUT buffer as Matroska loses that reference.
+target:
+  package/contents/ui/hlsanchor.py
+find:
+  container = "nut" if match[1] == "nut" else "matroska"
+replace:
+  container = "matroska"
+expect:
+  Killed by tests/test_hlsanchor.py::test_live_buffer_keeps_the_same_station_clock.
+  Line-neutral.

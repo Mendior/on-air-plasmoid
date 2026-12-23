@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Require playback to start before enforcing the connection deadline.
+history:
+  Qt FFmpeg kept a silent connection in StoppedState and LoadingMedia
+  for longer than the 15 second deadline.
+target:
+  package/contents/ui/main.qml
+find:
+  if (!isPlaying() && playMusic.mediaStatus !== MediaPlayer.LoadingMedia) return;
+replace:
+  if (isPlaying() === false) return;
+expect:
+  Killed by tests/test_connect_watchdog.py::test_connect_watchdog.
+  Line-neutral.

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A name is no longer compared with every mark dropped.
+history:
+  Reading a "!" between two letters as "i" made "Panic!at the Disco" a
+  stranger to the band it had matched until then.
+target:
+  package/contents/ui/SearchLogic.js
+find:
+      if (bare !== "" && bare === _artBare(gotArtist).replace(/ /g, "")) return 2;
+replace:
+      if (false) return 2;
+expect:
+  Killed by tests/qml/tst_artpick.qml::test_names_run_together_keep_the_match_they_had.

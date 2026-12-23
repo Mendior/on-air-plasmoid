@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Switching the pause buffer on changes nothing for the station that is
+  playing.
+
+history:
+  The relay used to keep its whole file, so what had been caught could be
+  paused in at once. A stand-in's file is empty, and the listener had to
+  stop and start the station.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              const anew = timeshift.forgets && Plasmoid.configuration.timeshiftEnabled === true;
+
+replace:
+              const anew = false;
+
+expect:
+  Killed by
+  tests/test_playback_routes.py::test_playback_routes, in
+  test_the_switch_starts_a_station_without_a_way_back_over.

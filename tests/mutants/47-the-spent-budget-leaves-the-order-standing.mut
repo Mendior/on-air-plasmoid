@@ -22,11 +22,11 @@ target:
 
 find:
           // of both refusals.
-          if (!_mayKnock(root._healRetryAttempts)) { _orderSpent(); return; }
+          if (!_mayKnock(step.rung ? root._healRetryAttempts : root._healRetryAttempts - 1)) { _orderSpent(); return; }
 
 replace:
           // of both refusals.
-          if (!_mayKnock(root._healRetryAttempts)) { return; }
+          if (!_mayKnock(step.rung ? root._healRetryAttempts : root._healRetryAttempts - 1)) { return; }
 
 expect:
   Killed by tests/test_invariants.py::test_a_spent_budget_takes_the_standing_order_down_with_it.

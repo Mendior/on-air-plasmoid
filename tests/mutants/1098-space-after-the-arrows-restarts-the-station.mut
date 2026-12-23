@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Space on a row chosen with the arrows presses the row again.
+
+history:
+  After the popup opened and Down landed on the playing station, Space meant
+  stop and reconnected the stream instead.
+
+target:
+  package/contents/ui/MediaListItem.qml
+
+find:
+        if (event.key === Qt.Key_Space && listItem.list?.spaceIsPlay && !listItem.visualFocus) {
+
+replace:
+        if (false) {
+
+expect:
+  Killed by tests/test_popup_keys.py::test_the_arrows_work_from_the_moment_the_popup_opens.

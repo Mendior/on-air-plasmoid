@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Groove FM's failed relay says nothing although its direct player is silent.
+
+history:
+  Groove FM reports Playing on a direct connection and plays nothing.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+      readonly property bool _quietStandIn: standIn && !StreamLogic.needsHlsRelay(streamUrl)
+
+replace:
+      readonly property bool _quietStandIn: standIn
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_relay_the_listener_needs_still_says_why. Line-neutral.

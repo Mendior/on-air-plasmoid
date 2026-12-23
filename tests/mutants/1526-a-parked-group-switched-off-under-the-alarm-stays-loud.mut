@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Any switch off by hand ends the alarm's hold on the speakers, also that of a
+  group that has parked itself.
+
+history:
+  Its speakers were raised for the alarm already, and nothing put them back.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+              _combineIdleParked = false;
+              _combineWakeQueued = false;
+          }
+          if (!_combineWantActive) return;
+
+replace:
+              _combineIdleParked = false;
+              _combineWakeQueued = false; _ringing = false;
+          }
+          if (!_combineWantActive) return;
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_a_parked_group_switched_off_under_the_alarm_is_still_hushed_after_it.

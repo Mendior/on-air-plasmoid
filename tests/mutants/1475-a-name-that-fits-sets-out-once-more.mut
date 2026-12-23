@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A finished pass asks for the next one while the pointer is on the row,
+  whether the name still needs it or not.
+
+history:
+  A window that grew under the pointer sent the station's name to the right
+  edge and across its row for several seconds, the pointer long gone.
+
+target:
+  package/contents/ui/MediaListItem.qml
+
+find:
+  if (trackName.passing) start()
+
+replace:
+  if (listItem.hovered) start()
+
+expect:
+  Killed by
+  tests/test_invariants.py::test_a_cut_station_name_passes_whole_under_the_pointer.

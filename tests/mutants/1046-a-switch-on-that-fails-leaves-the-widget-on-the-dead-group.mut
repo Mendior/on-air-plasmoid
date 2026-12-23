@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A switch on abandoned inside the two seconds after an off leaves the widget
+  pointed at the sink that off removed.
+
+history:
+  The widget follows the speakers only when their answer is in. A new switch on
+  puts that move aside, and if it never comes up nothing else makes it.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+          _leaveGroup(_combinePrevOutput);
+
+replace:
+          void _combinePrevOutput;
+
+expect:
+  Killed by tests/qml/tst_syncengine.qml::test_an_abandoned_switch_on_still_leaves_the_group.
+  Line-neutral.

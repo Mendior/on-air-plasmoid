@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A preview whose direct Ogg FLAC decoder stalled misses its relay retry.
+
+history:
+  The first ten seconds played, then the position stopped advancing.
+  The relay was available again twenty seconds after the click, but the
+  preview still reported Playing in silence at the end of the recording.
+
+target:
+  package/contents/ui/StandWatch.qml
+
+find:
+          if (app._previewUrl !== "") return kind.retryStalledPreview(nowMs);
+
+replace:
+          if (app._previewUrl !== "") return false;
+
+expect:
+  Killed by tests/qml/tst_standwatch.qml::test_only_a_blocked_preview_that_really_stalls_is_retried.

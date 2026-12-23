@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The writer of a silent HLS tap is left running.
+
+history:
+  Its end came half a minute later and started the station again, over whatever the heal road had chosen.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (timeshift.hlsRelay) timeshift.dropSilentTap(); }
+
+replace:
+  }
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_a_silent_hls_tap_takes_the_station_down. Line-neutral.

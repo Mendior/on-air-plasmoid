@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The group that takes itself down after a quiet quarter hour leaves the
+  speakers at their full level.
+
+history:
+  Nothing plays at that moment, so nobody hears it happen. The next sound, a
+  browser's for instance, then comes straight out of the speaker without the
+  group's level over it.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+          combineOutputsDisable(true, true);
+
+replace:
+          combineOutputsDisable(true);
+
+expect:
+  Killed by tests/qml/tst_syncengine.qml::test_the_idle_park_answers_the_same_way.
+  Line-neutral.

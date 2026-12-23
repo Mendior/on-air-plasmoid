@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The cover keeps its smallest size when the rows need the room.
+
+history:
+  An episode shows two rows a station does not, seeking and speed, and mark
+  played and go to show sat below the fold of the default popup. With larger
+  fonts the rows need the cover's room too.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+    return side >= smallest ? side : 0;
+
+replace:
+    return Math.max(side, smallest);
+
+expect:
+  Killed by tests/test_playing_page_fits.py::test_the_playing_page_fits_the_default_popup.

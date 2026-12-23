@@ -9,6 +9,7 @@ TestCase {
     id: tc
     name: "SavedFile"
     property string opened: ""
+    property int freed: 0
     FolderListModel {
         id: files
         folder: Qt.resolvedUrl(".")
@@ -16,7 +17,24 @@ TestCase {
         showDirs: false
     }
     LibraryReveal { id: selection; folderModel: files }
-    Component { id: message; SavedFileNotice { onRevealRequested: path => tc.opened = path } }
+    Component {
+        id: message
+        SavedFileNotice {
+            onRevealRequested: path => tc.opened = path
+            Component.onDestruction: tc.freed++
+        }
+    }
+
+    function test_a_notification_that_has_closed_is_freed() {
+        // One is made for every saved file, and a widget runs for weeks.
+        var notice = message.createObject(tc, { filePath: "/Music/a.flac", actionLabel: "Show" });
+        var before = tc.freed;
+        notice.actions[0].activated();
+        wait(0);
+        compare(tc.freed, before, "freed while its button could still be pressed");
+        notice.closed();
+        tryCompare(tc, "freed", before + 1);
+    }
 
     function test_each_notification_keeps_its_file() {
         var first = createTemporaryObject(message, tc, { filePath: "/Music/First #2.mp3", actionLabel: "Show" });

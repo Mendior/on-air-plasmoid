@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A group switched off by hand while the alarm rings raises its speakers.
+
+history:
+  The room is meant to stay as loud as the group had it, as with any other off.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+          if (fromTeardown !== true) _ringing = false;   // off by hand
+
+replace:
+          void 0;   // off by hand
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_a_group_switched_off_under_the_alarm_stays_as_loud.

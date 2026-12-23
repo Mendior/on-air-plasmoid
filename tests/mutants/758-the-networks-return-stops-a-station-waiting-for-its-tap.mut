@@ -16,10 +16,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-          const stopping = userInitiated !== false && (_casting   // a replay nobody pressed is never the second click
+          const stopping = playOnly !== true && userInitiated !== false && (_casting
 
 replace:
-          const stopping = true && (_casting   // a replay nobody pressed is never the second click
+          const stopping = playOnly !== true && (_casting
 
 expect:
   Killed by tests/test_playback_routes.py::test_playback_routes, in the case

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Stop leaves the silent direct decoder playing during the fade.
+
+history:
+  A late format answer opened the sound output after Stop. The previous
+  station was audible for almost a second while its volume faded out.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (Plasmoid.configuration.fadeEnabled && !streamKind.holdDirectAudio) {
+
+replace:
+          if (Plasmoid.configuration.fadeEnabled) {
+
+expect:
+  Killed by test_invariants::test_stopping_a_held_direct_decoder_closes_it_before_a_late_probe_can_be_heard.

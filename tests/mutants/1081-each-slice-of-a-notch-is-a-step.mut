@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A touchpad's slice of a wheel notch moves the minute dial a whole step.
+
+history:
+  Plasma's style turns the box by a fraction of the step for a fraction of a notch.
+  Rounded up to the next five each time, one swipe ran through the hour.
+
+target:
+  package/contents/ui/ClockLogic.js
+
+find:
+      if (Math.abs(moved) < step && raw !== from && raw !== to) {
+
+replace:
+      if (false) {
+
+expect:
+  Killed by tests/qml/tst_clocklogic.qml and tests/test_clock_boxes.py.

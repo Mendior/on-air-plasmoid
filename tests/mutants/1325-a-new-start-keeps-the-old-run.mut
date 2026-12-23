@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station started while another waits for its tap inherits that run of
+  route changes, so the old station's late answer can name the new one.
+
+history:
+  The run of generations that may still answer belongs to one station's
+  start.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          root._icyRouteFrom = -1; root._icyInFlight = false;   // a new start waits for no earlier reader
+          playMusic.stop();
+
+replace:
+          root._icyInFlight = false;
+          playMusic.stop();
+
+expect:
+  Killed by tests/test_name_roads.py::test_a_new_start_ends_the_run_of_road_changes.

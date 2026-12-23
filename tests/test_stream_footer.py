@@ -23,14 +23,16 @@ def test_loaded_live_stream_in_the_open_footer(tmp_path: Path) -> None:
     badge_end = source.index("\n                            font.", badge_start)
     badge = source[badge_start:badge_end].strip()
     start = source.index("                    else if (fullRepresentation._streamActive) {", end)
-    end = source.index("                    else if (RetryLogic.betweenKnocks", start)
-    label = source[start:end]
+    last = 'return i18n("Choose a station to start listening")'
+    label = source[start:source.index(last, start) + len(last)]
     (tmp_path / "tst_footer.qml").write_text("""
 import QtQuick
 import QtMultimedia
 import QtTest
 import "ui"
+import "ui/RetryLogic.js" as RetryLogic
 import "ui/StreamLogic.js" as StreamLogic
+import "ui/ViewLogic.js" as ViewLogic
 TestCase {
     id: fullRepresentation
     name: "LiveStreamFooter"
@@ -45,6 +47,8 @@ TestCase {
         property string _friendlyError: ""
         property bool _wantsPlaying: true
         property bool _previewComing: false
+        property double _orderQuietSince: 0
+        property int _healRetryAttempts: 0
         property int _playingStationBitrate: 0
         property QtObject bufferRate: QtObject {
             property int kbps: 0
@@ -114,10 +118,87 @@ TestCase {
         playMusic.playbackState = MediaPlayer.StoppedState
         compare(streamProgress.running, false)
     }
+    // A bare stop() leaves the source loaded, so the player's status proves nothing.
+    function test_a_stopped_radio_says_nothing_of_connecting_data() {
+        return [{tag: "loaded", status: MediaPlayer.LoadedMedia}, {tag: "loading", status: MediaPlayer.LoadingMedia}]
+    }
+    function test_a_stopped_radio_says_nothing_of_connecting(data) {
+        playMusic.playbackState = MediaPlayer.StoppedState
+        playMusic.mediaStatus = data.status
+        root._wantsPlaying = false
+        compare(footer, "Choose a station to start listening")
+        root._friendlyError = "That station did not answer"
+        compare(footer, "That station did not answer")
+        root._friendlyError = ""
+        root._previewComing = true
+        compare(footer, "Connecting…")
+        root._previewComing = false
+        root._wantsPlaying = true
+        compare(footer, "Connecting…")
+        root._orderQuietSince = 1
+        compare(footer, "Reconnecting…")
+        // A file being opened is started by the player itself.
+        root._wantsPlaying = false
+        playMusic.source = "file:///music/song.flac"
+        playMusic.playbackState = MediaPlayer.PlayingState
+        playMusic.mediaStatus = MediaPlayer.LoadingMedia
+        compare(footer, "Connecting…")
+    }
+    // A seek leaves the decoder Loaded for the rest of the file (measured on
+    // Qt 6.12), so only the position says that it sounds.
+    function test_a_file_left_loaded_by_a_seek_reports_its_rate_data() {
+        return [
+            {tag: "downloaded episode", source: "file:///music/OnAir/Podcasts/show.mp3", key: "", url: ""},
+            {tag: "own recording", source: "file:///music/OnAir/Recordings/HitMix.mka", key: "", url: ""},
+            {tag: "streamed episode", source: "https://cdn.example/show.mp3", key: "ep-1",
+             url: "https://cdn.example/show.mp3"}]
+    }
+    function test_a_file_left_loaded_by_a_seek_reports_its_rate(data) {
+        root._wantsPlaying = false
+        root._podPlayingKey = data.key
+        root._podPlayingUrl = data.url
+        playMusic.source = data.source
+        playMusic.audioRate = 128000
+        compare(footer, "Connecting…", "Nothing has moved yet")
+        playMusic.position = 465000
+        streamProgress.triggered()
+        compare(footer, "Bitrate: 128 kb/s")
+        playMusic.position = 420000
+        streamProgress.triggered()
+        playMusic.position += 500
+        streamProgress.triggered()
+        compare(footer, "Bitrate: 128 kb/s", "The position moves on after a step back")
+        for (var i = 0; i < 3; i++) streamProgress.triggered()
+        compare(footer, "Connecting…", "A position that stands still is not sound")
+    }
+    function test_a_file_is_watched_only_while_it_plays_in_front() {
+        playMusic.source = "file:///music/OnAir/Podcasts/show.mp3"
+        compare(streamProgress.running, true)
+        root.faceShown = false
+        compare(streamProgress.running, false)
+        root.faceShown = true
+        playMusic.playbackState = MediaPlayer.PausedState
+        compare(streamProgress.running, false)
+        playMusic.playbackState = MediaPlayer.StoppedState
+        compare(streamProgress.running, false)
+    }
     function cleanup() {
+        root.faceShown = true
+        root._podPlayingKey = ""
+        root._podPlayingUrl = ""
+        playMusic.audioRate = 0
+        playMusic.position = 0
+        playMusic.source = "https://radio.example/live"
+        playMusic.playbackState = MediaPlayer.PlayingState
+        playMusic.mediaStatus = MediaPlayer.LoadedMedia
+        root._wantsPlaying = true
+        root._previewComing = false
+        root._friendlyError = ""
+        root._orderQuietSince = 0
         root.bufferRate.kbps = 0
         root.tsShifted = false
         root.tsListHasAudioAhead = false
+        streamProgress.reset()
     }
     function test_viewing_a_flac_station_with_only_a_catalog_rate() {
         playMusic.source = "https://radio.example/trance.flac"

@@ -21,6 +21,8 @@ TestCase {
     property var faded: []          // startWithFade orders, in sequence
     property double fadeAt: 0
     property var podPlays: []
+    property int handedOff: -1      // how many episodes had started when the bookmark was last handed over
+    property int stops: 0           // times a notice's Stop reached the widget's stop
     property var timerLog: []
     property int tzCalls: 0
     property int seq: 0
@@ -41,7 +43,7 @@ TestCase {
 
     function makeEngine(cfgOverrides) {
         tc.execLog = []; tc.notified = []; tc.faded = []; tc.podPlays = [];
-        tc.timerLog = []; tc.tzCalls = 0; tc.seq = 0; tc.playingNow = false;
+        tc.timerLog = []; tc.tzCalls = 0; tc.seq = 0; tc.playingNow = false; tc.stops = 0; tc.handedOff = -1;
         tc.engRef = null; tc.firingSeen = null;
         var cfg = { alarms: "[]" };
         for (var k in (cfgOverrides || {})) cfg[k] = cfgOverrides[k];
@@ -52,17 +54,19 @@ TestCase {
         var app = {
             exec: function(c) { tc.execLog.push(c); },
             nextSeq: function() { return ++tc.seq; },
-            notify: function(t, x, i) { tc.notified.push({ title: t, text: x }); },
+            notify: function(t, x, i, f, stop) { tc.notified.push({ title: t, text: x, stop: stop }); },
+            stopWithFade: function() { tc.stops++; },
             _schedApplyTzChange: function(now) { tc.tzCalls++; },
             _mprisRunDir: "/run/user/1000",
             _mprisId: "42",
             // ── the fire half's facade, every lever a mock ──
             cancelSleepTimer: function() {},
-            _podHandoff: function() {},
+            _podHandoff: function() { tc.handedOff = tc.podPlays.length; },
             startWithFade: function(o) { tc.fadeAt = Date.now(); tc.faded.push(o); },
             _castSetVolume: function(v) {},
             targetVolume: function() { return 0.4; },
             isPlaying: function() { return tc.playingNow; },
+            sync: { ringLevels: function() { tc.execLog.push("own levels"); }, ringOver: function() { tc.execLog.push("levels back"); } },
             _healClearPending: function() {},
             playPodcastEpisode: function(u, t, k, sh, ar, fe) {
                 tc.podPlays.push(u);
@@ -73,7 +77,7 @@ TestCase {
             _podFileUrl: function(f) { return "file:///pods/" + f; },
             _volumeOverridePct: -1,
             _castCurrentUrl: "x", _previewUrl: "", _previewCodec: "", _previewUuid: "",
-            _previewSeq: 0, _currentOrigUrl: "", _currentUnwrappedUrl: "",
+            _previewSeq: 0, _resolveCallSeq: 0, _currentOrigUrl: "", _currentUnwrappedUrl: "",
             _currentResolvedUrl: "", _wantsPlaying: false, _healRetryAttempts: 0,
             lastPlay: -1, _orphanOrder: null, _healSeq: 0, _healRun: null,
             _casting: false, _castLocalPlay: false,
@@ -81,7 +85,6 @@ TestCase {
             healRetryTimerRef: tmr("healRetry"), netResumeTimerRef: tmr("netResume"),
             healTimerRef: tmr("heal"), connectWatchdogRef: tmr("watchdog"),
             playMusicRef: { source: "", mediaStatus: 0, position: 0 },
-            playMusicOutputRef: { volume: 0.1 },
             stationsModelRef: { count: 0, get: function(i) { return null; } }
         };
         return engineComp.createObject(tc, { app: app, cfg: cfg });
@@ -105,6 +108,49 @@ TestCase {
         e2._loadAlarms();
         compare(e2.alarms.length, 1);
         e.destroy(); e2.destroy();
+    }
+
+    // ── the Stop on the ringing notice ────────────────────────────────────
+    function _lastStop() { return tc.notified[tc.notified.length - 1].stop }
+    readonly property var morning: ({ station: "Radio", url: "https://s.example/stream", volumePct: 40 })
+
+    function test_every_ringing_notice_carries_a_stop_data() {
+        return [{ tag: "station" }, { tag: "chime" }, { tag: "episode" }, { tag: "no episode on disk" },
+                { tag: "fallback tone" }]
+    }
+    function test_every_ringing_notice_carries_a_stop(data) {
+        var e = makeEngine();
+        if (data.tag === "episode")
+            e.app._podDownloads = { "ep1.mp3": { title: "Ep 1", key: "k1", show: "Show", art: "",
+                                                 feed: "https://f.example/rss", at: 2 } };
+        var url = data.tag === "chime" ? "chime:" : data.tag === "episode" || data.tag === "no episode on disk"
+                  ? "podcast:https://f.example/rss" : morning.url;
+        e._alarmFire({ station: "Show", url: url, volumePct: 40 });
+        if (data.tag === "fallback tone") e._fallbackTrigger();      // the station never came up
+        compare(tc.notified.length, data.tag === "fallback tone" ? 2 : 1);
+        var stop = _lastStop();
+        compare(typeof stop, "function", "no Stop on the ringing notice");
+        stop();
+        compare(tc.stops, 1);
+        e.destroy();
+    }
+
+    function test_an_old_notice_stops_nothing_started_later_data() {
+        return [{ tag: "after a stop or a station picked by hand" }, { tag: "after the next alarm" }]
+    }
+    function test_an_old_notice_stops_nothing_started_later(data) {
+        var e = makeEngine();
+        e._alarmFire(morning);
+        var old = _lastStop();
+        if (data.tag === "after the next alarm") e._alarmFire({ station: "Other", url: "chime:", volumePct: 40 });
+        else e.standDown();
+        old();
+        compare(tc.stops, 0, "an old notice stopped what was started later");
+        if (data.tag === "after the next alarm") {
+            _lastStop()();
+            compare(tc.stops, 1, "the ringing alarm's own notice does nothing");
+        }
+        e.destroy();
     }
 
     function test_a_healed_station_moves_its_alarms() {
@@ -172,6 +218,7 @@ TestCase {
         compare(tc.tzCalls, 1);                    // zone check first, always
         compare(tc.faded.length, 1);               // the station started
         compare(tc.faded[0].name, "Radio");
+        verify(tc.faded[0].automated !== true, "a muted widget sleeps through the wake-up");
         verify(e._alarmFallbackArmed);             // the net is up behind it
         // Advanced BEFORE the side effect: daily rolls a day ahead and the
         // entry cannot re-fire on the next tick.
@@ -192,6 +239,7 @@ TestCase {
         compare(tc.faded.length, 0);                   // never fired late
         compare(tc.notified.length, 1);
         verify(tc.notified[0].title.indexOf("missed") !== -1);
+        verify(!tc.notified[0].stop, "a Stop for an alarm that never rang");
         compare(e.alarms.length, 0);                   // once = retired
         e.destroy();
     }
@@ -310,6 +358,7 @@ TestCase {
         e._fallbackTrigger();
         compare(tc.faded.length, 2);                    // the tone took over
         verify(String(tc.faded[1].hostname).indexOf("alarm-fallback") !== -1);
+        verify(tc.faded[1].automated !== true, "a muted widget sleeps through the tone");
         verify(e.app._healSeq > seqBefore);             // heal legs retired
         compare(e.app._wantsPlaying, false);            // standing order ended
         verify(tc.timerLog.indexOf("heal.stop") !== -1);
@@ -590,6 +639,17 @@ TestCase {
         e.destroy();
     }
 
+    function test_every_wake_up_ends_a_lookup_still_under_way_data() {
+        return [{ tag: "station", url: "https://s.example/stream" }, { tag: "chime", url: "chime:" },
+                { tag: "podcast", url: "podcast:https://f.example/rss" }];
+    }
+    function test_every_wake_up_ends_a_lookup_still_under_way(data) {
+        var e = makeEngine();
+        e._alarmFire({ station: "Show", url: data.url, volumePct: 40 });
+        compare(e.app._resolveCallSeq, 1);
+        e.destroy();
+    }
+
     function test_the_chime_choice_rides_its_own_road() {
         var e = makeEngine();
         e._alarmFire({ station: "Tone", url: "chime:", volumePct: 50 });
@@ -598,6 +658,51 @@ TestCase {
         compare(e.app._volumeOverridePct, 50);
         verify(!e._alarmFallbackArmed);                 // the tone IS the tone
         verify(tc.execLog[tc.execLog.length - 1].indexOf(": ALARM_UNMUTE;") === 0);
+        e.destroy();
+    }
+
+    // A group switched off in the evening leaves its speaker at the group's
+    // share, 6 % for one that stands at 35 % by itself.
+    function test_every_alarm_rings_at_the_speakers_own_level_data() {
+        return [{ tag: "station", url: morning.url, episode: false },
+                { tag: "built-in tone", url: "chime:", episode: false },
+                { tag: "episode", url: "podcast:https://f.example/rss", episode: true },
+                { tag: "no episode on disk", url: "podcast:https://f.example/rss", episode: false }]
+    }
+    function test_every_alarm_rings_at_the_speakers_own_level(data) {
+        var e = makeEngine();
+        if (data.episode)
+            e.app._podDownloads = { "ep1.mp3": { title: "Ep 1", key: "k1", show: "Show", art: "",
+                                                 feed: "https://f.example/rss", at: 2 } };
+        e._alarmFire({ station: "Show", url: data.url, volumePct: 40 });
+        var unmuted = tc.execLog.findIndex(c => c.indexOf(": ALARM_UNMUTE;") === 0);
+        verify(unmuted >= 0, "a muted speaker stays muted");
+        compare(tc.execLog.filter(c => c === "own levels").length, 1);
+        verify(tc.execLog.indexOf("own levels") < unmuted, "unmuted at the level the group left behind");
+        e.destroy();
+    }
+
+    // Picked in the widget's own menu, and muted there it woke nobody.
+    function test_the_alarm_lifts_the_mute_of_the_output_it_plays_in_data() {
+        return [{ tag: "the default", picked: undefined, also: [] },
+                { tag: "its own", picked: "alsa_output.usb_dac", also: ["pactl set-sink-mute 'alsa_output.usb_dac' 0 2>/dev/null"] },
+                { tag: "a name with a quote", picked: "it's", also: ["pactl set-sink-mute 'it'\\''s' 0 2>/dev/null"] }];
+    }
+    function test_the_alarm_lifts_the_mute_of_the_output_it_plays_in(data) {
+        var e = makeEngine();
+        e.cfg.audioOutputDevice = data.picked;
+        e._alarmFire(morning);
+        var lifted = tc.execLog.find(c => c.indexOf(": ALARM_UNMUTE;") === 0).split("; ").filter(c => c.indexOf("pactl ") === 0);
+        compare(lifted, ["pactl set-sink-mute @DEFAULT_SINK@ 0 2>/dev/null"].concat(data.also));
+        e.destroy();
+    }
+
+    function test_the_speakers_go_back_when_the_alarm_is_answered() {
+        var e = makeEngine();
+        e._alarmFire(morning);
+        compare(tc.execLog.indexOf("levels back"), -1, "turned down while it rings");
+        e.standDown();
+        compare(tc.execLog.filter(c => c === "levels back").length, 1);
         e.destroy();
     }
 
@@ -621,6 +726,20 @@ TestCase {
         compare(tc.podPlays.length, 1);
         verify(e._alarmFallbackArmed);
         compare(e._fallbackIntervalForTest(), 25000);
+        e.destroy();
+    }
+
+    // Fallen asleep to the episode the alarm picks, and its Stop still
+    // fading: raising the level left the room silent until the tone.
+    function test_the_alarm_starts_its_episode_over_the_same_one() {
+        var e = makeEngine();
+        e.app._podDownloads = { "ep1.mp3": { title: "Ep 1", key: "k1", show: "Show", art: "",
+                                             feed: "https://f.example/rss", at: 2 } };
+        tc.playingNow = true;
+        e.app.playMusicRef.source = "file:///pods/ep1.mp3";
+        e._alarmFire({ station: "Show", url: "podcast:https://f.example/rss", volumePct: 40 });
+        compare(tc.podPlays.length, 1, "the alarm did not start its episode");
+        compare(tc.handedOff, 0, "the second it stood at is not saved before the start");
         e.destroy();
     }
 

@@ -81,8 +81,10 @@ QtObject {
         for (const url of pass.knock) probe(url)
     }
 
-    // Read the HTTP status as soon as the headers arrive. Aborting inside
-    // that handler re-enters Qt's reply, so defer it until the next turn.
+    // The status is read at the headers, and the views' question ends there
+    // (HeaderAsk): XMLHttpRequest's abort() ends only our side of a stream,
+    // which goes on downloading. The abort is deferred because from inside
+    // the handler it takes the shell down.
     function probe(url) {
         const xhr = makeRequest()
         pending[url] = xhr
@@ -107,7 +109,7 @@ QtObject {
             }
         }
         xhr.open("GET", url)
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45")
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46")
         guard = timerOwner._armXhrTimeout(xhr, 6000)
         xhr.send()
     }

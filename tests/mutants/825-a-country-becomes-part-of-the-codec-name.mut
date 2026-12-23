@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the country in the literal name comparison for codec searches.
+history:
+  MP3 Hits sends AAC. The Finnish station appeared under the country chip but
+  vanished when the listener typed MP3 Hits in Finland.
+target:
+  package/contents/ui/ReorderLogic.js
+find:
+      const typed = audio && audio.codec !== "" ? SearchLogic.fold(literal ? literal.text : filterRaw) : ""
+replace:
+      const typed = audio && audio.codec !== "" ? SearchLogic.fold(filterRaw) : ""
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search.

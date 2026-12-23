@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the regular tab choices in simple view.
+history:
+  A listener who hid Stations and Playing must still have both in simple view.
+target:
+  package/contents/ui/main.qml
+find:
+          if (Plasmoid.configuration.simpleView === true) return i === 0 || i === 1;
+replace:
+          if (Plasmoid.configuration.simpleView === true) return _viewWanted(i);
+expect:
+  Killed by tests/test_simple_view.py::test_simple_view_can_be_left_as_it_was_entered.

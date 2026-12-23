@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station title encoded as UTF-8 twice goes to the screen as sent.
+
+history:
+  FinEst Radio sends its titles encoded twice, and the cover search finds
+  nothing under the broken spelling.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+                  cleaned_title = _undoubled(stream_title.strip())
+
+replace:
+                  cleaned_title = stream_title.strip()
+
+expect:
+  Killed by tests/test_reader_double_utf8.py::test_the_station_title_is_put_right_and_its_link_left.
+  Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station the listener added is looked up after every row already waiting.
+
+history:
+  The listener is looking at that row. Behind a long list it would get its
+  logo minutes later, after stations nobody asked about.
+
+target:
+  package/contents/ui/LogoQueue.js
+
+find:
+          if (!jobs[i].added) at = waiting.length;
+
+replace:
+          if (true) at = waiting.length;
+
+expect:
+  Killed by tests/qml/tst_logoqueue.qml::test_what_the_listener_added_goes_ahead.

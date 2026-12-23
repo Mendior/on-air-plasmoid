@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every launch makes the pipe anew, so a widget that was waiting when its
+  bridge crashed goes on waiting on the old one.
+
+history:
+  A watch that lost its bridge opens the pipe again at once and blocks there
+  until the next one comes.
+
+target:
+  package/contents/ui/start-mpris.sh
+
+find:
+  [[ -p "$CMD_FILE.wake" ]] || { rm -f "$CMD_FILE.wake";
+
+replace:
+  { rm -f "$CMD_FILE.wake";
+
+expect:
+  Killed by tests/test_mpris_seq.py::test_a_widget_already_waiting_keeps_its_pipe.

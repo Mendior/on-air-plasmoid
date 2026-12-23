@@ -12,10 +12,10 @@ target:
   package/contents/ui/flacbuffer.py
 
 find:
-                  reader.settimeout(SHORTCUT_WAIT)
+          reader.settimeout(remaining)
 
 replace:
-                  reader.settimeout(None)
+          reader.settimeout(None)
 
 expect:
   Killed by tests/test_flac_shortcut.py::test_a_remembered_port_that_never_answers_costs_a_bounded_wait.

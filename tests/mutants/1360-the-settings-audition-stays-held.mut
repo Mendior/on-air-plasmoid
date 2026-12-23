@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The settings page never releases a held HLS audition.
+
+history:
+  BBC 6 Music, France Info and SomaFM were silent for 20 to 38 s when auditioned from the settings.
+
+target:
+  package/contents/ui/config/configSearch.qml
+
+find:
+  onMediaStatusChanged: Qt.callLater(root._releaseHeld)
+
+replace:
+  onMediaStatusChanged: {}
+
+expect:
+  Killed by tests/test_settings_audition.py::test_an_hls_audition_is_heard_at_once.

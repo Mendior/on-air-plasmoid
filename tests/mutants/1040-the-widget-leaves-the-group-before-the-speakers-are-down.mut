@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Switching the combined output off moves the widget to the speaker at once,
+  and the shell turns the speaker down only afterwards.
+
+history:
+  Measured with a group at 15 % over a speaker at 35 %: -71.7 dBFS through the
+  group, -21.3 straight into the speaker. A widget that gets there first is
+  about 50 dB louder for as long as the shell takes.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+              routeGuard.restart();
+
+replace:
+              routeGuard.restart(); app.setAudioOutputDevice(output);
+
+expect:
+  Killed by tests/qml/tst_syncengine.qml::test_off_moves_the_widget_only_once_the_speakers_are_down.
+  Line-neutral.

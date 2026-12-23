@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An unreachable receiver keeps extending its last playback confirmation.
+history:
+  A receiver can disappear without sending On Air a stop. Its last station
+  must stop holding the computer awake when the receiver no longer answers.
+target:
+  package/contents/ui/CastPlaybackWatcher.qml
+find:
+  if (state === "__CAST_PLAYING__") {
+replace:
+  if (state !== "__CAST_INACTIVE__") {
+expect:
+  Killed by tests/qml/tst_castplaybackwatcher.qml::test_unreachable_receiver_cannot_renew_its_last_positive_answer.

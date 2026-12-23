@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A change of road forgets the reader already out, and the early question
+  opens a second connection to the station beside it.
+
+history:
+  Since the name is asked for at the clock's first step, the tap asks within
+  a second of the direct stream's own question.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (root._icyRouteFrom < 0) root._icyInFlight = false;
+
+replace:
+          root._icyInFlight = false;
+
+expect:
+  Killed by tests/test_name_roads.py::test_name_roads.

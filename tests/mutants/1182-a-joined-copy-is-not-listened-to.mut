@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The original is replaced without comparing what the copy decodes to.
+
+history:
+  The copy is the only one that stays. A frame lost or garbled on the way
+  would take that part of the recording with it.
+
+target:
+  package/contents/ui/flacfinish.py
+
+find:
+          if audio[1] != survey.total * _fields(info)[1] * 4 or _decoded(copy) != audio:
+
+replace:
+          if audio[1] != survey.total * _fields(info)[1] * 4:
+
+expect:
+  Killed by
+  tests/test_flacfinish.py::test_a_copy_that_sounds_different_is_thrown_away.

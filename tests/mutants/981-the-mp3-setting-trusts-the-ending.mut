@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  With the format set to MP3, an address ending in .mp3 is never encoded.
+
+history:
+  The MP3 setting kept the copy on the ending alone, so an AAC station
+  behind .mp3 failed there exactly as it did under "original".
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+          if (again || !(ending === "mp3" || named === "mp3" || (named === "" && ending === "unknown")))
+
+replace:
+          if (!(ending === "mp3" || named === "mp3" || (named === "" && ending === "unknown")))
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_the_mp3_setting_keeps_what_is_mp3_already
+  and tests/test_recording_containers.py. Line-neutral.

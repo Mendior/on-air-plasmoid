@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A start asks for the name twice, once when the clock moves and again when
+  the buffer fills.
+
+history:
+  Both signals arrive for one start, in either order. Each question is its own
+  connection to the station, and one start is worth one of them.
+
+target:
+  package/contents/ui/NamePoll.qml
+
+find:
+          if (step !== "filled") app.getStreamInfo(player.source, app.metadata);
+
+replace:
+          app.getStreamInfo(player.source, app.metadata);
+
+expect:
+  Killed by tests/test_name_roads.py::test_name_roads, in the case
+  test_the_buffer_filling_after_that_asks_no_second_time.

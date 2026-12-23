@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A button or an arrow adds five to whatever the minute dial reads.
+
+history:
+  A minute that was typed, 58 or 53, is off the grid. Plain stepping walks on from it,
+  53, 48, 43, and never comes back to a round minute.
+
+target:
+  package/contents/ui/ClockLogic.js
+
+find:
+      var next = up ? (Math.floor(before / step) + 1) * step
+                    : (Math.ceil(before / step) - 1) * step;
+
+replace:
+      var next = up ? before + step
+                    : before - step;
+
+expect:
+  Killed by tests/qml/tst_clocklogic.qml and tests/test_clock_boxes.py.

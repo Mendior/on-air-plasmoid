@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The empty answers of an HLS station are counted to an ICY station's limit.
+
+history:
+  Every ask downloads a playlist and up to 128 KiB of a segment, and a station
+  that names nothing was asked for over a minute.
+
+target:
+  package/contents/ui/TitlePollLogic.js
+
+find:
+      var pin = counts && empties >= (o.limit || EMPTY_LIMIT);
+
+replace:
+      var pin = counts && empties >= EMPTY_LIMIT;
+
+expect:
+  Killed by tests/test_reader_reply.py::test_reader_completions
+  (test_a_nameless_hls_station_is_left_after_three_blank_asks). Line-neutral.

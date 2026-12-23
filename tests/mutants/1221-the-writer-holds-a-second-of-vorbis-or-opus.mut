@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let the writer lay Vorbis and Opus down on FFmpeg's one-second pages.
+
+history:
+  FFmpeg writes a page when the next one is done, so a station's first audio reached
+  the buffer two seconds after it arrived.
+
+target:
+  package/contents/ui/flacbuffer.py
+
+find:
+              short = ["-page_duration", "20000"] if lossy else []
+
+replace:
+              short = []
+
+expect:
+  Killed by tests/test_intense_clock.py::test_the_first_half_second_of_vorbis_or_opus_is_in_the_buffer_as_it_arrives.
+  Line-neutral.

@@ -11,6 +11,16 @@ import "../../package/contents/ui/HealLogic.js" as HL
 TestCase {
     name: "HealLogic"
 
+    function test_only_an_exact_name_on_the_same_station_home_can_play_automatically() {
+        const old = "https://one.radio.example/live"
+        verify(HL.verifiedStation(old, {url:"https://two.radio.example/live", exact:true}))
+        verify(!HL.verifiedStation(old, {url:"https://one.radio.example/new", exact:false}))
+        verify(!HL.verifiedStation(old, {url:"https://elsewhere.example/live", exact:true}))
+        verify(!HL.verifiedStation("https://a.zeno.fm/live", {url:"https://b.zeno.fm/new", exact:true}))
+        verify(!HL.verifiedStation("http://198.15.94.34:8006/live",
+                                   {url:"http://198.15.94.34:8024/live", exact:true}))
+    }
+
     function test_a_radio_paradise_repair_keeps_the_listeners_mix() {
         const host = "http://stream.radioparadise.com/"
         const saved = host + "mellow-flac"
@@ -565,6 +575,16 @@ TestCase {
         compare(HL.frontDoor(null), [])
     }
 
+    function test_the_directory_must_return_only_the_requested_id() {
+        const row = {stationuuid:"ABCD", url:"https://other.example/live", lastcheckok:1}
+        const profile = {uuid:"abcd"}
+        compare(HL.uuidRung(_reply([row]), dead, false, _gate, profile).length, 1)
+        compare(HL.uuidRung(_reply([row, row]), dead, false, _gate, profile), null)
+        compare(HL.uuidRung(_reply([]), dead, false, _gate, profile), [])
+        row.stationuuid = ["abcd"]
+        compare(HL.uuidRung(_reply([row]), dead, false, _gate, profile), null)
+    }
+
     function test_the_identity_rung_auditions_the_router_first() {
         var row = { url: "https://router.euddn.net/8103/elmar.aac",
                     url_resolved: "https://le302.euddn.net/0e97/elmar.aac", lastcheckok: "1" }
@@ -632,14 +652,13 @@ TestCase {
     }
 
     function test_a_stream_that_buffers_and_dies_is_not_told_again() {
-        // Every buffer resets the knock count, so the ring comes round at
-        // the first knock's pace. Inside ten minutes of the telling the
-        // lock goes back on: the saved address is alive enough to buffer.
+        // A brief play resets the retry count. Keep the warning quiet,
+        // but the directory still owes us an answer.
         var d = HL.unheard(false, 0, -1000000, 1000000 + 60000)
         verify(d !== null, "a directory nobody reached must answer with a verdict")
         compare(d.say, false)
-        compare(d.stamp, 1000000)
-        verify(HL.lockHolds(d.stamp, 1000000 + 60000))
+        compare(d.stamp, -1000000)
+        verify(!HL.lockHolds(d.stamp, 1000000 + 60000))
         // Ten minutes on, the outage may be told about again.
         d = HL.unheard(false, 0, -1000000, 1000000 + 600001)
         compare(d.say, true)

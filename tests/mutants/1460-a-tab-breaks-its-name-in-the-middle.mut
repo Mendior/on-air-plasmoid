@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The names under the tabs keep their size whatever the words are.
+
+history:
+  At 16 points the Ukrainian tabs read "Подкаст" with "и" on the next line.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+  return widest > room ? Math.floor(Math.max(size * 0.6, size * room / widest) / 0.75) * 0.75 : size;
+
+replace:
+  return size;
+
+expect:
+  Killed by
+  tests/test_popup_sizes.py::test_no_tab_breaks_a_word_in_the_middle.

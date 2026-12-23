@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every command leaves its engine behind, and each new name goes to all of them.
+
+history:
+  Plasma adds the name of every finished command to every executable DataSource
+  that is alive and never takes it out.
+
+target:
+  package/contents/ui/CommandRunner.qml
+
+find:
+          one.disconnectSource(cmd)
+          one.destroy()
+
+replace:
+          one.disconnectSource(cmd)
+
+expect:
+  Killed by tests/test_command_runner.py::test_the_runner_keeps_its_contract, in
+  test_every_command_is_answered_once_and_leaves_no_engine.

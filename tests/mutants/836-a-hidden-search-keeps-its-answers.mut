@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Hide the search field but leave the directory results on screen.
+history:
+  Trending and country lists can be open with no search text to clear.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+                  fullRepresentation.runWebSearch("")
+replace:
+                  if (filterField.text) fullRepresentation.runWebSearch("")
+expect:
+  Killed by tests/test_simple_view.py::test_simple_view_can_be_left_as_it_was_entered.

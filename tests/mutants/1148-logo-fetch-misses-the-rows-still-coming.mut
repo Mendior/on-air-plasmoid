@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "Fetch missing logos" looks up only the rows filled in so far.
+
+history:
+  Pressed while a long list filled in, the button would pass over most of the
+  stations and report that run as complete.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+      function fetchMissingLogos() {
+          if (_logoFetching)
+              return;
+          stationFill.finish();
+
+replace:
+      function fetchMissingLogos() {
+          if (_logoFetching)
+              return;
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_every_station_gets_a_logo_looked_up_while_the_list_fills.

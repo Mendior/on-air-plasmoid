@@ -39,10 +39,15 @@ Script = Callable[[socket.socket], None]
 
 
 def _module():
-    spec = importlib.util.spec_from_file_location("streamkind", HELPER)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    # The helper imports stationtls.py from its own folder, as a script does.
+    sys.path.insert(0, str(HELPER.parent))
+    try:
+        spec = importlib.util.spec_from_file_location("streamkind", HELPER)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path.remove(str(HELPER.parent))
     return mod
 
 

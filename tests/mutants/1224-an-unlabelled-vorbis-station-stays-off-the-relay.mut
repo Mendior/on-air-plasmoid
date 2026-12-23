@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Take only Ogg FLAC from the player's decoder.
+
+history:
+  A Vorbis or Opus station with no format on file played off the socket and stood
+  silent for 28 to 39 s at every new song.
+
+target:
+  package/contents/ui/StreamKind.qml
+
+find:
+                 && (codec === MediaFormat.AudioCodec.Vorbis || codec === MediaFormat.AudioCodec.Opus);
+
+replace:
+                 && false;
+
+expect:
+  Killed by tests/qml/tst_streamkind.qml
+  test_an_unlabelled_vorbis_or_opus_station_moves_to_the_relay. Line-neutral.

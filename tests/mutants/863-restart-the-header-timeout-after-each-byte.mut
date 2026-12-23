@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Give each part of the header another full timeout.
+history:
+  A remembered port can send just the start of an Ogg page and then
+  fall silent. Its last bytes must fit the original deadline.
+target:
+  package/contents/ui/flacbuffer.py
+find:
+  reader.settimeout(remaining)
+replace:
+  reader.settimeout(SHORTCUT_WAIT)
+expect:
+  Killed by tests/test_flac_shortcut.py::test_silence_after_a_partial_header_uses_only_the_remaining_time.

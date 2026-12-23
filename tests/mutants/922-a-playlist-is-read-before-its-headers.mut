@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A .pls or .m3u address is read without a look at its headers.
+history:
+  Many such addresses answer with the stream itself, and the read left it
+  downloading after its time limit.
+target:
+  package/contents/ui/main.qml
+find:
+          if (!looked) {
+              headerAsk.look(url,
+replace:
+          if (false) {
+              headerAsk.look(url,
+expect:
+  Killed by tests/test_header_ask.py::test_a_playlist_address_that_is_the_stream_is_handed_to_the_player.

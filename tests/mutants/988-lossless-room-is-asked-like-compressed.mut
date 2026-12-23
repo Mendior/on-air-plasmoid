@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The free-space check asks 2 MiB a minute for FLAC.
+
+history:
+  FLAC was measured at 0.12 MB/s at 44.1 kHz and 0.53 to 0.66 at 192 kHz.
+  The check asked 0.035, so an hour of CD sound started on a disk with a
+  third of the room it was about to need.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          var recNeedKiB = recEstMin * RecLogic.needKiBPerMinute(ext, RecLogic.isLossless(url, label, kind),
+                                                                  rates[url] || rates[home]);
+
+replace:
+          var recNeedKiB = recEstMin * (ext === "wav" ? 10240 : 2048);
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_lossless_capture_asks_for_lossless_room
+  and test_rec_by_hand_asks_for_half_an_hour_of_flac. Line-neutral.

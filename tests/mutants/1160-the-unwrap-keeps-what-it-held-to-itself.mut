@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The playlist unwrap no longer says what kind of list it read.
+
+history:
+  An .m3u holding HLS media comes back under its own name; told nothing, the
+  recorder pipes the playlist text into ffmpeg as if it were audio.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              cb(got.url, got.kind);
+
+replace:
+              cb(got.url);
+
+expect:
+  Killed by tests/test_header_ask.py::test_the_recorder_is_told_what_a_list_held.

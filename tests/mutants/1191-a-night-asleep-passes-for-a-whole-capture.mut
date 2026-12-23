@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Time asleep counts towards the asked length, so a capture that slept is
+  called saved.
+
+history:
+  A machine suspended under a recording wakes with the window over and a file
+  that holds only its start.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              var recElapsed = recElapsedSec - _recElapsedSlept;
+
+replace:
+              var recElapsed = recElapsedSec;
+
+expect:
+  Killed by
+  tests/qml/tst_recordingengine.qml::test_sleeping_before_the_file_appeared_is_not_recording_time.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The popup opens without the chips the directory sent last time.
+
+history:
+  They then waited for a moment with no rows, or the next search.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+          _showGenres()
+          if (Plasmoid.configuration.simpleView !== true) _webFetchTags()
+
+replace:
+          if (Plasmoid.configuration.simpleView !== true) _webFetchTags()
+
+expect:
+  Killed by tests/test_genre_chips.py::test_genre_chips_never_push_a_row.

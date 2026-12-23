@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The show's wake-up button removes its alarm on one click again.
+
+history:
+  The clock on the episodes page looks like a toggle, and switching it off threw
+  away the time that had been set for that show.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                      asks: lit
+
+replace:
+                      asks: false
+
+expect:
+  Killed by tests/test_confirm_delete.py, in test_an_alarm_or_a_schedule_is_removed_on_the_second_click.

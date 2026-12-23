@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A watch from before the start stays on the pipe and takes the next key's mark.
+
+history:
+  Found in review of 2026.46: after a crash of the desktop shell, or another
+  widget's cleanup, a media key could lie unread for up to fifteen minutes.
+
+target:
+  package/contents/ui/start-mpris.sh
+
+find:
+  pkill -f "head -n 1 .*$CMD_FILE" 2>/dev/null || true
+
+replace:
+  :
+
+expect:
+  Killed by tests/test_media_keys.py::test_media_keys, in
+  test_the_watch_of_a_crashed_shell_takes_no_key.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A logo the popup found reaches the list only when nothing is left to ask.
+
+history:
+  Measured with twenty rows without a logo: the first was found at 7.6 s and
+  was the only one on screen after 265 s, because the finds were written when
+  the queue had run out and each dead homepage held the queue for 54 s.
+
+target:
+  package/contents/ui/LogoBackfill.qml
+
+find:
+              if (!gatherTimer.running) gatherTimer.start();
+
+replace:
+              if (_running === 0 && _waiting.length === 0) gatherTimer.start();
+
+expect:
+  Killed by tests/qml/tst_logobackfill.qml::test_a_find_is_saved_while_another_station_is_still_asked.

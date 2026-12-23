@@ -1,13 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Egon Greenberg
 // SPDX-License-Identifier: LGPL-2.0-or-later
 import QtQuick
-import org.kde.plasma.plasma5support as P5Support
 import "PodcastLogic.js" as PodcastLogic
 
-P5Support.DataSource {
+CommandRunner {
     id: meter
-    engine: "executable"
-    connectedSources: []
 
     property string path: ""
     property bool thrifty: false
@@ -46,7 +43,7 @@ P5Support.DataSource {
     // signal can request this local read, and a recent title read postpones it.
     function refreshIfDue() {
         if (!path || _probe || Date.now() < _due) return
-        _probe = own(command(path, "--oggbuf-info", " # bitrate " + (++_serial)))
+        _probe = own(command(path, "--oggbuf-info", " # bitrate " + (_serial = (_serial + 1) % 64)))
         connectSource(_probe)
     }
 

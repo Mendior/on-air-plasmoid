@@ -7,7 +7,6 @@ import ctypes
 import errno
 import fcntl
 import http.client
-import io
 import ipaddress
 import json
 import os
@@ -15,7 +14,6 @@ import re
 import shutil
 import signal
 import socket
-import ssl
 import struct
 import sys
 import tempfile
@@ -26,16 +24,21 @@ from pathlib import Path
 from typing import BinaryIO
 from urllib.parse import urljoin, urlsplit
 
+import stationtls
 from directorysources import _public_url
+from icyhttp import RadioResponse as _RadioResponse
 from streamkind import _mp3_frame
 
 MAX_BYTES = 64 * 1024 * 1024
 AGENT = "OnAir (KDE Plasma radio)"
 TITLE = re.compile(rb"(?:^|;)\s*StreamTitle=", re.I)
+APOSTROPHES = str.maketrans("", "", "'\u2018\u2019\u00b4\u02bc\uff07`")
 
 
 def _key(value: str) -> str:
-    folded = unicodedata.normalize("NFKD", value.casefold())
+    # Match the song search even when the station drops the apostrophe.
+    # Remove the acute accent before NFKD splits it into a space and a mark.
+    folded = unicodedata.normalize("NFKD", value.translate(APOSTROPHES).casefold())
     text = "".join(c for c in folded if not unicodedata.combining(c))
     return " ".join(re.findall(r"[^\W_]+", text))
 
@@ -175,19 +178,6 @@ def capture(source: BinaryIO, interval: int, query: str, folder: Path,
     return {"result": "interrupted"}
 
 
-class _RadioResponse(http.client.HTTPResponse):
-    """Older SHOUTcast stations use an ICY success line before ordinary headers."""
-
-    def _read_status(self) -> tuple[str, int, str]:
-        source = self.fp
-        if isinstance(source, io.BufferedReader) and source.peek(1)[:1] == b"I":
-            if source.readline(128).rstrip(b"\r\n").upper() == b"ICY 200 OK":
-                return "HTTP/1.0", 200, "OK"
-            raise http.client.BadStatusLine("Invalid ICY status")
-        # HTTPResponse's status-line hook is absent from its public type stub.
-        return super()._read_status()  # pyright: ignore[reportAttributeAccessIssue]
-
-
 @contextlib.contextmanager
 def _open(url: str, headers: dict[str, str]) -> Iterator[http.client.HTTPResponse]:
     """Connect to the checked public address on each hop, retaining TLS host checks."""
@@ -218,7 +208,7 @@ def _open(url: str, headers: dict[str, str]) -> Iterator[http.client.HTTPRespons
         with sock, contextlib.closing(http.client.HTTPConnection(host, port, timeout=8)) as conn:
             if "Icy-MetaData" in headers:
                 conn.response_class = _RadioResponse
-            conn.sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host) if tls else sock
+            conn.sock = stationtls.context().wrap_socket(sock, server_hostname=host) if tls else sock
             path = parsed.path or "/"
             if parsed.query:
                 path += "?" + parsed.query

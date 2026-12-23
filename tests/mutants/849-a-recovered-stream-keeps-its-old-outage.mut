@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the start of an outage after the saved stream answers again.
+history:
+  The next brief interruption could immediately move the saved station,
+  its alarms and scheduled recordings to a backup address.
+target:
+  package/contents/ui/main.qml
+find:
+  delete root._healDeadSince[m.oldUrl]; kinHunt.forget(m.oldUrl);
+replace:
+  kinHunt.forget(m.oldUrl);
+expect:
+  Killed by tests/test_heal_proof.py::test_recovered_stream_starts_a_fresh_wait.
+  Line-neutral.

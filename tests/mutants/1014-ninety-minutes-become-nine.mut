@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Read the scheduled recording's length with parseInt again.
+history:
+  The desktop style writes "9 min" back while 90 is being typed, the next key
+  lands behind the unit, and parseInt reads the nine.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+  valueFromText: function(t) { return RecLogic.typedMinutes(t, 60) }
+replace:
+  valueFromText: function(t) { return parseInt(t) || 60 }
+expect:
+  Killed by tests/test_minute_fields.py.

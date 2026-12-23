@@ -63,7 +63,12 @@ RowLayout {
         objectName: "shiftPillBody"
         visible: shiftPill.behind
         implicitHeight: pillLabel.implicitHeight + Kirigami.Units.smallSpacing
-        implicitWidth: pillLabel.implicitWidth + Kirigami.Units.largeSpacing
+        implicitWidth: Math.ceil(pillLabel.implicitWidth) + Kirigami.Units.largeSpacing
+        // The words can be wider than a narrow popup. They give way then,
+        // and the buttons beside them stay on the page.
+        Layout.fillWidth: true
+        Layout.minimumWidth: Kirigami.Units.gridUnit * 4
+        Layout.maximumWidth: implicitWidth
         radius: height / 2
         color: Qt.alpha(shiftPill.accent, 0.14)
         border.width: 1
@@ -83,6 +88,8 @@ RowLayout {
             id: pillLabel
             objectName: "shiftPillLabel"
             anchors.centerIn: parent
+            width: Math.min(implicitWidth, pill.width - Kirigami.Units.largeSpacing)
+            elide: Text.ElideRight
             text: {
                 void pill.tick;
                 return shiftPill.parked ? i18n("Paused · %1 behind live", shiftPill.behindOf())

@@ -52,6 +52,13 @@ PACTL = r"""#!/bin/sh
 echo "$*" >> "$ONAIR_RIG/pactl.log"
 key() { printf %s "$1" | tr -c 'A-Za-z0-9' '_'; }
 case "$1" in
+get-sink-mute)
+    if [ -f "$ONAIR_RIG/muted-$2" ]; then
+        echo 'Mute: yes'
+    elif [ ! -f "$ONAIR_RIG/unreadable-$2" ]; then
+        echo 'Mute: no'
+    fi
+    ;;
 get-sink-volume)
     n=$(grep -c '^get-sink-volume' "$ONAIR_RIG/pactl.log")
     : > "$ONAIR_RIG/query-$n-entered"
@@ -530,6 +537,23 @@ def test_without_a_runtime_folder_the_measurement_still_runs_and_restores(
     assert room.left_in_runtime() == []
 
 
+@pytest.mark.parametrize("started", [False, True])
+def test_tuning_by_ear_stops_a_probe_even_if_it_is_still_queued(
+    room: Room, started: bool
+) -> None:
+    """A probe already sent to the shell can still be waiting for a pid."""
+    if started:
+        shell = room.shell(room.cmd["probe"])
+        room.begins(shell)
+        room.cancel("probeKill")
+        room.ended(shell)
+        assert not room.ran_to_its_end()
+    else:
+        room.cancel("probeKill")
+        room.called_off(room.shell(room.cmd["probe"]))
+    assert room.left_in_runtime() == []
+
+
 def test_the_check_after_a_calibration_runs_and_puts_every_level_back(
     room: Room,
 ) -> None:
@@ -559,6 +583,10 @@ def test_a_check_called_off_while_it_reads_the_levels_never_starts(
     room.cancel("checkKill")
     room.release_query(query)
     room.called_off(shell)
+    # Music resumes as soon as the user stops the check. Even a temporary
+    # lift to 100% after that would play over it.
+    assert room.calls("set-sink-volume") == []
+    assert room.calls("set-sink-input-volume") == []
     assert room.levels() == LEVELS
     assert room.master() == MASTER
     assert room.left_in_runtime() == []
@@ -595,6 +623,21 @@ def test_a_shell_that_dies_with_the_room_parked_leaves_the_levels_written_down(
     assert room.levels() == ("55% 55%", "55% 55%", "55% 55%")
     room.replay(room.park_file())
     assert room.levels() == LEVELS
+
+
+def test_replaying_a_check_cannot_unmute_a_speaker_that_was_muted(
+    room: Room,
+) -> None:
+    """Only speakers known to have been on may be turned on at login."""
+    muted, unknown, playing = room.cmd["sinks"]
+    (room.rig / f"muted-{muted}").touch()
+    (room.rig / f"unreadable-{unknown}").touch()
+    shell = room.shell(room.cmd["check"])
+    room.wait_for("python.log")
+    room.replay(room.park_file())
+    assert room.calls("set-sink-mute") == [f"set-sink-mute {playing} 0"]
+    room.cancel("checkKill")
+    room.ended(shell)
 
 
 def test_the_checks_park_file_holds_the_master_the_members_and_their_mutes(

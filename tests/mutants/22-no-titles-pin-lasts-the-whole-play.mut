@@ -16,16 +16,16 @@ history:
   a station still blank pins itself again. This mutant forgets to arm it.
 
 target:
-  package/contents/ui/main.qml
+  package/contents/ui/NamePoll.qml
 
 find:
-                      fastRetryTimer.stop();
-                      noIcyRecheck.restart();
+              fastRetryTimer.stop();
+              noIcyRecheck.restart();
 
 replace:
-                      fastRetryTimer.stop();
-                      fastRetryTimer.stop();
+              fastRetryTimer.stop();
+              fastRetryTimer.stop();
 
 expect:
   Killed by tests/test_invariants.py::test_the_no_titles_pin_arms_its_own_recheck.
-  Line-neutral, as main.qml's ratchet requires.
+  Line-neutral.

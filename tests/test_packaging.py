@@ -51,6 +51,19 @@ def test_the_recipe_pins_one_real_digest():
     assert "SKIP" not in _recipe("sha256sums")
 
 
+def test_both_curl_lines_name_the_version_the_station_checks_need():
+    """The floor is read out of the command that enforces it, so the two cannot drift."""
+    logic = (ROOT / "package" / "contents" / "ui" / "HeaderLogic.js").read_text(encoding="utf-8")
+    gate = re.search(r"'curl 8\.'\[0-(\d)\]\.\*", logic)
+    assert gate, "the station checks no longer ask which curl this is"
+    floor = f"curl 8.{int(gate.group(1)) + 1} or newer"
+    readme = re.search(r"(?m)^\| `curl` \|.*$", (ROOT / "README.md").read_text(encoding="utf-8"))
+    recipe = re.search(r"(?m)^ *'curl: .*'$", PKGBUILD.read_text(encoding="utf-8"))
+    assert readme and recipe, "a curl line is gone"
+    for line in (readme[0], recipe[0]):
+        assert floor in line and ".pls" in line and "moved stations" in line, line
+
+
 def test_the_recipe_builds_from_the_tag_it_names():
     src = _recipe("source")
     assert "refs/tags/v$pkgver.tar.gz" in src, (

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The big button shows Pause on a station whose pause would stop.
+
+history:
+  With the pause buffer off an HLS station offered Pause and then stopped. A
+  station started with the buffer on comes here when it is switched off.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+      readonly property bool liveOnly: forgets || standIn || relay && cfg.timeshiftEnabled !== true
+
+replace:
+      readonly property bool liveOnly: forgets || relay && cfg.timeshiftEnabled !== true
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_stand_in_relay_offers_no_pause. Line-neutral.

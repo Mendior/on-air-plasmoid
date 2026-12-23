@@ -290,6 +290,31 @@ TestCase {
         compare(TrackLogic.preCleanTrack(longName + "- A - T", longName), "A - T")
     }
 
+    function test_the_song_line_loses_no_part() {
+        var rows = [["A - B - C", "", "A", "B - C"],
+                    ["A – B – C – D", "", "A", "B - C - D"],
+                    ["Elvis Presley - Suspicious Minds - 1969", "Elvis Presley Radio", "Elvis Presley", "Suspicious Minds - 1969"],
+                    ["A - B - Radio Edit", "", "A", "B (Radio Edit)"],
+                    ["A - B - Live at Wembley - C", "", "A", "B (Live at Wembley) - C"],
+                    ["A - B - (Live)", "", "A", "B - (Live)"],
+                    // The station's own name and address are no part of the song.
+                    ["Terminaator - Juulikuu lumi - Elmar", "Raadio Elmar", "Terminaator", "Juulikuu lumi"],
+                    ["Artist - Title - Raadio 2", "Raadio 2", "Artist", "Title"],
+                    ["Artist - Title - www.station.ee", "Station", "Artist", "Title"],
+                    ["Artist - Title - 128 kbps", "", "Artist", "Title"],
+                    ["Kaaosradio 24h - Fuji Kureta - Rope", "Kaaosradio - 24h Chill", "Fuji Kureta", "Rope"],
+                    // Two fields read as they always did.
+                    ["Chattanooga Choo Choo by Ray Conniff - Classic Vinyl on walmradio.com", "",
+                     "Ray Conniff", "Chattanooga Choo Choo"],
+                    ["NOW PLAYING: ABBA - Dancing Queen | Elmar", "Elmar", "ABBA", "Dancing Queen"],
+                    ["Just a title", "", "", "Just a title"]]
+        for (var i = 0; i < rows.length; i++) {
+            var p = TrackLogic.songLine(rows[i][0], rows[i][1])
+            compare(p.artist, rows[i][2], rows[i][0])
+            compare(p.title, rows[i][3], rows[i][0])
+        }
+    }
+
     function test_the_split_takes_the_first_padded_separator() {
         var p = TrackLogic.parseTrackString("ABBA - Dancing Queen")
         compare(p.artist, "ABBA")
@@ -470,6 +495,36 @@ TestCase {
         verify(!TrackLogic.historyTakes(_rows([]), "", "Tracklist: https://dancewave.online/", "Dance Wave!"))
     }
 
+    // What main.qml does with a line before it offers it to the history.
+    function _heard(line, station) {
+        var p = TrackLogic.parseTrackString(TrackLogic.preCleanTrack(line, station))
+        return TrackLogic.historyTakes(_rows([]), p.artist, p.title, station)
+    }
+
+    // NRJ sends its advert carts as file names and Radio Club 80 its sweepers
+    // under their cart numbers. Both reached Recently played as songs.
+    function test_station_filler_is_not_history() {
+        var filler = ["nrjaudio_573035", "NRJ_SPOT_120034", "01 SWEEPER BUSCANOS",
+                      "04 BG SWEEPERS", "SWEEPER BUSCANOS", "12 SPOT VERANO", "07_JINGLE_NRJ",
+                      "SWEEPER", "JINGLE 2", "PROMO"]
+        for (var i = 0; i < filler.length; i++)
+            verify(!_heard(filler[i], "Radio Club 80"), filler[i])
+    }
+
+    // The same words are in real song names. Losing a song the listener heard
+    // is worse than keeping one odd row, so anything in doubt stays.
+    function test_a_song_that_shares_a_word_with_station_filler_is_history() {
+        var songs = ["Jingle Bells", "JINGLE BELLS", "Bobby Helms - Jingle Bell Rock",
+                     "JINGLE BELL ROCK", "01. Jingle Bells", "The Archies - Jingle Jangle",
+                     "Jennifer Hudson - SPOTLIGHT", "Spotlight", "Artist - Promo", "ARTIST - PROMO",
+                     "Artist - JINGLE", "Street Sweeper Social Club - 100 Little Curses",
+                     "99 Luftballons", "Sweeper", "Blink_182", "Song_2", "BUSCANOS",
+                     // A Christmas station's numbered list is songs, not carts.
+                     "01 JINGLE BELLS", "02 JINGLE BELL ROCK"]
+        for (var i = 0; i < songs.length; i++)
+            verify(_heard(songs[i], "Radio Club 80"), songs[i])
+    }
+
     function test_the_lookback_ends_at_another_station_and_at_ten_rows() {
         // Back on Elmar after a stop at Vikerraadio: Elmar's song is new again.
         var rows = _rows([_row("X", "News", "Vikerraadio"),
@@ -488,5 +543,22 @@ TestCase {
                 "Song")
         compare(TrackLogic.cleanQueryLocal("  spaced   out  "), "spaced out")
         compare(TrackLogic.cleanQueryLocal(null), "")
+    }
+
+    function test_a_station_s_stray_spaces_are_closed_up() {
+        compare(TrackLogic.tidyTitle("  Daft Punk  -  One  More   Time "), "Daft Punk - One More Time")
+        compare(TrackLogic.tidyTitle("Artist\t-\r\nTitle"), "Artist - Title")
+        compare(TrackLogic.tidyTitle("A single space stays"), "A single space stays")
+        compare(TrackLogic.tidyTitle("   "), "")
+        compare(TrackLogic.tidyTitle(undefined), "")
+    }
+
+    function test_a_liked_song_is_the_same_song_with_or_without_the_blanks() {
+        const old = {"artist": "Daft  Punk", "trackName": " One  More Time"}
+        verify(TrackLogic.sameSong(old, "Daft Punk", "One More Time"))
+        verify(TrackLogic.sameSong({"artist": "Daft Punk", "trackName": "One More Time"}, "Daft  Punk", "One More  Time"))
+        verify(!TrackLogic.sameSong(old, "Daft Punk", "One More Timer"))
+        verify(!TrackLogic.sameSong(old, "", "One More Time"))
+        verify(TrackLogic.sameSong({"trackName": "Untitled"}, "", "Untitled"))
     }
 }

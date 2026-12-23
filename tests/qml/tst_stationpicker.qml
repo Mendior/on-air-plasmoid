@@ -63,6 +63,23 @@ Item {
             compare(picker.currentText, "Alpha")
         }
 
+        // The name is a stranger's text: markup in it is letters, not a format.
+        function test_the_open_list_shows_a_name_as_it_is_written() {
+            const name = "<b>Radio</b> <i>1</i>"
+            harness.fill([name, "Beta"])
+            picker.popup.open()
+            tryVerify(() => picker.popup.opened)
+            const rows = picker.popup.contentItem.contentItem.children
+            let shown = null
+            for (let i = 0; i < rows.length; i++)
+                if (rows[i].index === 0 && rows[i].contentItem) shown = rows[i].contentItem
+            verify(shown !== null, "the first row was not drawn")
+            compare(shown.text, name)
+            compare(shown.textFormat, Text.PlainText)
+            picker.popup.close()
+            tryVerify(() => !picker.popup.visible)
+        }
+
         function test_an_empty_list_is_an_empty_box() {
             harness.fill(["Alpha"])
             harness.fill([])

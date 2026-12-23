@@ -7,7 +7,7 @@
 # shellcheck shell=bash disable=SC2034,SC2154
 
 pkgname=plasma6-applets-on-air
-pkgver=2026.44
+pkgver=2026.45
 pkgrel=1
 pkgdesc="Internet radio and podcasts in a Plasma 6 panel widget"
 arch=('any')
@@ -31,9 +31,7 @@ optdepends=(
     'python-gobject: media keys and the desktop media controller'
     'ffmpeg: recording, podcast dead-air skip and chapter menus'
     'yt-dlp: track downloads'
-    'python-mutagen: covers and tags on downloaded tracks'
-    'curl: podcast episode downloads and station logo caching'
-    'inotify-tools: media controller channel without polling'
+    'curl: podcast episode downloads and station logo caching. Checking stations, .pls/.m3u addresses and moved stations needs curl 8.4 or newer'
     'python-pychromecast: casting to Chromecast and Nest devices'
     'bluez-utils: Bluetooth speaker list, connecting and pairing'
 )
@@ -41,7 +39,7 @@ source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 # The tag tarball is immutable, so this is pinned to the real digest. On every
 # version bump: raise pkgver, run `updpkgsums` here, and let check() below
 # catch a metadata.json that disagrees before anything ships.
-sha256sums=('b2e8e041f9324e2cd8293c67df004f58a7af4601bdc644b6965667c69c551f7b')
+sha256sums=('e1eb8288aa770a894ea1be318874bf79bf45dd4b88e3da5e8647f07dd6743c3f')
 
 # The applet id is the one the published package was registered under and it
 # also names the translation domain. It comes out of metadata.json rather than

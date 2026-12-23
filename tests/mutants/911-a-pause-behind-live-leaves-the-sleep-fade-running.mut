@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Pause a listen inside the buffer without ending a running sleep fade.
+
+history:
+  A pause in the sleep timer's last half minute faded on to nothing, the timer forgot the level
+  the fade began at, and the next Play showed playing over a silent room.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  _abortSleepFade();   // Play on the kept reader sets no level: a sleep fade left running ends in silence
+
+replace:
+  // Play on the kept reader sets no level: a sleep fade left running ends in silence
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_pause_in_the_sleep_fade_leaves_play_audible, behind live). Line-neutral.

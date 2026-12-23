@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A bridge started again has no state file until something changes.
+
+history:
+  The stop removes the state file, and a bridge that died took its own along.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          _mprisStarted = true;
+          mprisStateDebounce.restart();
+
+replace:
+          _mprisStarted = true;
+
+expect:
+  Killed by tests/test_mpris_state_write.py::test_the_state_is_written_when_it_is_asked_for, in
+  test_a_bridge_started_again_is_told_again.

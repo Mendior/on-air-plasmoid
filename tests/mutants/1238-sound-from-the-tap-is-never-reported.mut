@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the engine from hearing that the relay has sounded.
+
+history:
+  A station that dropped in its first minute, after the listener had heard it, was sent to
+  the direct player for ten minutes and told it could not be relayed.
+
+target:
+  package/contents/ui/StreamKind.qml
+
+find:
+          function onPositionChanged() { if (kind.player.position > 0) kind.engine.tapSounded(String(kind.player.source)); }
+
+replace:
+          function onPositionChanged() {}
+
+expect:
+  Killed by tests/qml/tst_streamkind.qml test_sound_is_reported_to_the_engine. Line-neutral.

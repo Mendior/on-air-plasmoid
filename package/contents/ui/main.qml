@@ -27,14 +27,17 @@ import "HostGuard.js" as HostGuard
 import "HealLogic.js" as HealLogic
 import "NameGuard.js" as NameGuard
 import "OpmlLogic.js" as OpmlLogic
+import "SeqLogic.js" as SeqLogic
 import "PodcastLogic.js" as PodcastLogic
 import "RecLogic.js" as RecLogic
 import "RetryLogic.js" as RetryLogic
 import "PlaylistLogic.js" as PlaylistLogic
 import "PathLogic.js" as PathLogic
 import "SearchLogic.js" as SearchLogic
+import "StandLogic.js" as StandLogic
 import "StreamLogic.js" as StreamLogic
 import "TimeshiftLogic.js" as TimeshiftLogic
+import "TitlePollLogic.js" as TitlePollLogic
 import "TrackLogic.js" as TrackLogic
 import "TransportLogic.js" as TransportLogic
 import "ViewLogic.js" as ViewLogic
@@ -74,20 +77,15 @@ PlasmoidItem {
     property string currentStationFavicon: ""
     property string trackArtist: ""
     property string trackTitle: ""
+    property string _lookupTitle: "" // what the cover is asked under; the line may say more
     property bool isError: false
     property int lastPlay: 0
-    // 0 = Stations. A listener who lives in one page can have the widget
-    // open there instead of walking back every time (asked for alongside
-    // the tab switches): the page is remembered on every move and read
-    // back at startup, but only when they asked for it.
-    property int view: Plasmoid.configuration.rememberLastTab === true
-                       ? Math.max(0, Math.min(4, Plasmoid.configuration.lastTab || 0))
-                       : 0
-    // Which pages this listener wants. Stations and Playing are the widget
-    // — the other three are answers to "I don't use those, give the room to
-    // my stations" (asked for on GitHub). Hiding a page never deletes what
-    // it holds: alarms still fire, downloads still land.
+    // Keep the regular layout's page even across a restart in simple view.
+    property int _regularView: Plasmoid.configuration.rememberLastTab === true
+                               ? Math.max(0, Math.min(4, Plasmoid.configuration.lastTab || 0)) : 0
+    property int view: Plasmoid.configuration.simpleView === true ? 0 : _regularView
     function viewVisible(i) {
+        if (Plasmoid.configuration.simpleView === true) return i === 0 || i === 1;
         // The listener's own answer first — then the one rule none of the
         // switches may break: SOMETHING has to be on screen. A widget whose
         // every tab was switched off is a widget with nothing to click, and
@@ -154,7 +152,7 @@ PlasmoidItem {
             && !infoTimer.running
             && root._noIcySource !== _icyStreamTarget(playMusic.source))
             getStreamInfo(playMusic.source, root.metadata);
-        if (Plasmoid.configuration.rememberLastTab === true
+        if (Plasmoid.configuration.simpleView !== true && Plasmoid.configuration.rememberLastTab === true
             && Plasmoid.configuration.lastTab !== view)
             Plasmoid.configuration.lastTab = view;
     }
@@ -168,6 +166,17 @@ PlasmoidItem {
         function onShowMusicTabChanged() { root._ensureViewVisible() }
         function onShowPodcastsTabChanged() { root._ensureViewVisible() }
         function onShowTimersTabChanged() { root._ensureViewVisible() }
+        function onSimpleViewChanged() {
+            if (Plasmoid.configuration.simpleView === true) {
+                root._regularView = root.view;
+                root.searchFilter = "";
+                root.view = 0;
+            } else {
+                if (Plasmoid.configuration.showSearchRow === false) root.favoritesOnly = false;
+                root.view = root._regularView;
+            }
+            root._ensureViewVisible();
+        }
     }
     // Only a definite Disconnected counts as offline. A machine without a
     // QNetworkInformation backend sits at Unknown forever, and Local/Site
@@ -235,7 +244,7 @@ PlasmoidItem {
         var line = _pausedFile !== null ? i18n("Paused") : currentStation;
         if (_casting && _castName !== "")
             line += (line !== "" ? " · " : "") + i18n("Casting to %1", _castName);
-        return line;
+        return NameGuard.tipText(line);
     }
 
     property string searchFilter: ""
@@ -271,8 +280,6 @@ PlasmoidItem {
     // the transfer runs. Same reasoning as reader.py's URL file above.
     readonly property string _podUrlFile: _mprisRunDir + "/arp-pod-url-" + _mprisId
     property bool _mprisStarted: false
-    // Whether inotifywait is available (0 process spawns while idle) or we poll
-    property bool _hasInotify: false
 
     // ── Downloading (yt-dlp) and the local music library ────────────────────
     property bool downloading: false
@@ -311,6 +318,7 @@ PlasmoidItem {
     // install used to list the user's home directory on the My Music page
     // until the first download created the real folder (issue #3).
     signal musicDirReady()
+    Component { id: alarmNotice; AlarmNotice { actionLabel: i18n("Stop") } }
     Component {
         id: savedFileNotice
         SavedFileNotice {
@@ -393,6 +401,7 @@ PlasmoidItem {
     // Once the reader recognises a broadcaster's live playlist, its own
     // slower interval covers the station. Opening the face needn't ask again.
     property bool _stationPlaylist: false
+    property var _titleTurn: ({})   // an HLS name's last ask, RetryLogic.takeTitleTurn
 
     // The stream URL reaches reader.py through a 0600 file in the runtime dir,
     // never on argv: on argv it sits world-readable in /proc/<pid>/cmdline for
@@ -405,9 +414,13 @@ PlasmoidItem {
     readonly property string _icyUrlFile: _mprisRunDir + "/arp-icy-src-" + _mprisId
     property string _icyUrlFileFor: ""
     property int _icyUrlGen: 0
+    // Where a run of route changes began (the tap for the direct stream or back), -1 outside one:
+    // readers asked in it still answer for this station. _rerouting covers the change itself.
+    property int _icyRouteFrom: -1
+    property bool _rerouting: false
     property string _icyAtTitle: ""
 
-    // Consecutive empty reader.py results: after 6 the polling stops (no usable title, e.g. a UA filter or a placeholder).
+    // Consecutive empty reader.py results: after 6, 3 on HLS, the polling stops (no usable title, e.g. a UA filter or a placeholder).
     property int _icyEmptyCount: 0
     property string _icyTitled: ""   // the station whose title was shown last: RetryLogic.icyAnswer reads an empty title by it
 
@@ -457,21 +470,40 @@ PlasmoidItem {
     property string _currentUnwrappedUrl: ""
     property string _currentResolvedUrl: ""
     property int _resolveCallSeq: 0
+    property string _lookingUp: ""  // a start's address while its lookup runs; its row is marked already
+    on_ResolveCallSeqChanged: _lookingUp = ""   // overtaken by a newer start, a stop or a park
 
     function isPlaying() {
         return playMusic.playbackState === MediaPlayer.PlayingState;
     }
 
-    // One notifiable word for "is any sound job alive": local playback,
-    // casting, a running recording, or a standing order mid-recovery. The
-    // sync engine's idle teardown watches this — the combined graph must
-    // never be parked out from under something that still owes sound.
-    readonly property bool anythingPlaying: isPlaying() || _casting || recording || _wantsPlaying
+    // From a Stop on the widget is stopped, while the sound still fades out under it.
+    function isOn() {
+        return isPlaying() && !fadeOutAnimation.running;
+    }
 
-    // "An alarm is engaging the room right now" — what the sync engine asks
-    // before it measures anything. Ringing counts, and so does the wake-up's
-    // volume floor for its 30-minute window: the override itself stands until
-    // the listener acts, and a wake-up nobody dismissed vetoed every drift
+    // Recording and retries still need the sync graph while the room is silent.
+    readonly property bool anythingPlaying: isPlaying() || _casting || recording || _wantsPlaying
+    PlaybackSleepControl {
+        id: sleepControl
+        preventSleep: Plasmoid.configuration.preventSleep === true
+        playing: root.isPlaying()
+        casting: castPlayback.keepAwake
+        CastPlaybackWatcher {
+            id: castPlayback
+            // Keep the receiver's status current even while listening locally.
+            // A replacement suspend request takes five seconds to take effect in PowerDevil.
+            enabled: sleepControl.supported && sleepControl.preventSleep
+            localPlaying: sleepControl.playing
+            station: root._casting ? root._castCurrentUrl : ""
+            targets: root._castTargets
+            confirmed: root._castSession.on
+            onProbe: (serial, url, devices) => root._castExec("CAST_SLEEP " + serial, ["playback-status", url, devices])
+        }
+    }
+
+    // Ringing and the wake-up's 30-minute volume floor veto sync measurements.
+    // The override lasts until the listener acts: an undismissed wake-up vetoed every drift
     // check all day (home journal, 2026-08-11). The window runs off a ticking
     // clock — Date.now() in a binding is not a dependency, so the expiry
     // written that day never re-ran and the veto stood all day regardless.
@@ -518,6 +550,7 @@ PlasmoidItem {
     function reloadStationsModel(keepPlaying) {
         if (!keepPlaying) playMusic.stop();
         stationsModel.clear();
+        const rows = [];
         try {
             const servers = JSON.parse(Plasmoid.configuration.servers);
             const allNames = [];
@@ -526,20 +559,26 @@ PlasmoidItem {
             const nameByHost = Object.create(null);
             for (const server of servers) {
                 allNames.push(server.name || "");
-                nameByHost[(server.hostname || "").toString()] = server.name || "";
+                // A shared address cannot tell a rename from a deletion.
+                const host = (server.hostname || "").toString();
+                nameByHost[host] = nameByHost[host] === undefined ? server.name || "" : "";
                 // The model's role set locks on the FIRST append: a list
                 // whose first station predates saved codecs would silently
                 // drop the codec of every station after it.
                 if (server.codec === undefined) server.codec = "";
                 if (server.bitrate === undefined) server.bitrate = 0;
                 if (server.active)
-                    stationsModel.append(DoorLogic.normalize(server));
+                    rows.push(DoorLogic.normalize(server));
             }
+            // In one step: a row at a time, 1000 stations took 167 ms of the
+            // popup's time against 20, and every station box recounted after each.
+            stationsModel.append(rows);
             // Favorites are name-based (deliberate). If a favorite's name is
             // gone but its previous hostname still exists under a new name,
             // this was a rename — follow it instead of losing the favorite.
             const oldHostByName = Object.create(null);
-            for (const h in _stationNameByHost) oldHostByName[_stationNameByHost[h]] = h;
+            for (const h in _stationNameByHost)
+                if (_stationNameByHost[h]) oldHostByName[_stationNameByHost[h]] = h;
             var favs = favoriteNames.slice();
             var migrated = false;
             for (var fi = 0; fi < favs.length; fi++) {
@@ -560,6 +599,8 @@ PlasmoidItem {
             }
             _stationNameByHost = nameByHost;
         } catch (e) {
+            // A bad entry half way down keeps the rows read before it.
+            if (stationsModel.count === 0) stationsModel.append(rows);
             console.log(e);
             if (!_serversJsonNagged) {
                 _serversJsonNagged = true;
@@ -568,6 +609,12 @@ PlasmoidItem {
                        "dialog-error");
             }
         }
+    }
+
+    // Until something has played, Play means the station kept from last time,
+    // and every change of the list can move its row.
+    function _markLastStation() {
+        if (_currentOrigUrl === "" && lastPlay >= 0) lastPlay = TransportLogic.keptRow(Plasmoid.configuration.lastStation, stationsModel);
     }
 
     // A one-shot loudness override for the wake-up alarm. targetVolume()
@@ -581,6 +628,8 @@ PlasmoidItem {
     function targetVolume() {
         return TransportLogic.ownLevel(_pendingUserVolumePct, _volumeOverridePct, Plasmoid.configuration.defaultVolume);
     }
+    // The listener's own Play or Live ends their mute: a kept reader or player sets no level.
+    function _liftOwnMute() { if (_ownMuted) playMusicOutput.volume = targetVolume(); }
 
     // Volume set deliberately by the user (wheel, slider, MPRIS) is persisted
     // into the config — debounced, because the wheel fires in rapid bursts.
@@ -610,7 +659,9 @@ PlasmoidItem {
     }
 
     function setUserVolume(v, fromStep) {
-        var vol = Math.max(0, Math.min(1, v));
+        var vol = TransportLogic.gestureLevel(v);
+        // No fade writes over a level the listener names. The sleep timer's starts again from it on its next tick.
+        fadeInAnimation.stop(); fadeOutAnimation.complete(); if (fromStep !== true || vol <= 0) _abortSleepFade();
         playMusicOutput.volume = vol;
         _ownMuted = TransportLogic.ownMute(_ownMuted, true, vol);
         _pendingUserVolumeStep = fromStep === true;
@@ -624,6 +675,7 @@ PlasmoidItem {
 
     // One notch of the panel's wheel, counted by TransportLogic.wheelLevel.
     function wheelStep(notch) {
+        fadeInAnimation.complete(); fadeOutAnimation.complete();   // a notch counts from the level a fade was going to
         setUserVolume(TransportLogic.wheelLevel(playMusicOutput.volume, _volumeBeforeSleepFade, _pendingUserVolumePct, notch,
                                                 _casting && !_castLocalPlay, targetVolume()), true);
     }
@@ -643,7 +695,7 @@ PlasmoidItem {
         }
     }
 
-    function refreshServer(index, userInitiated) {
+    function refreshServer(index, userInitiated, playOnly) {
         if (index < 0 || index >= stationsModel.count) {
             return;
         }
@@ -660,13 +712,15 @@ PlasmoidItem {
         // The commit's stopgap branch no longer releases it (a flapping
         // backup rode that into a notify loop) — the hand does, here.
         if (userInitiated !== false) delete _healTried[origHost];
+        if (userInitiated !== false) logoBook.forgive(station.favicon);
         const resolved = _bitrateCache[origHost] !== undefined ? _bitrateCache[origHost] : origHost;
         // While casting, playMusic is idle — compare against the origin URL of
         // what's on the device so a second click on the casting row stops it.
         // Third comparison: a wrapper station plays its UNWRAPPED stream and
         // a healed one plays a stopgap — neither matches origHost or the
         // bitrate cache, and the "stop" click used to restart them instead.
-        const stopping = userInitiated !== false && (_casting   // a replay nobody pressed is never the second click
+        // Neither a replay nobody pressed nor a Play (playLast) is ever the second click.
+        const stopping = playOnly !== true && userInitiated !== false && (_casting
                          ? (lastPlay === index && _currentOrigUrl === origHost)
                          // A shifted or parked timeshift plays the BUFFER
                          // file, so the source comparisons below can never
@@ -674,7 +728,7 @@ PlasmoidItem {
                          // station over the shift instead of stopping it.
                          : ((timeshift.shifted || timeshift.waitingForTap || root._tsPaused)
                             ? (lastPlay === index && _currentOrigUrl === origHost)
-                            : (isPlaying()
+                            : (isOn()
                                // Through the relay the source is the loopback
                                // tap — translate before comparing, or the
                                // stop click on a playing FLAC row restarts it.
@@ -703,6 +757,7 @@ PlasmoidItem {
             // the Space shortcut pass a fallback index after a preview/local file
             // (lastPlay === -1) and the toggle-stop check above needs the match.
             lastPlay = index;
+            Plasmoid.configuration.lastStation = TransportLogic.keptStation(station);
             // A pick with a live row retires the orphan copy — the index
             // roads answer for the order again.
             root._orphanOrder = null;
@@ -715,6 +770,7 @@ PlasmoidItem {
             // A fresh pick cancels the previous deadline. Automatic retries keep their backoff.
             if (userInitiated !== false) {
                 healRetryTimer.stop();
+                netResumeTimer.stop();
                 root._healRetryAttempts = 0;
             }
             if (userInitiated !== false) _orderDated();
@@ -741,32 +797,34 @@ PlasmoidItem {
             else playLocalFile(held.url, held.title);
             if (sec >= 0) { _podPendingSeekUrl = playMusic.source.toString(); _podPendingSeekSec = sec; }
         } else if (pick.what === "audition") {
-            var a = root._lastAudition;
-            previewStation(a.name, a.url, a.favicon, a.uuid, a.rawUrl, a.codec, a.bitrate);
+            _replayAudition(root._lastAudition);
         } else if (pick.what === "station") {
-            refreshServer(pick.index);
+            refreshServer(pick.index, true, true);
         }
     }
 
     // Stop, Pause, PlayPause and Play from the media keys; the widget's own button, Space, the panel's middle
     // click and a tap on the row of what is on are a PlayPause. TransportLogic.mediaKey says what each does.
-    function transport(cmd) {
+    // keepRecording: a settings page's audition, under which an instant recording runs on.
+    function transport(cmd, keepRecording) {
         var act = TransportLogic.keyFor(cmd, _keyFacts);
         if (act === "pause" && timeshiftPause()) return;
-        if (act === "stop" || act === "pause") stopWithFade();
+        if (act === "stop" || act === "pause") stopWithFade(keepRecording);
         else if (act === "keep") {
             // The bookmark, the wake-up and the sleep fade as on any silence. Then kept BEFORE the pause, whose edge arrives at once.
             _stampPodPosition(); _flushPodPositions(); alarmEngine.standDown(); _volumeOverridePct = -1; _abortSleepFade();
             root._pausedFile = TransportLogic.filePause(Object.assign({ "positionMs": playMusic.position, "seekSec": _podPendingSeekUrl === playMusic.source.toString() ? _podPendingSeekSec : -1 }, _nowPlays));
             playMusic.pause();
         } else if (act === "resume") timeshiftResume();
-        else if (act === "unpause") { root._pausedFile = null; playMusic.play(); }
+        else if (act === "unpause") { root._pausedFile = null; _liftOwnMute(); playMusic.play(); }
         else if (act === "bare") playLast();
     }
 
     // The URL being played as a PREVIEW (an internet-search result that the
     // user has not added to their list). Empty = normal playback.
     property string _previewUrl: ""
+    // The address resolved for this audition. While its playlist opens the Playing page can still show the last station.
+    property string _previewSaveUrl: ""
     // What the directory said this audition is encoded as. The URL is
     // not always enough to tell — see previewStation.
     property string _previewCodec: ""
@@ -806,12 +864,12 @@ PlasmoidItem {
         "episode": _podPlayingKey !== "" ? _podPlayingUrl : "", "tone": _alarmToneUrl.toString(), "bufferPath": timeshift.bufPath, "shifted": timeshift.shifted,
         "casting": _casting, "stopping": fadeOutAnimation.running, "raw": _podPlayingRawUrl, "title": currentStation, "key": _podPlayingKey, "show": _podPlayingShow, "art": _podPlayingArt, "feed": _currentEpisodeFeed })
     // The facts every transport word is answered from, in mediaKey's order; the big button's face reads the same array.
-    readonly property var _keyFacts: [isPlaying(), _casting, _wantsPlaying, _tsPaused, timeshift.shifted, TransportLogic.ownFile(_nowPlays),
+    readonly property var _keyFacts: [isOn(), _casting, _wantsPlaying, _tsPaused, timeshift.shifted, TransportLogic.ownFile(_nowPlays),
         _pausedFile !== null, TransportLogic.inPlace(_pausedFile, playMusic.playbackState === MediaPlayer.PausedState), _previewComing]
     readonly property bool _previewComing: TransportLogic.auditionComing(_previewUrl, _friendlyError)
     readonly property string bigFace: TransportLogic.face(_keyFacts, tsPauseAvailable)
     // What Play can do, for the desk's controls and the Playing tab's button: playLast's own facts.
-    readonly property bool canPlay: TransportLogic.canPlay(isPlaying(), _casting, _tsPaused, timeshift.shifted, _lastAudition !== null, lastPlay, stationsModel.count, _pausedFile !== null)
+    readonly property bool canPlay: TransportLogic.canPlay(isOn(), _casting, _tsPaused, timeshift.shifted, _lastAudition !== null, lastPlay, stationsModel.count, _pausedFile !== null)
     onCanPlayChanged: _mprisQueueWrite()
     // Prefer a known cause to the backend's error text.
     property string _friendlyError: ""
@@ -824,26 +882,30 @@ PlasmoidItem {
     // entries resolve against the wrapper's address, HLS media wearing a
     // .m3u name is handed over whole, and a wrapper pointing at another
     // wrapper gets exactly one more hop.
-    function _unwrapPlaylist(url, cb, depth) {
+    function _unwrapPlaylist(url, cb, depth, looked) {
         var hop = depth || 0;
         if (!/^https?:\/\//i.test(url) || !PlaylistLogic.isWrapper(url)) {
             cb(url);
             return;
         }
-        var xhr = new XMLHttpRequest();
+        // Many a .pls or .m3u address answers with the stream itself (HeaderAsk).
+        if (!looked) {
+            headerAsk.look(url, "OnAir/2026.46", 4000, function(worth) { if (worth) _unwrapPlaylist(url, cb, hop, true); else cb(url); });
+            return;
+        }
+        var xhr = headerAsk.bounded(262144, false, 4000);
         var guard = null;
         xhr.open("GET", url);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
-        // A real playlist is a few hundred bytes; a hostile server could
-        // otherwise stream gigabytes into responseText and exhaust memory.
-        // Abort the moment the body crosses a generous ceiling — a truncated
-        // playlist still yields its first entry, which is all we read.
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        // A real playlist is a few hundred bytes. The read lets go at 256 KiB
+        // and after four seconds; the abort below is for the plain request
+        // that goes out where curl cannot ask.
         xhr.onreadystatechange = function() {
             if ((xhr.readyState === xhr.LOADING || xhr.readyState === xhr.DONE)
                 && xhr.responseText && xhr.responseText.length > 256 * 1024) {
                 // Deferred: abort() from inside this handler re-enters the
                 // dying reply and segfaults the shell (proven by the search
-                // probes). Next tick is safe and just as final.
+                // probes). It ends only our side; streams are turned away above.
                 Qt.callLater(function() { try { xhr.abort(); } catch (e) {} });
             }
             if (xhr.readyState !== xhr.DONE) return;
@@ -858,15 +920,14 @@ PlasmoidItem {
                 _unwrapPlaylist(got.url, cb, hop + 1);
                 return;
             }
-            cb(got.url);
+            cb(got.url, got.kind);
         };
         guard = _armXhrTimeout(xhr, 4000);
         xhr.send();
     }
 
     // LISTEN to an internet-search result (preview) — does NOT add it to the list.
-    // A second click on the same result stops playback.
-    function previewStation(name, url, favicon, rbUuid, rawUrl, codec, bitrate) {
+    function previewStation(name, url, favicon, rbUuid, rawUrl, codec, bitrate, country) {
         if (!url) return;
         // The directory knows the codec even when the address says nothing:
         // radiomast serves FLAC from a bare path with no extension at all.
@@ -874,19 +935,12 @@ PlasmoidItem {
         // wedges after a second — measured live, issue #3's second report.
         root._previewCodec = String(codec || "").toLowerCase();
         root._previewBitrate = parseInt(bitrate) || 0;
-        // A preview routed to cast devices leaves the LOCAL player idle
-        // (isPlaying() false) — so the second tap must also recognize
-        // "casting this preview" as playing, or the row offers no way to
-        // stop it and a re-tap restarts instead of toggling off.
-        if ((isPlaying() || timeshift.waitingForTap || _casting) && root._previewUrl === url) {
-            stopWithFade();
-            return;
-        }
         root._friendlyError = "";   // a new attempt: the last one's word does not speak for what is coming now
         root._previewUrl = url;
+        root._previewSaveUrl = "";
         root._previewUuid = rbUuid || "";
         root._lastAudition = { "name": name, "url": url, "favicon": favicon, "uuid": rbUuid,
-                               "rawUrl": rawUrl, "codec": codec, "bitrate": bitrate };
+                               "rawUrl": rawUrl, "codec": codec, "bitrate": bitrate, "country": country || "" };
         // Attempt generation: the ladder's identity guard compares URLs, but
         // a re-click of the SAME row starts a fresh attempt under the same
         // URL — the old attempt's in-flight callbacks (byuuid across slow
@@ -909,10 +963,22 @@ PlasmoidItem {
         root._orphanOrder = null;
         healRetryTimer.stop();
         root.currentStationFavicon = favicon || "";
+        logoBook.forgive(favicon);
         // noUpgrade: the row is directory-fresh — play it as-is, instantly.
         _playStation({ "name": name || url, "hostname": url, "favicon": favicon || "",
                        "codec": root._previewCodec, "bitrate": root._previewBitrate,
                        "active": true }, true);
+    }
+
+    function _replayAudition(a) {
+        previewStation(a.name, a.url, a.favicon, a.uuid, a.rawUrl, a.codec, a.bitrate, a.country);
+    }
+
+    function _isAuditionedStation(name, url, uuid) {
+        const audition = root._lastAudition;
+        if (!audition || root._previewUrl === "" || (url !== root._previewUrl && url !== root._previewSaveUrl)) return false;
+        if (audition.uuid && uuid) return SearchLogic.stationUuidKey(audition.uuid) === SearchLogic.stationUuidKey(uuid);
+        return (audition.name || audition.url) === name;
     }
 
     // A dying preview's retry ladder: the directory's CURRENT address by
@@ -948,10 +1014,11 @@ PlasmoidItem {
         // keeps the trio pointing at whatever is actually on the speakers.
         var pvPlay = function(playUrl) {
             if (!live()) return;
+            root._previewSaveUrl = playUrl;
             root._currentUnwrappedUrl = playUrl;
             root._currentResolvedUrl = playUrl;
             startWithFade({ "name": pvName, "hostname": playUrl,
-                            "favicon": pvIcon, "active": true });
+                            "favicon": pvIcon, "active": true, "automated": true });
         };
         // The raw rung, and after it the name rescue and the honest word:
         // a station that is gone (or answers only its own country — a
@@ -980,13 +1047,10 @@ PlasmoidItem {
         // same invariant as its three siblings — a uuid stays a path SEGMENT.
         _rbFetch("/json/stations/byuuid/" + encodeURIComponent(root._previewUuid), 4000, function(xhr) {
             if (!live()) return; // stopped, moved on, or re-clicked
-            var fresh = "";
-            try {
-                var pvRow = (JSON.parse(xhr.responseText) || [])[0] || {};
-                fresh = (pvRow.url_resolved || pvRow.url || "").toString();
-            } catch (e) {}
-            if (fresh !== "" && /^https?:\/\//i.test(fresh)
-                && fresh !== pvKey && StreamLogic.matchesRadioParadiseMix(pvKey, fresh)) {
+            var rows = HealLogic.replyRows(xhr);
+            var pvRow = DoorLogic.logoRecord(rows, root._previewUuid);
+            var fresh = HealLogic.frontDoor(pvRow, pvKey).find(url => !HealLogic.sameDoor(url, pvKey));
+            if (fresh) {
                 _unwrapPlaylist(fresh, pvPlay);
             } else {
                 tryRaw();
@@ -999,8 +1063,7 @@ PlasmoidItem {
     // Bauer Media Finland proved the need — their old host answers 404 on
     // every mount, the entries still read "checked fine" from January, and
     // the same stations sit in the same directory again under their new
-    // host. HealLogic.ladder gates and ranks the rows. A result row's country
-    // does not travel with a preview yet, so here nothing is refused.
+    // host. Keep the chosen station's country and format when looking for it.
     function _previewNameRescue(pvKey, pvName, pvIcon, pvSeq) {
         if (root._previewSeq !== pvSeq || root._previewUrl !== pvKey) return;
         if (root._previewRescueSpent) {
@@ -1015,7 +1078,8 @@ PlasmoidItem {
             var ranked = [];
             if (xhr && xhr.status === 200) {
                 try {
-                    ranked = HealLogic.ladder(JSON.parse(xhr.responseText) || [], pvKey, pvName, "", true).cands;
+                    ranked = HealLogic.ladder(JSON.parse(xhr.responseText) || [], pvKey, pvName, "", false, root._lastAudition).cands;
+                    ranked = ranked.filter(row => HealLogic.verifiedStation(pvKey, row));
                 } catch (e) {}
             }
             // Same audition budget as the list-station heal: the twin is
@@ -1048,17 +1112,18 @@ PlasmoidItem {
             if (root._previewSeq !== pvSeq || root._previewUrl !== pvKey) return;
             // Keep the resolved-URL trio on the live rescue address, so a
             // cast started during the rescue pushes what is actually playing.
+            root._previewSaveUrl = playUrl;
             root._currentUnwrappedUrl = playUrl;
             root._currentResolvedUrl = playUrl;
             startWithFade({ "name": pvName, "hostname": playUrl,
-                            "favicon": pvIcon, "active": true });
+                            "favicon": pvIcon, "active": true, "automated": true });
         });
     }
 
     // ── YouTube search and downloading ──────────────────────────────────
 
     function _currentTrackQuery() {
-        var q = ((root.trackArtist ? root.trackArtist + " - " : "") + root.trackTitle).trim();
+        var q = ((root.trackArtist ? root.trackArtist + " - " : "") + root._lookupTitle).trim();
         if (!q && root.title !== Plasmoid.title) q = root.title;
         return q;
     }
@@ -1145,7 +1210,8 @@ PlasmoidItem {
     // "Uplifting Only Episode 659" and the famous "600 Special" arrived —
     // two hours of the wrong show. Five candidates go through
     // SearchLogic.downloadPick (numbers must match), and no qualifier
-    // means an honest refusal instead of the wrong file.
+    // means an honest refusal instead of the wrong file. Only the list is
+    // read: opening all five first took 12 s here and ran into the 45 s cap.
     function _startDownload(query) {
         if (!query) { downloading = false; dlGuardTimer.stop(); return; }
         dlGuardTimer.interval = 55000;   // timeout 45 on the probe + slack
@@ -1153,7 +1219,7 @@ PlasmoidItem {
         root._dlCurrentQuery = query;
         var safeProbeQuery = query.replace(/'/g, "'\\''");
         executable.exec(": DL_PICK; if ! command -v yt-dlp >/dev/null 2>&1; then echo '__NO_YTDLP__'; exit 0; fi; "
-                        + "timeout 45 yt-dlp --simulate --no-playlist --print '%(id)s\t%(title)s' "
+                        + "timeout 45 yt-dlp --simulate --flat-playlist --no-playlist --print '%(id)s\t%(title)s' "
                         + "'ytsearch5:" + safeProbeQuery + "'");
     }
 
@@ -1308,7 +1374,7 @@ PlasmoidItem {
         onTriggered: executable.exec(": SINKVOL; export LC_ALL=C LANGUAGE=C;"
             + " v=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -o '[0-9]*%' | head -1 | tr -d %);"
             + " m=$(pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null | grep -o 'yes\\|no');"
-            + " echo \"SINKVOL ${v:--1} ${m:-no}\"; true # " + (++_execSeq))
+            + " echo \"SINKVOL ${v:--1} ${m:-no}\"; true # " + nextSeq("volume"))
     }
 
     function setSinkMaster(pct) {
@@ -1440,17 +1506,17 @@ PlasmoidItem {
     function _loadPodSpeeds() { podcastEngine._loadPodSpeeds(); }
     function _loadPodPlayed() { podcastEngine._loadPodPlayed(); }
     function _loadPodUpNext() { podcastEngine._loadPodUpNext(); }
-    function podcastPositionSec(key) { return podcastEngine.podcastPositionSec(key); }
+    function podcastPositionSec(key, feed) { return podcastEngine.podcastPositionSec(key, feed); }
     function _savePodUpNext() { podcastEngine._savePodUpNext(); }
-    function podcastQueueHas(key) { return podcastEngine.podcastQueueHas(key); }
+    function podcastQueueHas(key, feed) { return podcastEngine.podcastQueueHas(key, feed); }
     function podcastQueueToggle(entry) { return podcastEngine.podcastQueueToggle(entry); }
     function _podSpeedFor(feed) { return podcastEngine._podSpeedFor(feed); }
-    function isEpisodePlayed(key) { return podcastEngine.isEpisodePlayed(key); }
-    function episodeState(key) { return podcastEngine.episodeState(key); }
-    function markEpisodePlayed(key) { podcastEngine.markEpisodePlayed(key); }
-    function markEpisodeUnplayed(key) { podcastEngine.markEpisodeUnplayed(key); }
-    function toggleEpisodePlayed(key) { podcastEngine.toggleEpisodePlayed(key); }
-    function markEpisodesPlayed(keys) { podcastEngine.markEpisodesPlayed(keys); }
+    function isEpisodePlayed(key, feed) { return podcastEngine.isEpisodePlayed(key, feed); }
+    function episodeState(key, feed) { return podcastEngine.episodeState(key, feed); }
+    function markEpisodePlayed(key, feed) { podcastEngine.markEpisodePlayed(key, feed); }
+    function markEpisodeUnplayed(key, feed) { podcastEngine.markEpisodeUnplayed(key, feed); }
+    function toggleEpisodePlayed(key, feed) { podcastEngine.toggleEpisodePlayed(key, feed); }
+    function markEpisodesPlayed(keys, feed) { podcastEngine.markEpisodesPlayed(keys, feed); }
     function _podFileUrl(fileName) { return podcastEngine._podFileUrl(fileName); }
     function _podFileOfUrl(url) { return podcastEngine._podFileOfUrl(url); }
     // The scan's mid-play half stays here: it touches the playing identity.
@@ -1532,32 +1598,16 @@ PlasmoidItem {
 
 
 
-    // Pop and play the head. Disk first — the download may have landed
-    // after the queueing; the stream road is the fallback, not the habit.
-    function _podPlayUpNextHead() {
-        while (_podUpNext.length > 0) {
-            var e = _podUpNext.shift();
-            _savePodUpNext();
-            if (!e || !e.key) continue;
-            // The ledger is searched BY KEY — the filename recomputed from
-            // the queued title can drift from what the download actually
-            // wrote (feeds retitle), and the key never does.
-            var fname = "";
-            for (var lf in _podDownloads) {
-                if (_podDownloads[lf] && _podDownloads[lf].key === e.key) { fname = lf; break; }
-            }
-            var onDisk = fname !== "";
-            var src = onDisk ? _podFileUrl(fname) : String(e.url || "");
-            if (!onDisk && !PodcastLogic.urlAllowed(src)) continue;
-            (function(pe, psrc) {
-                Qt.callLater(function() {
-                    root.playPodcastEpisode(psrc, pe.title || "", pe.key,
-                                            pe.show || "", pe.art || "", pe.feed || "");
-                });
-            })(e, src);
-            return true;
-        }
-        return false;
+    // Pop and play the head (PodcastEngine.takeUpNext keeps the books). unasked: nobody pressed, so a mute
+    // stands. failedKey: the episode that just died.
+    function _podPlayUpNextHead(unasked, failedKey) {
+        var next = podcastEngine.takeUpNext(failedKey);
+        if (!next) return false;
+        Qt.callLater(function() {
+            root.playPodcastEpisode(next.src, next.entry.title || "", next.entry.key, next.entry.show || "",
+                                    next.entry.art || "", next.entry.feed || "", unasked);
+        });
+        return true;
     }
 
 
@@ -1599,14 +1649,13 @@ PlasmoidItem {
         if (EpisodeState.isNearEnd(sec, dur)) {
             // Near the end: retire the bookmark AND remember it as played,
             // so the row reads "heard" and the unplayed filter hides it.
-            delete _podPositions[_podPlayingKey];
-            markEpisodePlayed(_podPlayingKey);
+            markEpisodePlayed(_podPlayingKey, _currentEpisodeFeed);
+            return;
         } else if (sec > 5) {
-            _podPositions[_podPlayingKey] = { "sec": sec, "dur": dur, "at": Date.now() };
+            podcastEngine.rememberPosition(_podPlayingKey, _currentEpisodeFeed, sec, dur);
         } else {
             return;
         }
-        _podPosRev++;
         podPositionsPersist.restart();
     }
 
@@ -1634,11 +1683,11 @@ PlasmoidItem {
         _currentEpisodeFeed = "";
     }
 
-    function playPodcastEpisode(fileUrl, title, key, showTitle, showArt, feedUrl) {
+    function playPodcastEpisode(fileUrl, title, key, showTitle, showArt, feedUrl, unasked) {
         // Context comes from the OPEN show — or, on the Downloaded view's
         // road, from the ledger row riding in as the optional trailing args.
         var feed = (feedUrl !== undefined ? feedUrl : podcastEpisodesFor) || "";
-        var resume = podcastPositionSec(key || "");
+        var resume = podcastPositionSec(key || "", feed);
         var raw = fileUrl.toString();
         // Tapping the episode that is ALREADY on, playing or paused, is the
         // transport's toggle. The comparison must survive QUrl's hand: the
@@ -1646,20 +1695,20 @@ PlasmoidItem {
         // source's toString() disagree on exactly the URLs the wild is full
         // of — either spelling matching means it is ours.
         var isThisOn = playMusic.source.toString() === raw || (_podPlayingRawUrl !== "" && _podPlayingRawUrl === raw);
-        if (TransportLogic.rowTap(isThisOn, isPlaying(), _pausedFile !== null, root._alarmFiring)) { transport("PlayPause"); return; }
+        if (TransportLogic.rowTap(isThisOn, isOn(), _pausedFile !== null, root._alarmFiring)) { transport("PlayPause"); return; }
         // A podcast start must not be misread as a radio station anywhere
         // downstream (cast routing, ICY polling, history) — the flag holds
         // while the start rolls through the generic play roads.
         _podStarting = true;
         try {
-            playLocalFile(fileUrl, title);     // clears _currentEpisodeFeed
+            playLocalFile(fileUrl, title, unasked);     // clears _currentEpisodeFeed
         } finally {
             _podStarting = false;
         }
         // The listener's explicit pick retires its own queue slot — a
         // hand-played queued episode must not replay in full later.
-        if (key && podcastQueueHas(key)) {
-            var qi = PodcastLogic.upNextIndex(_podUpNext, key);
+        if (key && podcastQueueHas(key, feed)) {
+            var qi = PodcastLogic.upNextIndex(_podUpNext, key, feed);
             if (qi >= 0) { _podUpNext.splice(qi, 1); _savePodUpNext(); }
         }
         _currentEpisodeFeed = feed;            // ...re-set to this episode's show
@@ -1827,6 +1876,7 @@ PlasmoidItem {
     // finishing late must not clobber entries added by a newer one.
     property var _favMap: ({})
     property var _favHashToUrl: ({})
+    property var _favQueue: [[], []]   // logo commands still to run, one list per kind
     // Favicon URLs whose CACHED file failed to decode this session. While
     // marked, faviconSrc serves the remote URL instead — every consumer
     // (list rows, the big art, the backdrop, the vinyl center) self-heals
@@ -1837,8 +1887,7 @@ PlasmoidItem {
     function faviconSrc(url) {
         var u = (url || "").toString();
         if (u === "") return "";
-        if (_favBroken[u]) return u;
-        return _favMap[u] || u;
+        return logoBook.usable(_favBroken[u] ? u : _favMap[u] || u);
     }
 
     // A stored logo that no longer renders fixes ITSELF: the row's Image
@@ -1848,65 +1897,58 @@ PlasmoidItem {
     // Save the replacement without interrupting playback.
     property var _favHealTried: ({})
 
-    function faviconSelfHeal(hostname) {
-        var host = (hostname || "").toString();
-        if (host === "" || _favHealTried[host]) return;
-        _favHealTried[host] = true;
-        var uuid = "", failed = "", name = "";
-        for (var i = 0; i < stationsModel.count; i++) {
-            var st = stationsModel.get(i);
-            if ((st.hostname || "").toString() === host) {
-                uuid = (st.uuid || "").toString();
-                failed = (st.favicon || "").toString();
-                name = (st.name || "").toString();
-                break;
-            }
-        }
-        if (uuid === "" || failed === "") return;
+    function faviconSelfHeal(hostname, index, name, failed) {
+        if (!hostname || !failed || index < 0 || index >= stationsModel.count) return;
+        const row = stationsModel.get(index);
+        if (row.hostname !== hostname || row.name !== name || row.favicon !== failed) return;
+        const uuid = row.uuid, key = DoorLogic.logoKey(row);
+        const attempt = JSON.stringify([key, failed]);
+        if (!uuid || _favHealTried[attempt]) return;
+        _favHealTried[attempt] = true;
         // encodeURIComponent: a hand-edited config uuid must stay a path
         // SEGMENT, never reshape the path.
         _rbFetch("/json/stations/byuuid/" + encodeURIComponent(uuid), 5000, function(xhr) {
             if (!xhr || xhr.status !== 200) return;
             var row;
             try {
-                row = (JSON.parse(xhr.responseText) || [])[0];
+                row = DoorLogic.logoRecord(JSON.parse(xhr.responseText), uuid);
             } catch (e) { return; }
-            if (!row || row.stationuuid !== uuid) return;
+            if (!row) return;
             logoHunt.replacement(failed, row.favicon, row.homepage, NetworkInformation.isMetered, function(fav) {
                 if (!fav) return;
-                for (var k = 0; k < stationsModel.count; k++) {
-                    var sk = stationsModel.get(k);
-                    if (String(sk.hostname) !== host || String(sk.uuid) !== uuid || String(sk.favicon) !== failed) continue;
-                    stationsModel.setProperty(k, "favicon", fav);
-                    if (root._currentOrigUrl === host) root.currentStationFavicon = fav;
-                    _faviconStore(host, uuid, failed, fav);
-                    return;
-                }
+                _faviconStore({[key]: {before: failed, url: fav}});
             }, name);
         });
     }
 
-    // Persist one station's fresh favicon. A value-identical write bails
-    // early: the config skips it, serversChanged never fires, and an armed
-    // keep-playing flag would eat the stop of the next real add or remove (a
-    // click and a vote once raced to save one uuid that way). A real write
-    // must not read as an add or remove that stops playback.
-    function _faviconStore(orig, uuid, failed, fav) {
+    // Both logo searches finish against the saved rows as they are now.
+    // A listener can edit a logo or replace a channel during the lookup.
+    function _faviconStore(found) {
+        if (Object.keys(found).length === 0) return;
         try {
             const servers = JSON.parse(Plasmoid.configuration.servers);
-            for (var i = 0; i < servers.length; i++) {
-                if ((servers[i].hostname || "") !== orig) continue;
-                if ((servers[i].uuid || "") !== uuid || (servers[i].favicon || "") !== failed) continue;
-                if ((servers[i].favicon || "") === fav) return;
-                servers[i].favicon = fav;
-                var out = JSON.stringify(servers);
-                if (out === Plasmoid.configuration.servers) return;
-                _reorderKeepPlaying = true;
-                Plasmoid.configuration.servers = out;
-                return;
+            let changed = false;
+            for (let i = 0; i < servers.length; i++) {
+                if (!servers[i]) continue;
+                const row = servers[i], key = DoorLogic.logoKey(row);
+                const result = found[key];
+                if (!result || (row.favicon || "") !== result.before || row.favicon === result.url) continue;
+                _showStationLogo(row, result.url);
+                row.favicon = result.url;
+                changed = true;
             }
+            if (changed) _listWrite(servers, true);
         } catch (e) {}
     }
+
+    function _showStationLogo(row, fav) {
+        if (root._currentOrigUrl !== row.hostname || root.currentStation !== row.name) return;
+        if (root.currentStationFavicon && root.currentStationFavicon !== row.favicon) return;
+        const subject = _orderSubject();
+        if (subject && DoorLogic.logoKey(subject) === DoorLogic.logoKey(row))
+            root.currentStationFavicon = fav;
+    }
+
     // A consumer decoded the CACHED copy and it errored: mark the URL so
     // every faviconSrc binding falls back to the remote, and quarantine
     // the corrupt file with the established negative-cache pattern (a
@@ -1970,170 +2012,21 @@ PlasmoidItem {
         const hashToUrl = {};
         for (const u of urls) hashToUrl[Qt.md5(u)] = u;
         _favHashToUrl = hashToUrl;
-        // Phase 1 — instant: map whatever is already on disk (milliseconds),
-        // so a restart shows cached logos immediately, offline included.
-        executable.exec(': FAV_LIST; d="${XDG_CACHE_HOME:-$HOME/.cache}/onair-favicons"; echo "DIR $d"; '
-                        + 'for h in ' + Object.keys(hashToUrl).join(" ") + '; do [ -s "$d/$h" ] && echo "OK $h"; done; true');
-        // Phase 2 — background: download the missing ones sequentially with an
-        // atomic tmp+mv write (safe against two widget instances) and a
-        // file(1) mime check. The per-URL logic is ONE shell function —
-        // defined once, called per URL — so the quoting surface stays small.
-        // Two deliberate asymmetries in the failure handling:
-        //   * curl exit 6/7/28/35 (DNS, connect, timeout, TLS connect) does
-        //     NOT touch .fail — those are the machine's network, not the
-        //     host's answer, and a 24 h marker laid during an offline boot
-        //     used to defeat the network-up resync written for exactly that.
-        //   * the mime gate is a WHITELIST of formats Qt actually decodes:
-        //     "image/*" happily cached AVIF/HEIC that every consumer then
-        //     failed on, which read as "logo randomly missing".
-        const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
-        var cmd = ': FAV_SYNC; command -v curl >/dev/null 2>&1 || { echo __NO_CURL__; exit 0; }; '
-                + 'command -v file >/dev/null 2>&1 || { echo __NO_FILE__; exit 0; }; '
-                + 'd="${XDG_CACHE_HOME:-$HOME/.cache}/onair-favicons"; mkdir -p "$d" || exit 0; echo "DIR $d"; '
-                + 'find "$d" -type f -mtime +180 -delete 2>/dev/null; '
-                + 'fetch() { f="$d/$1"; if [ -s "$f" ]; then echo "OK $1"; return; fi; '
-                + '[ -n "$(find "$f.fail" -mmin -1440 2>/dev/null)" ] && return; '
-                + 'if curl -sS --fail --proto \'=http,https\' -L --max-redirs 5 --connect-timeout 3 -m 10 --max-filesize 2097152 '
-                + '-A \'' + UA + '\' -o "$f.tmp.$$" --url "$2"; then '
-                + 'case "$(file -b --mime-type "$f.tmp.$$")" in '
-                + 'image/png|image/jpeg|image/gif|image/webp|image/bmp|image/x-ms-bmp|image/vnd.microsoft.icon|image/x-icon|image/svg+xml) '
-                + 'mv -f "$f.tmp.$$" "$f" && rm -f "$f.fail";; '
-                + '*) rm -f "$f.tmp.$$"; touch "$f.fail";; esac; '
-                + 'else rc=$?; rm -f "$f.tmp.$$"; case "$rc" in 6|7|28|35) ;; *) touch "$f.fail";; esac; fi; '
-                + '[ -s "$f" ] && echo "OK $1"; }; ';
-        for (const u of urls) {
-            const h = Qt.md5(u);
-            const safeU = u.replace(/'/g, "'\\''");
-            cmd += "fetch " + h + " '" + safeU + "'; ";
-        }
-        executable.exec(cmd + 'true');
+        // Both kinds start now; each goes on from the answers to its own.
+        _favQueue = FaviconLogic.cacheCommands(hashToUrl);
+        for (const waiting of _favQueue) executable.exec(waiting.shift());
     }
 
     // ── Favicon backfill ─────────────────────────────────────────────────
-    // A station whose favicon field is EMPTY (the shipped defaults, a ⭐
-    // add from a catalog row without one, a hand-added entry) used to stay
-    // logo-less forever unless the user found the settings button. Ask the
-    // directory once per station per session (byuuid, or a name search whose
-    // donor FaviconLogic.donorRows picks); a record with no logo but a
-    // homepage sends LogoHunt to that page. All finds land in ONE config
-    // write; onServersChanged then runs syncFavicons, which caches the new
-    // logos as usual.
-    property var _favBackfillTried: ({})    // hostname → true, session-scoped
-    property var _favBackfillQueue: []
-    property bool _favBackfillBusy: false
-    property var _favBackfillFound: ({})    // hostname → gated favicon URL
-
-    Timer {
-        id: favBackfillTimer
-        // A beat after startup/config churn so the popup, the favicon sync
-        // and a possible settings session get the bus first.
-        interval: 12000
-        repeat: false
-        onTriggered: root._favBackfillStart()
-    }
-
     // The settings page's homepage hunt: public hosts only, its caps.
-    LogoHunt { id: logoHunt; app: root }
+    LogoHunt { id: logoHunt; app: root; headers: headerAsk }
+    LogoBook { id: logoBook; online: root.isConnected }
 
-    function _favBackfillStart() {
-        if (_favBackfillBusy || !isConnected) return;
-        var rows;
-        try { rows = JSON.parse(Plasmoid.configuration.servers); } catch (e) { return; }
-        if (!Array.isArray(rows)) return;
-        var q = [];
-        for (var i = 0; i < rows.length; i++) {
-            var r = rows[i] || {};
-            var host = (r.hostname || "").toString();
-            if (host === "" || _favBackfillTried[host]) continue;
-            if (FaviconLogic.webUrlOrEmpty(r.favicon) !== "") continue;
-            // Marked BEFORE any lookup fires — the tried-map is the only
-            // thing standing between onServersChanged and a lookup loop.
-            _favBackfillTried[host] = true;
-            q.push({ host: host, name: (r.name || "").toString(),
-                     uuid: (r.uuid || "").toString() });
-        }
-        if (q.length === 0) return;
-        _favBackfillQueue = q;
-        _favBackfillFound = {};
-        _favBackfillBusy = true;
-        _favBackfillNext();
-    }
-
-    function _favBackfillNext() {
-        var q = _favBackfillQueue;
-        if (q.length === 0) { _favBackfillCommit(); return; }
-        var st = q.shift();
-        var done = function(fav) {
-            if (fav !== "") {
-                var m = {};
-                for (var k in root._favBackfillFound) m[k] = root._favBackfillFound[k];
-                m[st.host] = fav;
-                root._favBackfillFound = m;
-            }
-            root._favBackfillNext();
-        };
-        // Empty and broken rows use the same station identity and metering policy.
-        var found = function(fav, home) {
-            logoHunt.replacement("", fav, home, NetworkInformation.isMetered, done, st.name);
-        };
-        if (st.uuid !== "") {
-            // Identity road: the catalog's own record for THIS station.
-            // encodeURIComponent: a hand-edited config uuid must stay a
-            // path SEGMENT, never reshape the path.
-            _rbFetch("/json/stations/byuuid/" + encodeURIComponent(st.uuid), 5000, function(xhr) {
-                var fav = "", home = "";
-                try {
-                    var row = (JSON.parse(xhr.responseText) || [])[0] || {};
-                    fav = FaviconLogic.webUrlOrEmpty(row.favicon);
-                    home = FaviconLogic.webUrlOrEmpty(row.homepage);
-                } catch (e) {}
-                found(fav, home);
-            });
-            return;
-        }
-        var norm = HealLogic.normName(st.name);
-        if (norm === "") { done(""); return; }
-        _rbFetch("/json/stations/search?name=" + SearchLogic.uriPart(st.name)
-                 + "&limit=30&order=votes&reverse=true", 5000, function(xhr) {
-            var fav = "", home = "";
-            try {
-                var rows = JSON.parse(xhr.responseText) || [];
-                fav = FaviconLogic.pickFavicon(rows, norm, HealLogic.normName, st.host, 30);
-                home = FaviconLogic.pickHomepage(rows, norm, HealLogic.normName, st.host, 30);
-            } catch (e) {}
-            found(fav, home);
-        });
-    }
-
-    function _favBackfillCommit() {
-        _favBackfillBusy = false;
-        var found = _favBackfillFound;
-        var any = false;
-        for (var k in found) { any = true; break; }
-        if (!any) return;
-        try {
-            const servers = JSON.parse(Plasmoid.configuration.servers);
-            var changed = false;
-            for (var i = 0; i < servers.length; i++) {
-                var host = (servers[i].hostname || "").toString();
-                var fav = found[host];
-                if (fav === undefined) continue;
-                // Preserve a logo supplied by the listener or a heal during lookup.
-                if (FaviconLogic.webUrlOrEmpty(servers[i].favicon) !== "") continue;
-                if (root._currentOrigUrl === host && root.currentStation === servers[i].name
-                        && (!root.currentStationFavicon || root.currentStationFavicon === servers[i].favicon))
-                    root.currentStationFavicon = fav;
-                servers[i].favicon = fav;
-                changed = true;
-            }
-            if (!changed) return;
-            var out = JSON.stringify(servers);
-            // A skipped write never fires serversChanged. Arm the flag only
-            // for a changed value, or the next real add/remove skips its stop.
-            if (out === Plasmoid.configuration.servers) return;
-            _reorderKeepPlaying = true;
-            Plasmoid.configuration.servers = out;
-        } catch (e) {}
+    // Saved rows with no logo are looked up here (LogoBackfill.qml).
+    LogoBackfill {
+        id: logoBackfill
+        app: root; cfg: Plasmoid.configuration; hunt: logoHunt
+        connected: root.isConnected; cached: root._favMap; broken: root._favBroken
     }
 
     // The cold-boot race is the root cause of "logos gone after login": the
@@ -2142,7 +2035,7 @@ PlasmoidItem {
     onIsConnectedChanged: {
         if (!isConnected) return;
         syncFavicons();
-        favBackfillTimer.restart();
+        logoBackfill.settle();
         // The network came back while the standing order holds — resume
         // without being asked. The settle delay covers DNS and the captive
         // little moments a link needs after it claims to be up.
@@ -2275,10 +2168,11 @@ PlasmoidItem {
     property int _artLocalSeq: 0
     property string _artLocalWant: ""
 
-    function playLocalFile(fileUrl, displayName) {
+    function playLocalFile(fileUrl, displayName, unasked) {
         if (!fileUrl) return;
+        stationCare.dismiss();
         var urlStr = fileUrl.toString();
-        if (TransportLogic.rowTap(playMusic.source.toString() === urlStr, isPlaying(), _pausedFile !== null, root._alarmFiring)) { transport("PlayPause"); return; }
+        if (TransportLogic.rowTap(playMusic.source.toString() === urlStr, isOn(), _pausedFile !== null, root._alarmFiring)) { transport("PlayPause"); return; }
         // A podcast episode that was playing saves its bookmark before the
         // new track takes over (playPodcastEpisode re-arms its own key
         // right after this call).
@@ -2340,7 +2234,8 @@ PlasmoidItem {
         // radio-browser callback would hijack the just-started local file
         // (same rationale as stopWithFade).
         _resolveCallSeq++;
-        startWithFade({ "name": displayName || i18n("My Music"), "hostname": urlStr, "favicon": "", "active": true });
+        startWithFade({ "name": displayName || i18n("My Music"), "hostname": urlStr, "favicon": "", "active": true,
+                        "automated": unasked === true });
     }
 
     // Permanently remove a station from the list (the trash button on the row).
@@ -2358,57 +2253,31 @@ PlasmoidItem {
                 _orderSpent();
                 netResumeTimer.stop();
             }
-            servers.splice(change.index, 1);
-            // Resume only if a station from the list is actually what is being
-            // played right now — a stale _currentOrigUrl (e.g. a local file is
-            // playing) must not restart an old radio stream.
-            const wasPlayingUrl = isPlaying() && root._previewUrl === ""
-                                  && _icyStreamTarget(playMusic.source) === root._currentResolvedUrl
-                                  ? root._currentOrigUrl : "";
-            // Row A's audition must survive deleting row B: the write stops the
-            // player cold, and only the star road used to give a preview back.
-            const foreignPreview = (isPlaying() || _casting)
-                                   && root._previewUrl !== "" && root._previewUrl !== hostname
-                                   ? { "name": root.currentStation, "url": root._previewUrl,
-                                       "icon": root.currentStationFavicon,
-                                       "uuid": root._previewUuid, "raw": root._previewRawUrl, "codec": root._previewCodec, "bitrate": root._previewBitrate }
-                                   : null;
-            const keepTwin = change.survivor >= 0 && root._previewUrl === "" && root._wantsPlaying
-                             && root._currentOrigUrl === hostname;
-            if (keepTwin) lastPlay = change.survivor;
-            const kept = _listWrite(servers, keepTwin);
-            Qt.callLater(function() {
-                if (kept) return;   // nothing stopped: nothing to start, and no row to light up
-                if (wasPlayingUrl !== "" && wasPlayingUrl !== hostname) {
-                    for (var k = 0; k < stationsModel.count; k++) {
-                        if (stationsModel.get(k).hostname === wasPlayingUrl) {
-                            lastPlay = k;
-                            refreshServer(k);
-                            return;
-                        }
-                    }
-                }
-                lastPlay = 0;
-                if (foreignPreview
-                    && !(root._casting && root._previewUrl === foreignPreview.url))
-                    previewStation(foreignPreview.name, foreignPreview.url,
-                                   foreignPreview.icon, foreignPreview.uuid,
-                                   foreignPreview.raw, foreignPreview.codec, foreignPreview.bitrate);
-            });
+            const removed = servers.splice(change.index, 1)[0];
+            // Stop also retires a playlist still opening and the preview's retry callbacks.
+            if (_isAuditionedStation(name, hostname, removed.uuid)) {
+                root._lastAudition = null;
+                stopWithFade();
+            }
+            // The surviving row is known by position. Looking it up by address
+            // again could switch to a different station on the same stream.
+            const keepRow = change.survivor >= 0 && root._previewUrl === "";
+            if (keepRow) lastPlay = change.survivor;
+            const kept = _listWrite(servers, keepRow || root._previewUrl !== "");
+            if (!kept) lastPlay = 0;
+            _markLastStation();
         } catch (e) {
             console.log("[ARP] removeStation: " + e);
         }
     }
 
     // ── Reordering (the popup's move arrows) ─────────────────────────────────
-    // Set for the duration of one servers-write so onServersChanged knows this
-    // is a pure reorder and must not stop playback (see the Connections below).
+    // Set for one servers write that leaves the current player untouched.
     property bool _reorderKeepPlaying: false
-    // The star's and the trash's write. It stops the player, and its caller
-    // starts again what was a row or an audition; a My Music file or an
-    // episode is neither and was cut off for good. Those play on. Returns
-    // whether the sound was kept. An unchanged list fires no change and
-    // would leave the flag armed for the next write, so it arms nothing.
+    property bool _popupWrite: false   // the popup's own write has decided what plays on
+    // Keep an unrelated preview's connection even before it produces sound.
+    // Files and episodes have no saved row to resume from either. An unchanged
+    // list fires no change, so never arm the flag for that write.
     function _listWrite(servers, keepStation) {
         var out = JSON.stringify(servers);
         var kept = keepStation === true || TransportLogic.listWriteKeepsSound({ "audible": isPlaying(), "preview": root._previewUrl !== "",
@@ -2416,7 +2285,9 @@ PlasmoidItem {
             "tone": root._alarmToneUrl.toString(), "bufferPath": timeshift.bufPath, "shifted": timeshift.shifted, "paused": root._pausedFile !== null });
         if (out === Plasmoid.configuration.servers) return false;
         if (kept) _reorderKeepPlaying = true;
+        _popupWrite = true;
         Plasmoid.configuration.servers = out;
+        _popupWrite = false;
         return kept;
     }
 
@@ -2603,41 +2474,43 @@ PlasmoidItem {
         // A cast preview counts: the local player idles while the speaker
         // sounds, and isPlaying() alone left the handoff branch unreached —
         // the starred row kept "previewing" a stream the write had killed.
-        const keepPlaying = (isPlaying() || _casting) && root._previewUrl === url;
-        // Starring row B while row A's preview is audible: the config write
-        // stops A cold with no fade and no resume road of its own. Capture
-        // the audition and restart it after the write settles.
-        const foreignPreview = (isPlaying() || _casting)
-                               && root._previewUrl !== "" && root._previewUrl !== url
-                               ? { "name": root.currentStation, "url": root._previewUrl,
-                                   "icon": root.currentStationFavicon,
-                                   "uuid": root._previewUuid, "raw": root._previewRawUrl, "codec": root._previewCodec, "bitrate": root._previewBitrate }
-                               : null;
-        // The config write below stops playback (onServersChanged). If a regular
-        // list station was playing, remember it so it can resume afterwards —
-        // same guard as removeStation: only a real list-station stream, never a
-        // stale _currentOrigUrl (e.g. while a local file is playing).
-        const wasPlayingUrl = isPlaying() && root._previewUrl === ""
-                              && _icyStreamTarget(playMusic.source) === root._currentResolvedUrl
-                              ? root._currentOrigUrl : "";
+        const samePreview = _isAuditionedStation(name, url, rbUuid);
+        const keepPlaying = (isPlaying() || _casting) && samePreview;
+        const previewSeq = root._previewSeq, previewUrl = root._previewUrl;
         try {
             const servers = JSON.parse(Plasmoid.configuration.servers);
-            var wrote = false;
+            const selected = servers.filter(row => row.active)[lastPlay];
+            const keepRow = previewUrl === "" && selected?.hostname === root._currentOrigUrl;
+            const keepSound = keepRow || (previewUrl !== "" && !keepPlaying);
             // The row the list already holds for this station, by address or
             // by directory uuid (SearchLogic.knownStationAt), and where it sits.
-            const at = SearchLogic.knownStationAt(servers, { "url_resolved": url, "stationuuid": rbUuid });
+            const at = SearchLogic.knownStationAt(servers, { "url_resolved": url, "stationuuid": rbUuid, "name": name });
             const held = at >= 0 ? (servers[at].hostname || "") : url;
+            const countryName = typeof country === "string" ? country.trim().substring(0, 80) : "";
             if (at >= 0) {
                 if (makeFavorite && !isFavorite(servers[at].name)) toggleFavorite(servers[at].name);
                 // A saved station can only appear as a web result while
                 // it is DEACTIVATED (the search dedup knows active rows
                 // only) — and the ⭐ then did nothing at all: row gone,
                 // station still hidden. "Add" means make it show.
-                if (servers[at].active === false) {
-                    servers[at].active = true;
-                    _listWrite(servers);
-                    wrote = true;
+                const stored = servers[at];
+                const reactivate = stored.active === false;
+                // Stations can share a mount. Only its sole owner, or the matching directory record, gets the country.
+                const needsCountry = countryName !== "" && !String(stored.country || "").trim();
+                const pickedId = SearchLogic.stationUuidKey(rbUuid), storedId = SearchLogic.stationUuidKey(stored.uuid);
+                const streamKey = SearchLogic.urlKey(url);
+                const fillCountry = needsCountry && (pickedId && storedId ? storedId === pickedId
+                    : streamKey !== "" && SearchLogic.urlKey(held) === streamKey
+                      && !servers.some((row, i) => i !== at && SearchLogic.urlKey(row?.hostname) === streamKey));
+                if (reactivate || fillCountry) {
+                    if (reactivate) {
+                        stored.active = true;
+                        if (keepRow) lastPlay = servers.filter(row => row.active).indexOf(selected);
+                    }
+                    if (fillCountry) stored.country = countryName;
+                    _listWrite(servers, !reactivate || keepSound);
                 }
+                if (!reactivate) return;
             } else {
                 const stName = (name || url).toString();
                 // The radio-browser uuid rides along from the search result — it
@@ -2645,7 +2518,7 @@ PlasmoidItem {
                 // The one gate every persisted favicon passes: file://, data:
                 // and scheme-less strings become "" (the backfill then fills).
                 servers.push(DoorLogic.normalize({ "active": true, "hostname": url, "name": stName,
-                               "country": String(country || "").substring(0, 80),
+                               "country": countryName,
                                "favicon": FaviconLogic.webUrlOrEmpty(favicon),
                                // Kept because the address often cannot say:
                                // an Ogg-family stream has to reach the relay
@@ -2656,46 +2529,23 @@ PlasmoidItem {
                                "codec": String(codec || "").toLowerCase().substring(0, 16),
                                "bitrate": parseInt(bitrate) || 0,
                                "uuid": rbUuid || "" }));
-                // This triggers onServersChanged → reloadStationsModel (stop + reload),
-                // so we continue only after an event-loop cycle.
-                _listWrite(servers);
+                _listWrite(servers, keepSound);
                 // Favorites are keyed by NAME: starring a new station whose name
                 // already matches an existing favorite must not TOGGLE that
                 // favorite off. Guard on isFavorite, same as the already-in-list
                 // branch above.
                 if (makeFavorite && !isFavorite(stName)) toggleFavorite(stName);
-                wrote = true;
             }
-            // No write, no stop — nothing to hand over or resume.
-            if (!wrote) return;
+            if (!keepPlaying) return;
+            // The first row on this mount may be a different station.
+            const added = at >= 0 ? servers[at] : servers[servers.length - 1];
+            const addedIndex = servers.filter(row => row.active).indexOf(added);
             Qt.callLater(function() {
-                for (var k = 0; k < stationsModel.count; k++) {
-                    var h = stationsModel.get(k).hostname;
-                    if (keepPlaying && h === held) {
-                        root._previewUrl = "";
-                        root._previewCodec = "";
-                        root._previewUuid = "";
-                        lastPlay = k;
-                        refreshServer(k);
-                        return;
-                    }
-                    if (!keepPlaying && wasPlayingUrl !== "" && h === wasPlayingUrl) {
-                        lastPlay = k;
-                        refreshServer(k);
-                        return;
-                    }
-                }
-                // Neither branch claimed the audio and a foreign preview was
-                // audible before the write — give the audition back. UNLESS
-                // it never went silent: the config write stops only the
-                // local player, a cast keeps sounding right through it, and
-                // "restarting" it would hit previewStation's toggle branch
-                // and stop the speaker instead.
-                if (foreignPreview
-                    && !(root._casting && root._previewUrl === foreignPreview.url))
-                    previewStation(foreignPreview.name, foreignPreview.url,
-                                   foreignPreview.icon, foreignPreview.uuid,
-                                   foreignPreview.raw, foreignPreview.codec, foreignPreview.bitrate);
+                if (previewSeq !== root._previewSeq || previewUrl !== root._previewUrl) return;
+                if (addedIndex < 0 || addedIndex >= stationsModel.count) return;
+                var row = stationsModel.get(addedIndex);
+                // A handoff is never the second click that stops a cast.
+                if (row.hostname === held && row.name === added.name) refreshServer(addedIndex, false);
             });
         } catch (e) {
             console.log("[ARP] addStationToList: " + e);
@@ -2822,7 +2672,7 @@ PlasmoidItem {
             // DONE, and a second walk-on would skip a mirror unheard.
             var walked = false;
             xhr.open("GET", "https://" + srv + ".api.radio-browser.info" + path);
-            xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+            xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
             xhr.onreadystatechange = function() {
                 if (walked) return;
                 // A directory mirror is only semi-trusted — a compromised or
@@ -2910,6 +2760,7 @@ PlasmoidItem {
     // URL last pushed to the devices — station switches push again, but a
     // local resume with the same stream must not restart the devices.
     property string _castCurrentUrl: ""
+    property var _castRow: null   // the station they were given, as the list had it: { address, name }
     // Who was asked to play and who answered that it does (CastLogic). _casting was raised when the play command
     // went out and nothing took it down: a device that refused left "Casting to …" over a silent room.
     property var _castSession: CastLogic.fresh()
@@ -2941,30 +2792,20 @@ PlasmoidItem {
         }
     }
 
-    // Shell-quote each argument and run cast.py with a sentinel prefix that the
-    // onExited dispatcher matches on. Untrusted values (station name, URL) only
-    // ever arrive as separate quoted argv entries, never as shell text.
-    // _execSeq uniquifies command strings wherever a repeat must REALLY run:
-    // the DataSource dedupes identical in-flight commands AND hands a cached
-    // result to an identical command reconnected within its ~10 ms container
-    // lifetime. Shared by _castExec and btList.
+    // Quote untrusted URLs and other arguments separately. Sentinel prefixes identify replies.
+    // A suffix tells repeats apart: a command still out is not started again, and an
+    // engine answers a name from its cache when it comes back within ~10 ms.
     property int _execSeq: 0
+    property var _rings: ({})
 
     function _castExec(sentinel, argv) {
         var cmd = ": " + sentinel + "; python3 '" + _castScript().replace(/'/g, "'\\''") + "'";
         for (var i = 0; i < argv.length; i++) {
             cmd += " '" + String(argv[i]).replace(/'/g, "'\\''") + "'";
         }
-        // Quickly unchecking and re-checking the same device issues two
-        // identical stop commands — without the suffix the second one would
-        // be swallowed and the device would keep playing. A trailing shell
-        // comment keeps the sentinel prefix matches unaffected.
-        // Not applied to executable.exec() globally, but not because anything
-        // depends on the dedup: the title poll carries its own suffix for the
-        // same reason this one does, and is paced by its 5 s timer instead.
-        // Commands that may genuinely repeat opt in here; the rest are better
-        // off deduped.
-        cmd += " # " + (++_execSeq);
+        // A quick untick and re-tick can send identical stops; the trailing comment lets both run.
+        // Callers opt in where repeats matter. The title poll adds its own suffix every 5 s.
+        if (sentinel.indexOf("CAST_SLEEP ") !== 0) cmd += " # " + (++_execSeq);   // the status question has its own ring
         executable.exec(cmd);
     }
 
@@ -3067,14 +2908,17 @@ PlasmoidItem {
         const loc = "export LC_ALL=C LANGUAGE=C; ";
         executable.exec(m ? m[1] + loc + s.slice(m[1].length) : loc + s);
     }
-    function nextSeq() { return ++_execSeq; }
+    // Naming a ring is for a command the widget repeats on its own: the panel's other engines keep every name.
+    function nextSeq(ring, skip) { return ring ? (_rings[ring] = SeqLogic.next(_rings[ring] || 0, skip)) : ++_execSeq; }
 
     // The ONLY door to dlNotification (dev.sh lints direct use). A toast is
     // decoration: callers run real state changes around it — volume restores,
     // schedule advances, alarm tones — and an exception escaping from here
     // would cut those off mid-function. Whatever goes wrong stays inside.
-    function notify(title, text, icon, filePath) {
+    function notify(title, text, icon, filePath, stopRadio) {
         try {
+            const ring = stopRadio ? alarmNotice.createObject(root, {title: title, text: NameGuard.escapeMarkup(text), iconName: icon, stopRadio: stopRadio}) as AlarmNotice : null;
+            if (ring) { ring.sendEvent(); return; }
             if (filePath && viewVisible(2)) {
                 // Each live button belongs to the file named in that notification.
                 const saved = savedFileNotice.createObject(root, {filePath: filePath,
@@ -3114,6 +2958,7 @@ PlasmoidItem {
         id: podcastEngine
         app: root
         cfg: Plasmoid.configuration
+        metered: NetworkInformation.isMetered
     }
 
     ArtworkEngine {
@@ -3126,7 +2971,7 @@ PlasmoidItem {
     RecordingEngine {
         id: recordingEngine
         app: root
-        cfg: Plasmoid.configuration
+        cfg: Plasmoid.configuration; doors: kinHunt; rates: timeshift._rateKiB
     }
     // A stop fade in progress — recStartCurrent must not start a new capture
     // on top of a station that is fading out.
@@ -3172,16 +3017,19 @@ PlasmoidItem {
     readonly property var healTimerRef: healTimer
     readonly property var connectWatchdogRef: connectWatchdog
     readonly property var playMusicRef: playMusic
-    readonly property var playMusicOutputRef: playMusicOutput
     readonly property var stationsModelRef: stationsModel
     // The engine's guard against repainting a local file's sidecar cover.
     function playerSourceString() { return playMusic.source.toString(); }
+    function tsReleaseDirect() { playMusic.stop(); playMusic.source = ""; }
     function tsPlayDirect(url) {
+        root._rerouting = true;
         playMusic.source = url;
         playMusic.play();
+        root._rerouting = false;
         connectWatchdog.restart();
     }
     function tsStationFull() {
+        root.metadata = "";   // the name kept for the tap has nothing to play
         playMusic.source = ""; playMusic.stop();
         connectWatchdog.stop(); stallTimer.stop(); relayRescue.stop(); healTimer.stop();
         bitrateFallbackTimer.stop(); errorTimer.stop();
@@ -3204,8 +3052,8 @@ PlasmoidItem {
 
     SyncEngine {
         id: syncEngine
-        app: root
-        cfg: Plasmoid.configuration
+        app: root; cfg: Plasmoid.configuration
+        holdsPause: playMusic.playbackState === MediaPlayer.PausedState
     }
 
     // ── Timeshift (pause live radio) ─────────────────────────────────────────
@@ -3225,6 +3073,7 @@ PlasmoidItem {
     }
     StreamKind { id: streamKind; app: root; cfg: Plasmoid.configuration; engine: timeshift; player: playMusic }
     Loudness { id: loudness; app: root; cfg: Plasmoid.configuration; kind: streamKind; engine: timeshift; player: playMusic }
+    PreviewGate { app: root; applet: Plasmoid; player: playMusic; fade: fadeOutAnimation }
 
     // The buffer file the player is expected on — pending until the media
     // loads, exactly like the podcast resume seek above.
@@ -3240,7 +3089,7 @@ PlasmoidItem {
     // Offer Pause once the writer has enough audio to resume. A search
     // preview can pause too when it plays through the relay's buffer.
     readonly property bool tsPauseAvailable: timeshift.active && timeshift.writerUp
-                                             && timeshift.parkable
+                                             && timeshift.parkable && !timeshift.liveOnly
                                              && !_casting
                                              && (_previewUrl === "" || timeshift.relay)
                                              && _podPlayingKey === "" && !timeshift.shifted
@@ -3305,11 +3154,12 @@ PlasmoidItem {
         fadeOutAnimation.stop();
         bitrateFallbackTimer.stop();
         bitrateFallbackTimer.fallbackUrl = "";
-        connectWatchdog.stop();
+        if (!timeshift.hlsRelay) connectWatchdog.stop(); else if (!connectWatchdog.running) connectWatchdog.restart();   // an HLS tap may never get a byte
         stallTimer.stop();
         relayRescue.stop();
         root._tsPaused = false;
         root._tsPendingSeekUrl = "";
+        root._rerouting = true;
         playMusic.stop();
         playMusic.source = "";
         playMusic.loops = 1;
@@ -3317,7 +3167,14 @@ PlasmoidItem {
         // comes this way, and each hourly re-arm, and they un-muted the widget and put a fading volume back up.
         playMusic.source = relayUrl;
         playMusic.play();
+        root._rerouting = false;
         if (!infoTimer.running && !timeshift.shifted) infoTimer.restart();   // behind live the poll would read the live edge's song
+    }
+
+    // Only the road to the playing station changes: to the loopback tap or back to the stream. The
+    // name stays; the header's old one was gone before the tap's buffer had one (5.5 s on FLAC).
+    function _routeChange() {
+        return root._rerouting || (timeshift.waitingForTap && _icyStreamTarget(timeshift.streamUrl) === root._currentResolvedUrl);
     }
 
     // Where a metadata poll should really go: the tap serves bytes for the
@@ -3326,13 +3183,12 @@ PlasmoidItem {
     // the seat). Polls aimed at the tap are redirected to the station.
     function _icyStreamTarget(src) {
         var s = (src || "").toString();
-        if (s === "" && timeshift.waitingForTap) return timeshift.streamUrl;
-        if (timeshift.relay && timeshift.relayUrl !== "" && s === timeshift.relayUrl)
-            return timeshift.streamUrl;
-        return s;
+        if ((s === "" && timeshift.waitingForTap)
+            || (timeshift.relay && timeshift.relayUrl !== "" && s === timeshift.relayUrl)) s = timeshift.streamUrl;
+        return StreamLogic.savedSpelling(s, root._currentResolvedUrl);
     }
 
-    function tsPlayLive(streamUrl) {
+    function tsPlayLive(streamUrl, asked) {
         root._tsPaused = false;
         root._tsPendingSeekUrl = "";
         // Back to live restores the standing order — the pause dropped it
@@ -3341,7 +3197,7 @@ PlasmoidItem {
         // the network-back resume watching over them again.
         _orderGiven();
         startWithFade({ "name": root.currentStation, "hostname": streamUrl,
-                        "favicon": root.currentStationFavicon, "active": true });
+                        "favicon": root.currentStationFavicon, "active": true, "automated": asked !== true });
     }
 
     // The pause button while something plays. Three answers: a shifted
@@ -3350,6 +3206,7 @@ PlasmoidItem {
     // what it always did — a full stop.
     function timeshiftPause() {
         if (timeshift.shifted) {
+            _abortSleepFade();   // Play on the kept reader sets no level: a sleep fade left running ends in silence
             // On the single file the player pauses where it stands. A list
             // cannot be stood on: the place is parked and the player let go,
             // source first, which frees a reader however it stands.
@@ -3413,6 +3270,7 @@ PlasmoidItem {
 
     function timeshiftResume() {
         if (!root._tsPaused) return false;
+        _liftOwnMute();
         if (tsOnPausableTap && playMusic.playbackState === MediaPlayer.PausedState
                 && ((timeshift.active && !timeshift.windowFull) || timeshift.canResumeChain())) {
             timeshift.shifted = true;
@@ -3441,7 +3299,7 @@ PlasmoidItem {
             // known by two other spellings and by its row; the resume
             // falls through them until something can carry sound.
             if (root.currentStation !== "" && timeshift.streamUrl !== "") {
-                tsPlayLive(timeshift.streamUrl);
+                tsPlayLive(timeshift.streamUrl, true);
             } else if (root.currentStation !== "" && root._currentResolvedUrl !== "") {
                 _orderGiven();
                 startWithFade({ "name": root.currentStation,
@@ -3465,7 +3323,7 @@ PlasmoidItem {
         // park ends with the press, or the relay's UP plays nothing over it:
         // the pill then left a room that Play could not start either.
         if (timeshift.shifted || timeshift.shiftPosMs >= 0) { root._tsPaused = false; if (root._previewUrl === "") _orderGiven(); }
-        timeshift.backToLive(Date.now());
+        timeshift.backToLive(Date.now(), true);
     }
 
     // ── Bluetooth (paired speakers/headphones in the cast menu) ─────────────
@@ -3535,7 +3393,7 @@ PlasmoidItem {
             // Unique per run, or the queued refresh after a fast toggle would
             // get the dataengine's CACHED pre-toggle output back instead of a
             // fresh listing (identical strings reconnected within ~10 ms).
-            + " # " + (++_execSeq));
+            + " # " + nextSeq("btlist"));
     }
 
     // MACs come from bluetoothctl's own output, but they pass through the
@@ -3950,7 +3808,7 @@ PlasmoidItem {
     function _castPlay(url, name, art) {
         if (_castTargets.length === 0 || !url || url.indexOf("file://") === 0) return;
         _casting = true;
-        _castCurrentUrl = url;
+        _castCurrentUrl = url; _castRow = { "address": _currentOrigUrl, "name": name };
         for (var i = 0; i < _castTargets.length; i++)
             _castPlayOn(_castTargets[i], url, name, art);
     }
@@ -4071,11 +3929,51 @@ PlasmoidItem {
     // cc, favicon, candidates: [{url, byUuid} or ladder rows], nameSearched }. Null when
     // no heal is running. Dies with _healSeq like everything heal-shaped.
     property var _healRun: null
+    readonly property bool checkingDirectory: _wantsPlaying && _healRun !== null && _healRun.seq === _healSeq
+                                             && _healPendingUrl === "" && !isPlaying()
+    property bool _checkStationProgress: false
+    readonly property alias care: stationCare
+    StationCare {
+        id: stationCare
+        stations: stationsModel
+        config: Plasmoid.configuration
+    }
+
+    function failureText(reason) {
+        if (reason === "directory") return i18n("Could not finish checking the station directory.");
+        if (reason === "missing") return i18n("No other address was found for this station.");
+        if (reason === "unverified") return i18n("No verified match was found for this station.");
+        return i18n("None of the available streams played.");
+    }
+
+    function stationFailure(run, reason, say) {
+        if (!root._alarmStandingOrder) stationCare.report(run, reason, isConnected);
+        if (!say || root._healRetryAttempts !== 0) return;
+        const knocking = _mayKnock(0);
+        const bounded = !root._alarmStandingOrder && RetryLogic.budgetMs(Plasmoid.configuration.autoRetryKnocks) > 0;
+        const retry = !knocking ? "" : bounded ? i18n("Trying again for a few minutes.") : i18n("Retrying in the background.");
+        const message = i18n("%1 · %2", run.name, failureText(reason));
+        notify(i18n("Station unavailable"), retry ? message + " " + retry : message, "network-disconnect");
+    }
+
+    // Resolve the row when pressed. A reorder, edit or new selection may have
+    // landed since the message was displayed.
+    function answerStationProblem(retry) {
+        const row = stationCare.index;
+        const issue = stationCare.problem;
+        if (row < 0 || !issue || issue.url !== _currentOrigUrl || _previewUrl || _alarmStandingOrder || _casting || isPlaying()) return false;
+        stationCare.dismiss();
+        if (retry) refreshServer(row);
+        else if (_wantsPlaying) stopWithFade(true);
+        return true;
+    }
     // The user's standing order: they pressed play and never said stop.
     // Every automatic recovery road — the retry backoff below, the
     // network-came-back resume — exists only while this is true.
     property bool _wantsPlaying: false
     property int _healRetryAttempts: 0
+    // When the ladder's first rung was taken, by the wall clock: its early knocks are placed from here.
+    property double _healRungAt: 0
     // When the station went quiet, by the wall clock: see RetryLogic.orderExpired.
     property double _orderQuietSince: 0
     // The last moment this widget was awake with an order and audio running.
@@ -4182,6 +4080,7 @@ PlasmoidItem {
         kinHunt.routeFailed(root._currentOrigUrl, Date.now());
         _healClearPending();
         playMusic.stop();
+        if (playMusic.mediaStatus === MediaPlayer.LoadingMedia) playMusic.source = "";
         var seq = _resolveCallSeq;
         Qt.callLater(function() { if (seq === _resolveCallSeq && _recoveryWanted()) _replayOrder(); });
         return true;
@@ -4212,7 +4111,9 @@ PlasmoidItem {
         onTriggered: root._tryHealStation()
     }
 
-    KinHunt { id: kinHunt; app: root }
+    HeaderAsk { id: headerAsk }
+    readonly property var headerRequest: headerAsk.request
+    KinHunt { id: kinHunt; app: root; makeRequest: headerAsk.request }
 
     // The second look. A move the identity gate allowed has played from its
     // new address for five minutes; it is written only once the old address
@@ -4229,7 +4130,9 @@ PlasmoidItem {
                 if (root._healLater !== m || root._currentOrigUrl !== m.oldUrl || !isPlaying() || root._healPendingUrl !== "") return;
                 if (verdict === "again") { healProofTimer.interval = HealLogic.DEATH_PROOF_MS; healProofTimer.restart(); return; }
                 root._healLater = null;
-                if (verdict === "keep") { console.log("[ARP] heal: the saved address answers again, the list stays as it is"); return; }
+                if (verdict === "keep") {
+                    delete root._healDeadSince[m.oldUrl]; kinHunt.forget(m.oldUrl);
+                    console.log("[ARP] heal: the saved stream recovered"); return; }
                 root._healPendingUrl = m.newUrl; root._healOrigUrl = m.oldUrl;
                 root._healByUuid = m.byUuid; root._healPendingExact = m.exact;
                 root._healPendingFavicon = m.newFav; root._healProven = true;
@@ -4317,12 +4220,12 @@ PlasmoidItem {
                 var rung = HealLogic.uuidRung(uxhr, orig, root._alarmStandingOrder === true,
                                               FaviconLogic.webUrlOrEmpty, run.profile);
                 if (root._healRun && root._healRun.seq === mySeq && rung !== null) {
-                    root._healRun.answered = true;
+                    root._healRun.uuidAnswered = true;
                     root._healRun.cc = HealLogic.uuidCountry(uxhr);
                     root._healRun.rows = HealLogic.replyRows(uxhr);
                     var official = HealLogic.operatorDoor(orig, name);
                     root._healRun.candidates = rung.filter(function(r) { return HealLogic.operatorCandidate(official, r.url); });
-                    _healTried[orig] = Date.now();
+                    if (root._healRun.candidates.length < rung.length) run.unverified = true;
                 }
                 _healAdvance();
             });
@@ -4354,11 +4257,18 @@ PlasmoidItem {
                     if (run.cc === "") run.kinCc = HealLogic.homeCountry(heard, run.orig);
                     var res = HealLogic.ladder(heard, run.orig, run.name,
                                                run.cc, root._alarmStandingOrder === true, run.profile);
-                    run.answered = true; _healTried[run.orig] = Date.now();
-                    if (res.refused > 0)
+                    run.nameAnswered = true;
+                    if (res.refused > 0) {
+                        run.unverified = true;
                         console.log("[ARP] heal: left out " + res.refused + " namesake row(s) nothing ties to this station");
-                    for (var j = 0; j < res.cands.length && run.candidates.length < 4; j++)
+                    }
+                    for (var j = 0; j < res.cands.length && run.candidates.length < 4; j++) {
+                        if (!root._alarmStandingOrder && !HealLogic.verifiedStation(run.orig, res.cands[j])) {
+                            run.unverified = true;
+                            continue;
+                        }
                         run.candidates.push(res.cands[j]);
+                    }
                 } catch (e) {
                     console.log("[ARP] heal parse: " + e);
                 }
@@ -4384,45 +4294,19 @@ PlasmoidItem {
         if (run.candidates.length === 0) {
             if (!run.nameSearched) { _healNameSearch(run.seq); return; }
             root._healRun = null;
-            // Nobody answered: every mirror down, or a portal's page where
-            // the list should be. That is not the directory saying the
-            // station is gone, so the ten-minute lock is handed back and
-            // the word is about the directory (HealLogic.unheard).
-            var deaf = HealLogic.unheard(run.answered, root._healRetryAttempts,
+            var reason = HealLogic.lookupFailure(run);
+            var deaf = HealLogic.unheard(reason !== "directory", root._healRetryAttempts,
                                          _healTried[run.orig], Date.now());
-            if (deaf !== null) {
-                _healTried[run.orig] = deaf.stamp;
-                if (deaf.say)
-                    notify(i18n("The station directory is not reachable"),
-                           i18n("%1 is not answering, and the directory could not be asked whether it has moved. It stays in your list.", run.name),
-                           "network-disconnect");
-                _healArmRetry();
-                return;
-            }
-            // First give-up gets the toast; the backoff retries stay quiet
-            // (a station that is down for an hour would otherwise nag five
-            // times about the same outage).
-            if (root._healRetryAttempts === 0) {
-                // The wording follows what the widget is about to do. It
-                // used to promise background retries unconditionally — with
-                // the switch off that was simply untrue, and with a budget
-                // it would leave the listener waiting for music that stops
-                // coming without a word.
-                var knocking = _mayKnock(0);
-                var bounded = root._alarmStandingOrder !== true
-                        && RetryLogic.budgetMs(Plasmoid.configuration.autoRetryKnocks) > 0;
-                notify(i18n("Station seems to be off the air"),
-                       !knocking
-                       ? i18n("%1 is not answering at any address the directory knows. It stays in your list.", run.name)
-                       : bounded
-                       ? i18n("%1 is not answering at any address the directory knows. It stays in your list — trying again for a few minutes, then leaving it be.", run.name)
-                       : i18n("%1 is not answering at any address the directory knows. It stays in your list — trying again in the background.", run.name),
-                       "network-disconnect");
-            }
+            _healTried[run.orig] = deaf ? deaf.stamp : Date.now();
+            root.stationFailure(run, reason, deaf ? deaf.say : root._healRetryAttempts === 0);
             _healArmRetry();
             return;
         }
         var next = run.candidates.shift();
+        run.tried = true;
+        // Protect a working backup from a rapid sequence of new searches.
+        // If it fails, the final verdict above releases any incomplete lookup.
+        if (run.uuidAnswered && (next.byUuid || run.nameAnswered)) _healTried[run.orig] = Date.now();
         console.log("[ARP] heal: auditioning " + _hostOf(next.url) + " for dead " + _hostOf(run.orig));
         _unwrapPlaylist(next.url, function(playUrl) {
             if (run.seq !== _healSeq) return;
@@ -4443,7 +4327,7 @@ PlasmoidItem {
             root._currentUnwrappedUrl = playUrl;
             root._currentResolvedUrl = playUrl;
             startWithFade({ "name": run.name, "hostname": playUrl,
-                            "favicon": run.favicon, "active": true });
+                            "favicon": run.favicon, "active": true, "automated": true });
         });
     }
 
@@ -4459,7 +4343,11 @@ PlasmoidItem {
         kinHunt.search({ saved: run.orig, name: run.name, cc: run.cc !== "" ? run.cc : (run.kinCc || ""),
                          own: own, rows: run.rows, wide: run.candidates.length === 0,
                          ask: function(path, onRows) {
-                             _rbFetch(path, 5000, function(kx) { onRows(HealLogic.replyRows(kx)); });
+                             _rbFetch(path, 5000, function(kx) {
+                                 if (run.seq !== _healSeq || root._healRun !== run) return;
+                                 if (!HealLogic.answered(kx)) run.kinUnavailable = true;
+                                 onRows(HealLogic.replyRows(kx));
+                             });
                          } }, function(found) {
             if (run.seq !== _healSeq || root._healRun !== run) return;
             if (found !== "" && HealLogic.operatorCandidate(HealLogic.operatorDoor(run.orig, run.name), found)) {
@@ -4549,13 +4437,41 @@ PlasmoidItem {
 
     function _healArmRetry() {
         if (!_wantsPlaying) return;
+        // The first rung is knocked on early as well as at its end (RetryLogic.nextKnock). Those
+        // knocks belong to that rung, and the budget is asked about the rung a knock falls in.
+        var step = RetryLogic.nextKnock(root._healRetryAttempts, root._healRungAt, Date.now());
         // An alarm never lands here: _mayKnock hands a wake-up through ahead
         // of both refusals.
-        if (!_mayKnock(root._healRetryAttempts)) { _orderSpent(); return; }
+        if (!_mayKnock(step.rung ? root._healRetryAttempts : root._healRetryAttempts - 1)) { _orderSpent(); return; }
         if (root._healRetryAttempts === 0) root._orderQuietSince = RetryLogic.orderSince(0, root._orderHeardAt, Date.now());
-        healRetryTimer.interval = RetryLogic.nextRetryMs(root._healRetryAttempts);
-        root._healRetryAttempts++;
+        healRetryTimer.interval = step.waitMs;
+        if (step.rung) {
+            if (root._healRetryAttempts === 0) root._healRungAt = Date.now();
+            root._healRetryAttempts++;
+        }
         healRetryTimer.restart();
+    }
+
+    // The outage is over: a filled buffer, or ten seconds of unbroken audio (PlayProof.qml).
+    function _outageOver() {
+        // The saved address itself plays: whatever was seen of its death is over. A heal candidate proves nothing.
+        if (root._healPendingUrl === "" && root._healBackupFor === "") delete root._healDeadSince[root._currentOrigUrl];
+        root._healRetryAttempts = 0;
+        healRetryTimer.stop();
+        root._orderQuietSince = 0;
+        root._orderHeardAt = Date.now();
+        // Every stream's stall count, titles from Qt or not: kept over recovered stalls, the session's
+        // fourth hiccup sent a healthy stream down the heal road.
+        if (isPlaying() && playMusic.source.toString().indexOf("file://") !== 0) root._stallAttempts = 0;
+    }
+    // The station plays: a filled buffer, or two seconds of audio. Each step guards against a second time.
+    function _stationPlays() {
+        root._checkStationProgress = stationCare.problem !== null || Plasmoid.configuration.stationFailures.length > 2;
+        if (!root._favSyncedOnPlay) { root._favSyncedOnPlay = true; syncFavicons(); }
+        // An anonymous click for the catalog's ranking, on real playback and not on the button.
+        if (isPlaying() && playMusic.source.toString().indexOf("file://") !== 0) _maybeSendClick();
+        // A healed address proves itself by playing, and only then is it saved over the dead one.
+        if (root._healPendingUrl !== "" && _icyStreamTarget(playMusic.source) === root._healPendingUrl) _healCommit();
     }
 
     // A namesake may audition, but only a verified move may change the saved station.
@@ -4598,8 +4514,8 @@ PlasmoidItem {
                    "network-connect");
             return;
         }
-        // A signed or personalized door is valid only for this listen.
-        if (!kinHunt.reusable(newUrl)) { root._healBackupFor = oldUrl; return; }
+        // A signed or personalized door is valid only for this listen; without curl there is no second look.
+        if (!kinHunt.reusable(newUrl) || headerAsk.unfit) { root._healBackupFor = oldUrl; return; }
         // Who the station is was settled above; whether it MOVED takes time
         // to know. The new address plays on, and the list is rewritten only
         // once the old one has stayed dead for five minutes (healProofTimer).
@@ -4699,19 +4615,26 @@ PlasmoidItem {
     // (anonymous — station id only) and letting the user vote is how every
     // well-behaved radio-browser app gives back; stations become easier to
     // find for everyone. Clicks can be turned off in settings.
-    property var _clickSent: ({})        // orig url → epoch ms of last click
-    property var _voteLockMap: ({})      // orig url → epoch ms of last vote
+    property var _clickSent: ({})
+    property var _voteLockMap: ({})
     property string _voteStatus: ""      // ""|"busy"|"voted" for the CURRENT station
-    property var _uuidFailed: ({})       // orig url → epoch ms of failed resolve
-    property var _uuidResolved: ({})     // orig url → uuid found this session
+    property var _uuidFailed: ({})
+    property var _uuidResolved: ({})
+    readonly property string _voteKey: SearchLogic.directoryKey(_previewUrl !== "" ? {uuid: _previewUuid} : _stationEntry())
+    on_VoteKeyChanged: {
+        const last = _voteLockMap[_voteKey];
+        _voteStatus = last !== undefined && Date.now() - last < 600000 ? "voted" : "";
+    }
 
-    // The config entry of the station playing NOW (by the configured URL).
+    // Clicks and votes belong to the selected station even on a shared mount.
     function _stationEntry() {
         if (_currentOrigUrl === "" || root._previewUrl !== "") return null;
         try {
             const servers = JSON.parse(Plasmoid.configuration.servers);
-            for (var i = 0; i < servers.length; i++)
-                if ((servers[i].hostname || "") === _currentOrigUrl) return servers[i];
+            const selected = servers.filter(row => row.active)[lastPlay];
+            if (selected?.hostname === _currentOrigUrl && selected.name === currentStation) return selected;
+            const matches = servers.filter(row => row.hostname === _currentOrigUrl && row.name === currentStation);
+            if (matches.length === 1) return matches[0];
         } catch (e) {}
         return null;
     }
@@ -4726,10 +4649,10 @@ PlasmoidItem {
         var entry = _stationEntry();
         if (!entry) return;
         if (entry.uuid) { onUuid(entry.uuid); return; }
-        var orig = entry.hostname;
-        if (_uuidResolved[orig] !== undefined) { onUuid(_uuidResolved[orig]); return; }
+        const key = SearchLogic.directoryKey(entry);
+        if (_uuidResolved[key] !== undefined) { onUuid(_uuidResolved[key]); return; }
         var now = Date.now();
-        if (_uuidFailed[orig] !== undefined && now - _uuidFailed[orig] < 86400000) return;
+        if (_uuidFailed[key] !== undefined && now - _uuidFailed[key] < 86400000) return;
         var name = (entry.name || "").toString();
         if (name === "") return;
         _rbFetch("/json/stations/search?name=" + SearchLogic.uriPart(name) + "&limit=30",
@@ -4737,24 +4660,19 @@ PlasmoidItem {
             if (!xhr || xhr.status !== 200) return; // all transient — retry next time
             var uuid = "";
             try {
-                var results = JSON.parse(xhr.responseText) || [];
-                var origNoProto = orig.replace(/^https?:\/\//i, "").replace(/\/$/, "").toLowerCase();
-                for (var i = 0; i < results.length; i++) {
-                    var u = (results[i].url_resolved || results[i].url || "").toString()
-                            .replace(/^https?:\/\//i, "").replace(/\/$/, "").toLowerCase();
-                    if (u === origNoProto) { uuid = results[i].stationuuid || ""; break; }
-                }
+                var results = JSON.parse(xhr.responseText);
+                if (!Array.isArray(results)) return;
+                uuid = SearchLogic.directoryUuid(results, entry);
             } catch (e) { return; }
             if (uuid === "") {
-                // A real answer with no match — the station is genuinely
-                // not in the catalog; remembering that for a day is fair.
-                _uuidFailed[orig] = Date.now();
+                // A real answer with no unambiguous record.
+                _uuidFailed[key] = Date.now();
                 return;
             }
             // Not saved with the station: a name and an address are no proof
             // of which record is the station's, anyone can file a record that
             // lists an address, and the heal trusts a saved uuid for good.
-            _uuidResolved[orig] = uuid;
+            _uuidResolved[key] = uuid;
             onUuid(uuid);
         });
     }
@@ -4765,9 +4683,9 @@ PlasmoidItem {
         var entry = _stationEntry();
         if (!entry) return;
         var now = Date.now();
-        if (_clickSent[entry.hostname] !== undefined
-            && now - _clickSent[entry.hostname] < 14400000) return;
-        _clickSent[entry.hostname] = now;
+        const key = SearchLogic.directoryKey(entry);
+        if (_clickSent[key] !== undefined && now - _clickSent[key] < 14400000) return;
+        _clickSent[key] = now;
         _rbResolveUuid(function(uuid) {
             // Fire-and-forget, single attempt: the ping is a write, and a
             // reply lost on flaky wifi does not mean the click was — the
@@ -4778,32 +4696,10 @@ PlasmoidItem {
 
     // The 👍 — one vote per station per 10 minutes (the API's own limit).
     function voteCurrentStation() {
-        if (_voteStatus !== "") return;
-        // An audition carries its directory identity from the search row —
-        // no config entry to resolve through, and no reason a listener who
-        // found a station they like should have to save it before thanking
-        // it. The FLAC crowd lives in previews; this is where they vote.
-        if (root._previewUrl !== "" && root._previewUuid !== "") {
-            _voteStatus = "busy";
-            var pvUrl = root._previewUrl;
-            _rbFetch("/json/vote/" + encodeURIComponent(root._previewUuid), 5000, function(xhr) {
-                var pok = false;
-                try { pok = xhr && JSON.parse(xhr.responseText).ok === true; } catch (e) {}
-                if (pok) {
-                    root._voteLockMap[pvUrl] = Date.now();
-                    if (root._previewUrl === pvUrl) root._voteStatus = "voted";
-                } else if (root._previewUrl === pvUrl && root._voteStatus === "busy") {
-                    root._voteStatus = "";
-                }
-            }, true);
-            voteResetTimer.restart();
-            return;
-        }
-        var entry = _stationEntry();
-        if (!entry) return;
+        const key = _voteKey;
+        if (_voteStatus !== "" || !key) return;
         _voteStatus = "busy";
-        var votedUrl = entry.hostname;
-        _rbResolveUuid(function(uuid) {
+        const submit = function(uuid) {
             // Single attempt (see _rbFetch): a vote is a write, and the
             // API counts it whether or not the reply survived the wifi —
             // re-walking the mirrors turned one 👍 into several and then
@@ -4811,14 +4707,14 @@ PlasmoidItem {
             _rbFetch("/json/vote/" + encodeURIComponent(uuid), 5000, function(xhr) {
                 var ok = false;
                 try { ok = xhr && JSON.parse(xhr.responseText).ok === true; } catch (e) {}
-                if (ok) {
-                    root._voteLockMap[votedUrl] = Date.now();
-                    if (root._currentOrigUrl === votedUrl) root._voteStatus = "voted";
-                } else if (root._currentOrigUrl === votedUrl && root._voteStatus === "busy") {
-                    root._voteStatus = "";
-                }
+                if (ok) root._voteLockMap[key] = Date.now();
+                if (root._voteKey === key && (ok || root._voteStatus === "busy"))
+                    root._voteStatus = ok ? "voted" : "";
             }, true);
-        });
+        };
+        // A preview already has the directory record from the search result.
+        if (root._previewUrl !== "") submit(root._previewUuid);
+        else _rbResolveUuid(submit);
         // The resolve may fail silently — release the button after a beat.
         voteResetTimer.restart();
     }
@@ -4855,10 +4751,8 @@ PlasmoidItem {
     }
 
     function _likedIndexOf(artist, trackName) {
-        for (var i = 0; i < likedModel.count; i++) {
-            const l = likedModel.get(i);
-            if (l.trackName === trackName && l.artist === artist) return i;
-        }
+        for (var i = 0; i < likedModel.count; i++)
+            if (TrackLogic.sameSong(likedModel.get(i), artist, trackName)) return i;
         return -1;
     }
 
@@ -4872,7 +4766,8 @@ PlasmoidItem {
         if (root.trackTitle === "") return;
         var idx = _likedIndexOf(root.trackArtist, root.trackTitle);
         if (idx !== -1) {
-            likedModel.remove(idx);
+            // One song can sit here under two spellings, and the heart lets go of both.
+            for (; idx !== -1; idx = _likedIndexOf(root.trackArtist, root.trackTitle)) likedModel.remove(idx);
         } else {
             var d = new Date();
             var when = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
@@ -4892,6 +4787,7 @@ PlasmoidItem {
     }
 
     function _playStation(station, noUpgrade, automated) {
+        if (!automated) stationCare.dismiss();
         // Whatever the directory knew about this station's bitrate rides to
         // the footer; a station without the fact simply clears it.
         root._playingStationBitrate = parseInt(station.bitrate) || 0;
@@ -4914,7 +4810,15 @@ PlasmoidItem {
         bitrateFallbackTimer.stop();
         bitrateFallbackTimer.fallbackUrl = "";
         const mySeq = ++_resolveCallSeq;
+        // Neither timer may reopen the previous station while a playlist
+        // or bitrate lookup is still pending.
+        connectWatchdog.stop();
+        relayRescue.stop();
+        if (playMusic.mediaStatus === MediaPlayer.LoadingMedia) playMusic.source = "";
+        // A late probe must not open the muted station while the next playlist resolves.
+        if (streamKind.holdDirectAudio) tsReleaseDirect();
         var home = (station.hostname || "").toString();
+        root._lookingUp = home;
         // The row as it is now. The list can be rewritten while a .pls or .m3u
         // is unwrapped (a logo the popup found, a heal), and a ListModel row
         // read after that answers empty: the station played with no name, and
@@ -4929,6 +4833,7 @@ PlasmoidItem {
                 // Bail out if the user clicked another station while we were
                 // waiting for the radio-browser response.
                 if (mySeq !== _resolveCallSeq) return;
+                root._lookingUp = "";
                 if (automated === true && (!root._wantsPlaying || _orderLapsed())) return;
                 // A different station must not wear its predecessor's title
                 // until its first ICY line: the stopped edge used to clear it,
@@ -4937,11 +4842,12 @@ PlasmoidItem {
                 root._currentOrigUrl = home;
                 root._currentUnwrappedUrl = playUrl;
                 root._currentResolvedUrl = resolvedUrl;
+                if (root._previewUrl === home) root._previewSaveUrl = playUrl;
                 startWithFade({
                     "name": st.name,
                     "hostname": resolvedUrl,
                     "favicon": st.favicon,
-                    "active": st.active
+                    "active": st.active, "automated": automated === true
                 });
             };
             if (first) {
@@ -4986,7 +4892,8 @@ PlasmoidItem {
     // position forgotten. A stop means this, whichever road made it.
     function _tsSessionOver() { timeshift.disarm(); root._tsPaused = false; root._tsPendingSeekUrl = ""; }
 
-    function stopWithFade() {
+    function stopWithFade(keepRecording) {
+        stationCare.dismiss();
         // Who asked for silence: a radio found quiet in the morning left no
         // trace of why (2026-09-22, a stop at 06:01, no heal or Bluetooth line
         // anywhere). The stack's second frame names the road that called.
@@ -5007,6 +4914,8 @@ PlasmoidItem {
         // An explicit stop cancels the standing order — every automatic
         // recovery road (retry backoff, network-back resume) dies with it.
         root._wantsPlaying = false;
+        // Waiting for the tap nothing plays, and no stopped edge comes to take the name down.
+        if (!isPlaying()) root.metadata = "";
         _tsSessionOver();
         root._pausedFile = null;
         root._orphanOrder = null;
@@ -5037,7 +4946,8 @@ PlasmoidItem {
         // whether it plays locally or on cast devices (a scheduled recording
         // is independent and keeps running). Must run BEFORE the cast-only
         // early return below, or Stop-while-casting leaves it recording.
-        if (recording && !_recScheduled) recStop();
+        // Dismissing an outage only cancels retries. The recorder has its own connection.
+        if (recording && !_recScheduled && keepRecording !== true) recStop();
         if (_casting) {
             _castStopAll();
             _castEnd();
@@ -5066,7 +4976,7 @@ PlasmoidItem {
         // don't fight over the volume property.
         fadeInAnimation.stop();
         _abortSleepFade();
-        if (Plasmoid.configuration.fadeEnabled) {
+        if (Plasmoid.configuration.fadeEnabled && !streamKind.holdDirectAudio) {
             fadeOutAnimation.toValue = 0;
             fadeOutAnimation.target = playMusicOutput;
             fadeOutAnimation.from = playMusicOutput.volume;
@@ -5100,8 +5010,8 @@ PlasmoidItem {
         // Every road that starts something other than an audition (a station,
         // a local file, an episode, an alarm) has emptied _previewUrl by now.
         if (root._previewUrl === "") root._lastAudition = null;
-        // Station switch ends the instant recording of the previous station.
-        if (recording && !_recScheduled) recStop();
+        // Another station ends the instant recording; the same stream coming back, after an audition say, leaves it.
+        if (recording && !_recScheduled && recordingEngine._recUrl !== station.hostname) recStop();
         // Devices are selected — send the stream to them instead of (or in
         // multi-room mode, in addition to) decoding it locally. Local files
         // can't be cast (the devices can't reach file://), so those still
@@ -5116,7 +5026,7 @@ PlasmoidItem {
         }
         if (_castTargets.length > 0 && station.hostname && !root._podStarting
             && station.hostname.toString().indexOf("file://") !== 0) {
-            var castUrl = station.hostname.toString();
+            var castUrl = station.hostname.toString(); _castRow = { "address": _currentOrigUrl, "name": station.name || "" };
             // A local resume of the stream already on the devices (multi-room
             // toggle) must not restart them mid-song.
             if (castUrl !== _castCurrentUrl)
@@ -5160,13 +5070,12 @@ PlasmoidItem {
         root._tsPendingSeekUrl = "";
         if (!timeshift.sleeveKept(Date.now())) root.title = Plasmoid.title;
         root.currentStation = station.name || "";
+        root._icyRouteFrom = -1; root._icyInFlight = false;   // a new start waits for no earlier reader
         playMusic.stop();
         playMusic.source = "";
-        if (Plasmoid.configuration.fadeEnabled) {
-            playMusicOutput.volume = 0;
-        } else {
-            playMusicOutput.volume = targetVolume();
-        }
+        // A mute stands through a start nobody asked for. The listener's own Play and an alarm lift it.
+        const level = station.automated === true && root._ownMuted ? 0 : targetVolume();
+        playMusicOutput.volume = Plasmoid.configuration.fadeEnabled ? 0 : level;
         var tsUrl = (station.hostname || "").toString();
         var tsLocal = !root._podStarting && _castTargets.length === 0;
         var tsOgg = streamKind.start(tsLocal ? tsUrl : "", station.name || "", root._previewCodec);
@@ -5201,7 +5110,7 @@ PlasmoidItem {
         }
         if (Plasmoid.configuration.fadeEnabled) {
             fadeInAnimation.from = 0;
-            fadeInAnimation.to = targetVolume();
+            fadeInAnimation.to = level;
             // Same clamp as the fade-out: no negative durations from config.
             fadeInAnimation.duration = Math.max(0, Plasmoid.configuration.fadeDuration);
             fadeInAnimation.target = playMusicOutput;
@@ -5258,9 +5167,7 @@ PlasmoidItem {
 
     function getStreamInfo(streamUrl, metadata, pollTick) {
         if (root._stationPlaylist && pollTick !== true) return;
-        if (!streamUrl || streamUrl.toString() === "") {
-            return;
-        }
+        if (!streamUrl || streamUrl.toString() === "") return;
         // A poll aimed at the loopback tap goes to the station instead —
         // the tap seats one client and that seat is the player's.
         streamUrl = _icyStreamTarget(streamUrl);
@@ -5289,7 +5196,7 @@ PlasmoidItem {
         if (timeshift.titlesInBuffer(u)) {
             if (root._icyInFlight) return;
             root._icyInFlight = true;
-            executable.exec(root.bufferRate.titleCommand(timeshift.bufPath, root._icyUrlGen, nextSeq()));
+            executable.exec(root.bufferRate.titleCommand(timeshift.bufPath, root._icyUrlGen, nextSeq("title") % 64));
             return;
         }
         var safeFile = _icyUrlFile.replace(/'/g, "'\\''");
@@ -5324,7 +5231,7 @@ PlasmoidItem {
         // previous metadata is deliberately NOT passed either (same /proc
         // reason) — the exec handler drops an unchanged title anyway. The
         // ICYGEN tag lets the handler drop a since-switched station's late
-        // result; nextSeq keeps each poll a distinct command for the engine.
+        // result; the number after it goes round 0 to 63, a new name for each poll.
         // One reader at a time. The timer repeats regardless of whether the
         // last one came back, and a reader can sit on its 10 s connect
         // timeout or run to reader.py's own 20 s cap — so a stream that
@@ -5335,8 +5242,9 @@ PlasmoidItem {
         if (root._icyInFlight) return;
         var delay = hitMixClock.options(playMusic.position, Date.now());
         if (timeshift.shifted && hitMixClock.tap && !delay) { infoTimer.stop(); return; }
+        if (!root._stationPlaylist && !RetryLogic.takeTitleTurn(root._titleTurn, u, root._icyUrlGen, Date.now(), root.thrifty)) return;
         var cmd = "python3 '" + safeScript + "' '" + safeFile + "' ''" + delay + " # ICYGEN "
-                  + root._icyUrlGen + " " + nextSeq();
+                  + root._icyUrlGen + " " + nextSeq("title") % 64;
         root._icyAtTitle = root.title;
         root._icyInFlight = true;
         executable.exec(cmd);
@@ -5348,7 +5256,7 @@ PlasmoidItem {
 
     function trackArtistTitleKey() {
         // The lookup and its stale-result guard must identify the same recording.
-        return TrackLogic.normalizeQuery((root.trackArtist + " " + root.trackTitle).trim() || root.title, true);
+        return TrackLogic.normalizeQuery((root.trackArtist + " " + root._lookupTitle).trim() || root.title, true);
     }
 
     function parseTrackString(s) {
@@ -5427,15 +5335,11 @@ PlasmoidItem {
         // by a crashed session is never obeyed when the widget comes back.
         mprisCmdGate.arm(Date.now());
         var safeCmd = _mprisCmdFile.replace(/'/g, "'\\''");
-        // Create the cmd file EMPTY — a missing one makes inotifywait exit at once,
-        // and one left full by a crash beats the launcher's own truncate to the cat.
+        // Create the cmd file EMPTY — one left full by a crash beats the launcher's own truncate to the cat.
         executable.exec(": > '" + safeCmd + "'");
         executable.exec(mprisCmdGate.startLine(Qt.resolvedUrl("start-mpris.sh").toString().substring(7),
                                                _mprisStateFile, _mprisCmdFile));
         _mprisStarted = true;
-        // Prefer inotify-based waiting (0 spawns while idle); the probe response
-        // arrives via executable.onExited and starts the right mechanism.
-        executable.exec("command -v inotifywait >/dev/null 2>&1 && echo INOTIFY_YES || echo INOTIFY_NO");
         mprisStateDebounce.restart();
     }
 
@@ -5446,7 +5350,6 @@ PlasmoidItem {
         // the user just turned off.
         mprisDeferredStart.stop();
         if (!_mprisStarted) return;
-        mprisCmdPoll.stop();
         mprisStateDebounce.stop();
         mprisWatchRearm.stop();
         var safeState = _mprisStateFile.replace(/'/g, "'\\''");
@@ -5458,7 +5361,7 @@ PlasmoidItem {
         var safeLog = _mprisStateFile.replace("arp-mpris-state-", "arp-mpris-")
                                      .replace(/\.json$/, ".log").replace(/'/g, "'\\''");
         executable.exec("pkill -f 'mpris.py " + safeState + "'");
-        executable.exec("pkill -f 'inotifywait.*" + safeCmd + "'");
+        executable.exec("pkill -f 'head -n 1 .*" + safeCmd + "'");
         // The two URL files ride along: each holds the last stream or
         // enclosure address (observed live: an arp-icy-src file from the
         // previous day's session, still readable after the widget was gone).
@@ -5467,12 +5370,12 @@ PlasmoidItem {
         var safeIcy = _icyUrlFile.replace(/'/g, "'\\''");
         var safePodCfg = _podUrlFile.replace(/'/g, "'\\''");
         root._icyUrlFileFor = "";
-        executable.exec("rm -f '" + safeState + "' '" + safeCmd + "' '" + safeLog
+        executable.exec("rm -f '" + safeState + "' '" + safeCmd + "' '" + safeCmd + ".wake' '" + safeLog
                         + "' '" + safeIcy + "' '" + safePodCfg + "'");
         // Second pass for a daemon that slipped through the launcher's startup
         // debounce window and recreated its files after the sweep above.
         // ^python3 anchor: must never match this wrapper's own sh cmdline.
-        executable.exec("setsid sh -c 'sleep 2; pkill -f \"^python3 .*mpris.py " + safeState + "\"; rm -f \"" + safeState + "\" \"" + safeCmd + "\"' >/dev/null 2>&1 &");
+        executable.exec("setsid sh -c 'sleep 2; pkill -f \"^python3 .*mpris.py " + safeState + "\"; rm -f \"" + safeState + "\" \"" + safeCmd + "\" \"" + safeCmd + ".wake\"' >/dev/null 2>&1 &");
         _mprisStarted = false;
         _mprisStopAtMs = Date.now();
     }
@@ -5489,7 +5392,7 @@ PlasmoidItem {
         // Casting counts as playing: the local player is idle by design
         // while a device carries the stream, but to the desk's media keys
         // the music is very much on.
-        var status = TransportLogic.playbackStatus(isPlaying(), _casting, _tsPaused, timeshift.shifted, _pausedFile !== null);
+        var status = TransportLogic.playbackStatus(isOn(), _casting, _tsPaused, timeshift.shifted, _pausedFile !== null);
         var road = TransportLogic.skipRoad(_nowPlays, _pausedFile, playMusic.playbackState === MediaPlayer.PausedState, playMusic.seekable);
         var state = {
             status: status,
@@ -5509,7 +5412,8 @@ PlasmoidItem {
             // The podcast half of the bridge. Position is an ANCHOR, not a
             // stream: the daemon extrapolates from it while Playing, and a
             // jump (skip, chapter tap, an MPRIS seek) re-anchors it through
-            // the discontinuity watch beside the command reader.
+            // the discontinuity watch beside the command reader. So the same
+            // words written again still say something: the needle is HERE now.
             episode: _podPlayingKey !== "",
             positionMs: Math.max(0, Math.round(playMusic.position)),
             durationMs: _podPlayingKey !== "" && playMusic.duration > 0
@@ -5596,7 +5500,7 @@ PlasmoidItem {
                 else playlistEnd.start();
             }
             var raw = published ? published.artist + " - " + published.title : (parts[0] || "");
-            root.title = raw;
+            root.title = raw = TrackLogic.tidyTitle(raw); // stations pad titles with runs of blanks
             // StreamUrl reaches Image.source and MPRIS. Apply the same public
             // web URL check used for directory pictures and station logos.
             root._streamImage = published ? "" : FaviconLogic.webUrlOrEmpty(parts[1] || "");
@@ -5604,10 +5508,11 @@ PlasmoidItem {
             // Only free-text ICY needs a guess at the artist and song boundary.
             var parsed = published || parseTrackString(_preCleanTrack(raw));
             root.trackArtist = parsed.artist;
-            root.trackTitle = parsed.title;
+            root.trackTitle = published ? parsed.title : TrackLogic.songLine(raw, root.currentStation).title;
+            root._lookupTitle = parsed.title;
             // Only radio tracks go into the history (not local files)
             if (playMusic.source.toString().indexOf("file://") !== 0) {
-                _pushHistory(parsed.artist, parsed.title, root.currentStation);
+                _pushHistory(parsed.artist, root.trackTitle, root.currentStation);
             }
             // Track log sidecar for an INSTANT recording of this same
             // stream — the engine owns the shell; it only needs the stream
@@ -5663,6 +5568,7 @@ PlasmoidItem {
             root._playlistCover = "";
             root.trackArtist = "";
             root.trackTitle = "";
+            root._lookupTitle = "";
             // "No track metadata" is the NORMAL state for a local file —
             // its sidecar cover stays up for the whole track.
             if (playMusic.source.toString() !== root._localArtForSource)
@@ -5671,12 +5577,7 @@ PlasmoidItem {
         _mprisQueueWrite();
     }
 
-    onCurrentStationChanged: {
-        _mprisQueueWrite();
-        var e = _stationEntry();
-        _voteStatus = (e && _voteLockMap[e.hostname] !== undefined
-                       && Date.now() - _voteLockMap[e.hostname] < 600000) ? "voted" : "";
-    }
+    onCurrentStationChanged: _mprisQueueWrite()
     onTrackArtUrlChanged: _mprisQueueWrite()
 
     Plasmoid.backgroundHints: PlasmaCore.Types.DefaultBackground | PlasmaCore.Types.ConfigurableBackground
@@ -5697,7 +5598,11 @@ PlasmoidItem {
         // Seed the Bluetooth-arrival watcher with the world as it already
         // is — a speaker mid-song through a widget restart is not "new".
         _btCapNewArrivals();
+        // Update retired default IDs before the settings pages take their snapshots.
+        const updated = DoorLogic.updatedDirectoryRecords(Plasmoid.configuration.servers);
+        if (updated !== Plasmoid.configuration.servers) Plasmoid.configuration.servers = updated;
         reloadStationsModel();
+        _markLastStation();
         _loadHistory();
         _loadLiked();
         _loadRecSchedules();
@@ -5713,7 +5618,7 @@ PlasmoidItem {
         _schedApplyTzChange(Date.now());
         alarmEngine._alarmArmInhibit();
         syncFavicons();
-        favBackfillTimer.restart();
+        logoBackfill.settle();
         playMusicOutput.volume = targetVolume();
         _mprisStart();
         castProbe();
@@ -5733,9 +5638,9 @@ PlasmoidItem {
         _loadPodUpNext();
         _loadPodSpeeds();
         _loadPodPlayed();
+        podcastEngine.restoreEpisodeHistory();
         _applyAudioOutputDevice();
         recordingEngine.start();
-
     }
 
     Component.onDestruction: {
@@ -5782,7 +5687,9 @@ PlasmoidItem {
             // The relay already owns a buffer. Re-arming it from its local
             // tap would close that very tap under the player.
             if (timeshift.relay && !timeshift.hlsRelay) return;
-            if (timeshift.hlsRelay && StreamLogic.needsHlsRelay(timeshift.streamUrl)) return;
+            // What this tap has played is off the disk: the station starts over with a buffer that keeps it.
+            const anew = timeshift.forgets && Plasmoid.configuration.timeshiftEnabled === true;
+            if (!anew && timeshift.hlsRelay && timeshift.wantsHlsRelay(timeshift.streamUrl) && !root._tsPaused && (!timeshift.shifted || root.isPlaying())) return;
             if (Plasmoid.configuration.timeshiftEnabled === true) {
                 // Start capturing the station already playing.
                 var src = playMusic.source.toString();
@@ -5790,7 +5697,8 @@ PlasmoidItem {
                     && root._previewUrl === "" && root._podPlayingKey === ""
                     && _castTargets.length === 0) {
                     if (_orderLapsed()) return;
-                    if (timeshift.wantsHlsRelay(src)) timeshift.armRelay(src, root.currentStation, Date.now(), false, false);
+                    if (anew) tsPlayLive(timeshift.streamUrl);
+                    else if (timeshift.wantsHlsRelay(src)) timeshift.armRelay(src, root.currentStation, Date.now(), false, false);
                     else timeshift.armForStation(src, root.currentStation, Date.now());
                 }
                 return;
@@ -5802,36 +5710,50 @@ PlasmoidItem {
             _tsSessionOver();
         }
         function onServersChanged() {
-            // A reorder only changes positions, never the set of stations —
-            // stopping playback for it would punish the user for tidying
-            // their list. Everything else (add/remove/edit) reloads as before.
+            // A deleted station stops on the devices as Stop would have it; a hidden or edited one plays on.
+            const cast = CastLogic.carriedRow(_casting && !_previewUrl ? _castRow : null, _stationNameByHost, Plasmoid.configuration.servers);
+            if (cast) { _castRow = cast.station; if (cast.gone) { if (!_lookingUp) _orderSpent(); _castStopAll(); _castEnd(); } }
+            // Reorders and edits unrelated to the current player keep its connection.
             if (root._reorderKeepPlaying) {
                 root._reorderKeepPlaying = false;
                 reloadStationsModel(true);
             } else {
-                var wasAudible = isPlaying(); playMusic.stop();
-                reloadStationsModel();
+                // The station on the air stays when Apply left its row: then
+                // nothing is silenced, and it counts as listed below.
+                const kept = TransportLogic.stationAfterSave({
+                    "saved": Plasmoid.configuration.servers, "address": _currentOrigUrl, "name": currentStation,
+                    "was": stationsModel.get(lastPlay), "index": lastPlay, "sole": _stationNameByHost[_currentOrigUrl], "pending": _wantsPlaying ? _lookingUp : "",
+                    "preview": _previewUrl !== "", "tone": playMusic.source.toString() === _alarmToneUrl.toString(), "popup": _popupWrite });
+                var wasAudible = !kept.keeps && isPlaying(); if (!kept.keeps) playMusic.stop();
+                reloadStationsModel(kept.keeps);
+                _markLastStation();
+                if (kept.row >= 0) {
+                    lastPlay = kept.row;
+                    const row = stationsModel.get(kept.row);
+                    if (currentStation !== "") { currentStation = row.name; currentStationFavicon = row.favicon || ""; }
+                }
                 // A stop is a stop when the listener HEARD it stop: an edit made
                 // while the music played takes the order with it, or a blip hours
                 // later restarts a station believed off. A write that silenced
                 // nothing leaves the order alone — a dead row tidied away beside a
                 // recovering stream must not cancel the recovery under way.
                 // The relay goes with the order: left armed, it re-armed at its writer's cap an hour on and played by itself.
-                var listed = false;
+                var listed = kept.keeps;
                 for (var si = 0; si < stationsModel.count && !listed; si++) listed = stationsModel.get(si).hostname === root._currentOrigUrl;
                 if (wasAudible || !listed) { root._wantsPlaying = false; _tsSessionOver(); }
             }
-            syncFavicons();
+            // The logo lookups write while still asking and sync when done.
+            if (!logoBackfill.storing) syncFavicons();
             // A just-added station may have arrived without a favicon —
             // give the backfill a look. Loop-safe: the backfill's own
             // write finds every hostname already in the tried-map.
-            favBackfillTimer.restart();
+            logoBackfill.listChanged();
         }
         function onFavoritesChanged() {
             favoriteNames = parseFavorites(Plasmoid.configuration.favorites);
         }
         function onDefaultVolumeChanged() {
-            if (!isPlaying()) {
+            if (!isPlaying() && _pendingUserVolumePct < 0) {   // a gesture waiting to be saved is newer than the file
                 playMusicOutput.volume = targetVolume();
             }
         }
@@ -5891,7 +5813,7 @@ PlasmoidItem {
     readonly property bool thrifty: Plasmoid.configuration.saveOnBattery !== false
                                     && (onBattery || powerSaverProfile)
 
-    P5Support.DataSource {
+    CommandRunner {
         id: executable
 
         signal exited(string cmd, int exitCode, int exitStatus, string stdout, string stderr)
@@ -5901,17 +5823,11 @@ PlasmoidItem {
                 connectSource(cmd);
         }
 
-        engine: "executable"
-        connectedSources: []
         onNewData: function(sourceName, data) {
             const exitCode = data["exit code"];
             const exitStatus = data["exit status"];
             const stdout = data["stdout"];
             const stderr = data["stderr"];
-            // Disconnect BEFORE emitting: a handler that re-issues the same
-            // command (the BT list refresh does) would otherwise hit the
-            // still-connected source and silently never run.
-            disconnectSource(sourceName);
             exited(sourceName, exitCode, exitStatus, stdout, stderr);
         }
     }
@@ -5952,10 +5868,9 @@ PlasmoidItem {
             if (cmd.indexOf(": MPRIS_START;") === 0) {
                 if (exitCode !== 0) {
                     console.warn("[ARP] MPRIS daemon failed to start (exit " + exitCode + "): " + (stderr || "").trim());
-                    mprisCmdPoll.stop();
                     mprisStateDebounce.stop();
                     _mprisStarted = false;
-                }
+                } else mprisCmdReader.watchNow();   // the launcher has made the pipe to wait on
                 return;
             }
             // The title-reader's URL file: the flag that says "this station's
@@ -6083,6 +5998,8 @@ PlasmoidItem {
                 return;
             }
             if (cmd.indexOf(": CAST_PLAY;") === 0) { root._castAnswer(cmd, stdout); return; }
+            var sleepReply = /^: CAST_SLEEP ([0-9]+);/.exec(cmd);
+            if (sleepReply) { castPlayback.answer(Number(sleepReply[1]), exitCode === 0 ? stdout : ""); return; }
             // Balance adoption: the device told us its current level; its
             // ratio to the master becomes the stored balance — unless the
             // user set one by hand while this was in flight.
@@ -6329,18 +6246,6 @@ PlasmoidItem {
                 btList();
                 return;
             }
-            // Orphan sweep done — only NOW may a due schedule resume: both
-            // shells work the same pid file, and a resume racing the sweep
-            // used to get its fresh ffmpeg shot as "the orphan".
-            // inotifywait availability probe (for the MPRIS command channel)
-            if (cmd.indexOf("command -v inotifywait") === 0) {
-                root._hasInotify = (stdout || "").indexOf("INOTIFY_YES") !== -1;
-                if (_mprisStarted) {
-                    if (root._hasInotify) mprisCmdReader.watchNow();
-                    else mprisCmdPoll.start();
-                }
-                return;
-            }
             // AI title-cleanup response → start the download
             if (cmd.indexOf(": AI_CLEAN;") === 0) {
                 var cleaned = (stdout || "").split("\n")[0].trim()
@@ -6365,6 +6270,8 @@ PlasmoidItem {
             }
             // Favicon disk-cache results (instant list + background sync)
             if (cmd.indexOf(": FAV_LIST;") === 0 || cmd.indexOf(": FAV_SYNC;") === 0) {
+                // The next of its kind goes out whatever this one answered.
+                executable.exec(_favQueue[cmd.indexOf(": FAV_SYNC;") === 0 ? 1 : 0].shift());
                 var favOut = stdout || "";
                 if (favOut.indexOf("__NO_CURL__") !== -1 || favOut.indexOf("__NO_FILE__") !== -1) return;
                 var favLines = favOut.split("\n");
@@ -6390,7 +6297,8 @@ PlasmoidItem {
                 if (favUpdated !== null) _favMap = favUpdated;
                 try {
                     const rows = JSON.parse(Plasmoid.configuration.servers);
-                    if (FaviconLogic.useCachedStationLogos(rows, available, _favBroken)) _listWrite(rows, true);
+                    if (FaviconLogic.useCachedStationLogos(rows, available, _favBroken, root._showStationLogo))
+                        _listWrite(rows, true);
                 } catch (e) {}
                 return;
             }
@@ -6519,22 +6427,25 @@ PlasmoidItem {
                 return;
             }
             if (cmd.indexOf("reader.py") < 0) return;
+            // A relayed player's upstream station owns the reply.
+            var queryUrl = _icyStreamTarget(playMusic.source);
             // Match the generation because the station URL stays off argv.
             var gm = cmd.match(/# ICYGEN (\d+)/);
-            if (gm && parseInt(gm[1], 10) !== root._icyUrlGen) {
+            if (gm && !TitlePollLogic.answers(parseInt(gm[1], 10), root._icyUrlGen, root._icyRouteFrom,
+                                              root._icyQueryUrl === queryUrl)) {
+                // A reader kept over a change of road has come back: of use or not, it is waited for no longer.
+                if (root._icyRouteFrom >= 0 && parseInt(gm[1], 10) >= root._icyRouteFrom) root._icyInFlight = false;
                 return; // stale result — the station has been switched
             }
             // Only this generation owns its pending read. A previous one may
             // finish after the next one starts. Clear the guard before any other
             // exit from this handler.
             root._icyInFlight = false;
-            // A relayed player's upstream station owns the reply.
-            var queryUrl = _icyStreamTarget(playMusic.source);
             // Strip only trailing newlines — .trim() would eat the protocol TAB
             // when the StreamUrl part is empty ("Title\t\n") and break '::' titles.
             var formattedText = RetryLogic.icyAnswer((stdout || "").replace(/[\r\n]+$/, ""), root._icyTitled === queryUrl);
             if (cmd.indexOf(" --oggbuf-info ") !== -1) formattedText = root.bufferRate.readInfo(cmd, formattedText);
-            if (!isPlaying()) {
+            if (!isPlaying() && !root._routeChange()) {
                 // An in-flight reader landing on a timeshift park must not
                 // wipe the parked sentence off the header.
                 if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now())) {
@@ -6580,19 +6491,7 @@ PlasmoidItem {
                 // /proc), so an unchanged title arrives every poll — dropped here.
                 if (formattedText.length > 0) { timeshift.liveTitleSeen(); root._icyTitled = queryUrl; }
                 if (formattedText !== root.metadata) root.metadata = formattedText;
-            } else if (root.currentStation !== "" && root.trackTitle === "") {
-                root._icyEmptyCount += 1;
-                if (root._icyEmptyCount >= 6) {
-                    // The server gives no usable title (UA filter, placeholder,
-                    // etc.) — treat it like __NO_ICY__ so we don't poll forever.
-                    root._noIcySource = queryUrl;
-                    infoTimer.stop();
-                    fastRetryTimer.stop();
-                    noIcyRecheck.restart();
-                } else {
-                    fastRetryTimer.restart();
-                }
-            }
+            } else namePoll.blank(queryUrl, cmd.indexOf(" --oggbuf") !== -1);
         }
         target: executable
     }
@@ -6612,13 +6511,15 @@ PlasmoidItem {
                 artworkEngine.artClear();
             }
             root._castFailedName = "";   // the player was given something else: a device's refusal was about the attempt before
+            root._icyRouteFrom = TitlePollLogic.routeFrom(root._icyRouteFrom, root._icyUrlGen, root._routeChange());
             root._icyUrlGen++;
             var src = playMusic.source.toString();
             if (timeshift.shifted && hitMixClock.tap && src !== timeshift.relayUrl) root.metadata = "";
             hitMixClock.open(src && _icyStreamTarget(src), src && timeshift.relay && src === timeshift.relayUrl ? timeshift.bufPath : "", Date.now());
             root._stationPlaylist = false;
             root._icyUrlFileFor = "";
-            root._icyInFlight = false;
+            // A change of road keeps the reader already out: a second one would be a second connection.
+            if (root._icyRouteFrom < 0) root._icyInFlight = false;
         }
 
         onErrorOccurred: {
@@ -6632,7 +6533,7 @@ PlasmoidItem {
             // heal ladder's — healing 127.0.0.1 would be a dead end.
             if (timeshift.relay && timeshift.relayUrl !== ""
                 && playMusic.source.toString() === timeshift.relayUrl) {
-                if (timeshift.relayPlaybackFell(Date.now(), playMusic.position)) return;
+                if (timeshift.relayPlaybackFell(Date.now(), playMusic.position, false, playMusic.playbackState === MediaPlayer.PausedState)) return;
             }
             // Nor is a list of the sliding buffer: the engine leaves it for the broadcast and the single file.
             if (playMusic.source.toString() === "file://" + timeshift.bufPath && timeshift.listPlaybackFell(Date.now())) return;
@@ -6650,19 +6551,19 @@ PlasmoidItem {
                 // everything (the bookmark survives, the row's next tap
                 // retries) — both continue with the queue, then the show.
                 var deadFile = root._podFileOfUrl(pfSrc);
+                if (deadFile !== "") podcastEngine.markBroken(deadKey, deadFeed);
                 podcastEngine.clearPlaying();
                 if (deadFile !== "")
                     podcastEngine.requestGoneCheck(deadFile);
-                if (root._pausedFile === null && root._podPlayUpNextHead()) return;
+                if (root._pausedFile === null && root._podPlayUpNextHead(true, deadKey)) return;
                 if (root._pausedFile === null && Plasmoid.configuration.podcastContinuous !== false && deadFeed) {
-                    var aliveNext = PodcastLogic.nextUnplayed(root._podDownloads, deadFeed,
-                                                             root._podPlayed, deadKey);
+                    var aliveNext = podcastEngine.continueFile(deadFeed, deadKey);
                     if (aliveNext !== "") {
                         var anm = root._podDownloads[aliveNext];
                         Qt.callLater(function() {
                             root.playPodcastEpisode(root._podFileUrl(aliveNext),
                                 anm.title || aliveNext, anm.key || "",
-                                anm.show || "", anm.art || "", anm.feed || "");
+                                anm.show || "", anm.art || "", anm.feed || "", true);
                         });
                         return;
                     }
@@ -6678,9 +6579,6 @@ PlasmoidItem {
             errorTimer.restart();
             infoTimer.stop();
             _mprisQueueWrite();
-            // Auto-bitrate fallback: if the URL we're playing is an auto-upgrade
-            // (different from the user's configured URL), the upgrade just failed.
-            // Negative-cache it and retry with the original URL.
             if (root._healPendingUrl !== ""
                 && _icyStreamTarget(playMusic.source) === root._healPendingUrl) {
                 // The auditioned replacement is dead too — next rung of the
@@ -6690,25 +6588,8 @@ PlasmoidItem {
                 root._healAdvance();
                 return;
             }
-            if (root._currentUnwrappedUrl !== ""
-                && root._currentResolvedUrl !== ""
-                && root._currentUnwrappedUrl !== root._currentResolvedUrl
-                && playMusic.source.toString() === root._currentResolvedUrl) {
-                // Fall back to the UNWRAPPED stream, never to the configured
-                // url: for a .pls/.m3u station those differ even without an
-                // upgrade, and the old orig-comparison fired here on every
-                // wrapper station's death — handing the raw wrapper to the
-                // player (a guaranteed second error) and poisoning the
-                // bitrate cache under a key the resolver never reads.
-                _bitrateCachePut(root._currentUnwrappedUrl, root._currentUnwrappedUrl);
-                console.log("[ARP] auto-bitrate fallback: " + _hostOf(root._currentResolvedUrl)
-                            + " failed, retrying with " + _hostOf(root._currentUnwrappedUrl));
-                bitrateFallbackTimer.fallbackUrl = root._currentUnwrappedUrl;
-                // Mark as already-downgraded so a second error on the original
-                // URL won't re-enter this branch.
-                root._currentResolvedUrl = root._currentUnwrappedUrl;
-                bitrateFallbackTimer.restart();
-            } else if (root._previewUrl !== "") {
+            if (_retryLowerBitrate(playMusic.source.toString())) return;
+            if (root._previewUrl !== "") {
                 // A preview from the directory died — the ladder: current
                 // address by identity, the row's raw url, then honesty.
                 _previewRetryByIdentity();
@@ -6723,14 +6604,14 @@ PlasmoidItem {
         onPlayingChanged: {
             root._castFailedName = "";   // and it is kept only over silence here: the player starting ends it
             if (hitMixClock.tap && (root._tsPaused || timeshift.shifted)) {
-                root._icyUrlGen++; root._icyInFlight = false;
+                root._icyUrlGen++; root._icyInFlight = false; root._icyRouteFrom = -1;
                 if (isPlaying() && hitMixClock.options(playMusic.position, Date.now())) infoTimer.restart();
             }
             if (isPlaying() && Plasmoid.configuration.autoSwitchToPlaying === true && root.view !== 1 && !timeshift.partTurned(Date.now()))
                 autoPlayingTimer.restart();
             if (!isPlaying() && root._pausedFile === null) {
                 // Parking, reopening the buffer or the end of a part on the tap preserves the listener's song.
-                if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now()) && !timeshift.partEnds(Date.now())) root.metadata = "";
+                if (!root._tsPaused && !timeshift.shifted && !timeshift.sleeveKept(Date.now()) && !timeshift.partEnds(Date.now()) && !root._routeChange()) root.metadata = "";
                 infoTimer.stop();
             }
             _mprisQueueWrite();
@@ -6745,7 +6626,7 @@ PlasmoidItem {
             if (!isPlaying()) return;
             var t = metaData.value(MediaMetaData.Title);
             if (t === undefined || t === null) return;
-            var cleaned = String(t).replace(/\t/g, " ").trim();
+            var cleaned = TrackLogic.tidyTitle(t);
             if (!cleaned && root._qtMetaWorks && !root._stationPlaylist && !timeshift.shifted && !root._tsPaused)
                 root.metadata = "";
             var ph = ["", "-", "--", "unknown", "n/a", "none", "null"];
@@ -6764,6 +6645,14 @@ PlasmoidItem {
             root.metadata = RetryLogic.qtTitleRecord(root.metadata, root.title, cleaned);
         }
         onPositionChanged: {
+            if (playMusic.position > 0) podcastEngine.upNextHeard(playMusic.source);
+            if (root._checkStationProgress && playMusic.position >= 2000 && isPlaying()
+                && root._wantsPlaying && !root._casting && !root._previewUrl && !root._alarmStandingOrder
+                && !root._healPendingUrl && !timeshift.shifted && !root._tsPaused
+                && root._currentOrigUrl) {
+                root._checkStationProgress = false;
+                stationCare.heard(root.currentStation, root._currentOrigUrl);
+            }
             if (hitMixClock.songEnd >= 0 && playMusic.position >= hitMixClock.songEnd && isPlaying()) {
                 hitMixClock.finishSong(); getStreamInfo(playMusic.source, "", true);
             }
@@ -6782,51 +6671,8 @@ PlasmoidItem {
                 || playMusic.mediaStatus === MediaPlayer.BufferingMedia)
                 connectWatchdog.stop();
             if (playMusic.mediaStatus === MediaPlayer.BufferedMedia) {
-                // The saved address itself buffered: whatever was seen of
-                // its death is over. A heal candidate buffering proves nothing.
-                if (root._healPendingUrl === "" && root._healBackupFor === "") delete root._healDeadSince[root._currentOrigUrl];
-                root._healRetryAttempts = 0;
-                healRetryTimer.stop();
-                root._orderQuietSince = 0;
-                root._orderHeardAt = Date.now();
-            }
-            if (playMusic.mediaStatus === MediaPlayer.BufferedMedia && !root._favSyncedOnPlay) {
-                root._favSyncedOnPlay = true;
-                syncFavicons();
-            }
-            // Playback REALLY started — worth an anonymous click for the
-            // station's catalog ranking (not on the play button; a stream
-            // that never buffers earned nothing).
-            if (playMusic.mediaStatus === MediaPlayer.BufferedMedia && isPlaying()
-                && playMusic.source.toString().indexOf("file://") !== 0) {
-                _maybeSendClick();
-            }
-            // A healed address proves itself by actually buffering — only
-            // then is it saved over the dead one.
-            if (playMusic.mediaStatus === MediaPlayer.BufferedMedia
-                && root._healPendingUrl !== ""
-                && _icyStreamTarget(playMusic.source) === root._healPendingUrl) {
-                _healCommit();
-            }
-            // A real buffer clears the stall count on EVERY stream, not just
-            // the ICY-reader ones: a stream whose titles arrive via Qt
-            // metadata used to keep its stall count across fully recovered
-            // stall episodes, and on the fourth independent hiccup of the
-            // session a perfectly healthy stream was declared dead and shipped
-            // to the heal road (which can even repoint the saved address).
-            if (playMusic.mediaStatus === MediaPlayer.BufferedMedia && isPlaying()
-                && playMusic.source.toString().indexOf("file://") !== 0) {
-                root._stallAttempts = 0;
-            }
-            if (playMusic.mediaStatus === MediaPlayer.BufferedMedia && isPlaying() && !isError && !root._qtMetaWorks
-                && (!timeshift.shifted || hitMixClock.tap) && playMusic.source.toString().indexOf("file://") !== 0
-                // A streamed podcast episode gets no ICY polling (see getStreamInfo).
-                && playMusic.source.toString() !== root._podPlayingUrl) {
-                getStreamInfo(playMusic.source, root.metadata);
-                // NB: compare the URL, not truthiness — the bitrate fallback swaps
-                // the source without startWithFade, and the old pin must not
-                // silence the new stream forever.
-                if (!infoTimer.running && root._noIcySource !== _icyStreamTarget(playMusic.source)) infoTimer.start();
+                root._outageOver();
+                root._stationPlays();
             }
             if (playMusic.mediaStatus === MediaPlayer.EndOfMedia
                 || playMusic.mediaStatus === MediaPlayer.InvalidMedia
@@ -6862,7 +6708,7 @@ PlasmoidItem {
                 // the problem and the ordinary heal road below takes over.
                 if (timeshift.relay && timeshift.relayUrl !== ""
                     && endedSrc === timeshift.relayUrl) {
-                    if (timeshift.relayPlaybackFell(Date.now(), playMusic.position)) return;
+                    if (timeshift.relayPlaybackFell(Date.now(), playMusic.position, false, playMusic.playbackState === MediaPlayer.PausedState)) return;
                 }
                 // The PODCAST identity wins over the scheme: a streamed
                 // episode (played straight off its enclosure URL, no
@@ -6892,12 +6738,7 @@ PlasmoidItem {
                     if (podCut) {
                         var cutSec = Math.round(playMusic.position / 1000);
                         if (cutSec > 8 && endedKey) {
-                            root._podPositions[endedKey] = {
-                                "sec": cutSec,
-                                "dur": Math.round(podDur / 1000),
-                                "at": Date.now()
-                            };
-                            root._podPosRev++;
+                            podcastEngine.rememberPosition(endedKey, endedFeed, cutSec, Math.round(podDur / 1000));
                             podPositionsPersist.restart();
                         }
                         podcastEngine.clearPlaying();
@@ -6907,29 +6748,36 @@ PlasmoidItem {
                         root.title = Plasmoid.title;
                         return;
                     }
-                    root.markEpisodePlayed(endedKey);
+                    root.markEpisodePlayed(endedKey, endedFeed);
                     podcastEngine.clearPlaying();
                     // What plays next, in order of the listener's own word:
                     // the Up-next queue first (their explicit picks, across
                     // shows), then continuous listening — oldest unheard
                     // DOWNLOAD of the same show. Nothing at all inside a stop's
                     // fade: that end is the Stop's doing, not a cue to play on.
-                    if (!fadeOutAnimation.running && root._pausedFile === null && !root._podPlayUpNextHead()
+                    if (!fadeOutAnimation.running && root._pausedFile === null && !root._podPlayUpNextHead(true)
                         && Plasmoid.configuration.podcastContinuous !== false
                         && endedFeed) {
-                        var nextFile = PodcastLogic.nextUnplayed(
-                            root._podDownloads, endedFeed, root._podPlayed, endedKey);
+                        var nextFile = podcastEngine.continueFile(endedFeed, endedKey);
                         if (nextFile !== "") {
                             var nm = root._podDownloads[nextFile];
                             Qt.callLater(function() {
                                 root.playPodcastEpisode(root._podFileUrl(nextFile),
                                     nm.title || nextFile, nm.key || "",
-                                    nm.show || "", nm.art || "", nm.feed || "");
+                                    nm.show || "", nm.art || "", nm.feed || "", true);
                             });
                         }
                     }
                 }
                 playMusic.source = "";
+                // An audition has no standing order to heal by. Its own ladder
+                // asks for the station by the name it still has here.
+                if (wasStream && root._previewUrl !== "" && !root._casting) {
+                    isError = true;
+                    errorTimer.restart();
+                    root._previewRetryByIdentity();
+                    return;
+                }
                 root.title = Plasmoid.title;
                 root.currentStation = "";
                 root.currentStationFavicon = "";
@@ -6942,7 +6790,11 @@ PlasmoidItem {
         }
 
         // What leaves the player: the listener's level times the station's factor (Loudness.qml). Bound here, and written by nobody.
-        audioOutput: AudioOutput { id: playMusicSink; volume: playMusicOutput.volume * loudness.gain }
+        audioOutput: AudioOutput {
+            id: playMusicSink
+            muted: streamKind.holdDirectAudio
+            volume: playMusicOutput.volume * loudness.gain
+        }
     }
     // The listener's own level, under the name every road reads and writes: the slider, the wheel, MPRIS, the fades, a device's master.
     // The station's factor is not in it, so none of them shows it, saves it or sends it on.
@@ -7216,28 +7068,53 @@ PlasmoidItem {
         }
     }
 
+    // Both an error and a connection timeout can end an automatic upgrade.
+    // Retry the stream inside the playlist once, using the same cache key as the resolver.
+    function _retryLowerBitrate(src) {
+        var original = root._currentUnwrappedUrl;
+        if (!original || !src || StreamLogic.savedSpelling(src, root._currentResolvedUrl) !== root._currentResolvedUrl
+                || StreamLogic.savedSpelling(src, original) === original) return false;
+        _bitrateCachePut(original, original);
+        console.log("[ARP] auto-bitrate fallback: " + _hostOf(src) + " failed, retrying with " + _hostOf(original));
+        bitrateFallbackTimer.fallbackUrl = original;
+        root._currentResolvedUrl = original;
+        bitrateFallbackTimer.restart();
+        return true;
+    }
+
     // A stream one of the watches found dead is stopped, shown as an error and sent down the road its
     // kind has. A heal's AUDITION advances the ladder directly — healTimer would re-enter _tryHealStation
     // and bounce off its own 10-min lock. A PREVIEW takes the identity road: healTimer's road ends at
     // _tryHealStation's preview guard, a silent dead end with the listener left staring at stopped
-    // audio. Everything else heals the list station.
+    // audio. Everything else heals the list station: after the heal timer's beat, or at once when the
+    // player's own error came before the verdict. Each of those errors has been through the bitrate
+    // fallback already, so the beat waits for nothing, and the saved address was knocked on 2.5 s into
+    // a silence that had begun before the verdict (bench, 2026-12-14).
     function _streamDied() {
         if (_retrySavedDoor()) return;
+        var loadingUrl = playMusic.mediaStatus === MediaPlayer.LoadingMedia ? _icyStreamTarget(playMusic.source) : "";
         var audition = root._healPendingUrl !== "" && _icyStreamTarget(playMusic.source) === root._healPendingUrl;
+        var erred = standWatch.erred;
         playMusic.stop();
+        if (loadingUrl) { playMusic.source = ""; if (timeshift.hlsRelay) timeshift.dropSilentTap(); }   // its writer's end would start the station again
         isError = true;
         errorTimer.restart();
         if (audition) {
             root._healClearPending();
             root._healAdvance();
+        } else if (loadingUrl && _retryLowerBitrate(loadingUrl)) {
+            return;
         } else if (root._previewUrl !== "") {
             _previewRetryByIdentity();
+        } else if (erred) {
+            healTimer.stop();
+            Qt.callLater(root._tryHealStation);
         } else {
             healTimer.restart();
         }
     }
     // The third watch: a live stream whose position stands while the player says it plays (StandLogic.js).
-    StandWatch { id: standWatch; app: root; engine: timeshift; player: playMusic }
+    StandWatch { id: standWatch; app: root; engine: timeshift; player: playMusic; kind: streamKind }
     HitMixClock { id: hitMixClock; app: root }
 
     // The wedge has a face no watchdog above ever sees: mediaStatus says
@@ -7252,13 +7129,27 @@ PlasmoidItem {
         running: false
         repeat: false
         interval: 6000
+        readonly property int startupLimit: StandLogic.STARTUP_MS
+        readonly property real startupPosition: playMusic.playing ? Math.min(playMusic.position, startupLimit) : -1
+        // Count six seconds from playback or its last movement. A slow
+        // connection can leave a healthy player below the limit at six seconds.
+        onStartupPositionChanged: {
+            if (!running || startupPosition < 0) return;
+            if (startupPosition >= startupLimit) stop();
+            else restart();
+        }
         onTriggered: {
+            // The connection watchdog owns the deadline while Qt opens the socket.
+            if (connectWatchdog.running && playMusic.mediaStatus === MediaPlayer.LoadingMedia) {
+                restart();
+                return;
+            }
             if (!isPlaying() || isError) return;
             var src = playMusic.source.toString();
             if (src === "" || src.indexOf("http") !== 0) return;
             if (timeshift.relay || (timeshift.relayUrl !== "" && src === timeshift.relayUrl)) return;
             if (root._podPlayingKey !== "" || root._podStarting || _castTargets.length !== 0) return;
-            if (playMusic.position >= 1500) return;
+            if (playMusic.position >= startupLimit) return;
             if (playMusic.mediaStatus !== MediaPlayer.BufferedMedia
                 && playMusic.mediaStatus !== MediaPlayer.BufferingMedia) return;
             if (!TimeshiftLogic.canTimeshift(src)) return;
@@ -7275,7 +7166,7 @@ PlasmoidItem {
         running: false
         repeat: false
         // Exponential backoff: 15s, 30s, 60s, 120s, 240s, capped at 5 min.
-        // Counter is reset to 0 in onMediaStatusChanged once playback buffers.
+        // _outageOver() clears the counter: a filled buffer, or ten unbroken seconds.
         interval: Math.min(300000, 15000 * Math.pow(2, root._stallAttempts))
         onTriggered: {
             // A parked station is not stalling, it is waiting for the listener
@@ -7292,12 +7183,8 @@ PlasmoidItem {
                 && playMusic.source.toString() === root._podPlayingUrl) {
                 var stSec = Math.round(playMusic.position / 1000);
                 if (stSec > 8) {
-                    root._podPositions[root._podPlayingKey] = {
-                        "sec": stSec,
-                        "dur": Math.round(playMusic.duration / 1000),
-                        "at": Date.now()
-                    };
-                    root._podPosRev++;
+                    podcastEngine.rememberPosition(root._podPlayingKey, root._currentEpisodeFeed,
+                                                   stSec, Math.round(playMusic.duration / 1000));
                     podPositionsPersist.restart();
                 }
                 root._podPendingSeekUrl = playMusic.source.toString();
@@ -7350,12 +7237,14 @@ PlasmoidItem {
         onTriggered: {
             var src = playMusic.source.toString();
             if (src === "" || src.indexOf("file://") === 0) return;
-            if (fadeOutAnimation.running) return;
+            if (fadeOutAnimation.running || root._tsPaused || root._pausedFile !== null) return;
             if (playMusic.mediaStatus === MediaPlayer.BufferedMedia
                 || playMusic.mediaStatus === MediaPlayer.BufferingMedia) return;
-            if (!isPlaying()) return;
+            // Qt FFmpeg stays stopped while opening a stream. Only clearing
+            // the source cancels that open before the next attempt.
+            if (!isPlaying() && playMusic.mediaStatus !== MediaPlayer.LoadingMedia) return;
             console.log("[ARP] connect watchdog: no data after "
-                        + Math.round(interval / 1000) + " s from " + src);
+                        + Math.round(interval / 1000) + " s from " + _hostOf(src));
             // A starving PODCAST stream stops honestly where it stood —
             // the bookmark survives (the stamp timer wrote it), the row's
             // next tap resumes, and no station road gets to touch it.
@@ -7364,6 +7253,7 @@ PlasmoidItem {
             if (root._podPlayingKey !== ""
                 && playMusic.source.toString() === root._podPlayingUrl) {
                 playMusic.stop();
+                playMusic.source = "";
                 podcastEngine.clearPlaying();
                 isError = true;
                 errorTimer.restart();
@@ -7430,47 +7320,14 @@ PlasmoidItem {
         }
     }
 
-    Timer {
-        id: infoTimer
-        interval: RetryLogic.titlePollInterval(root._stationPlaylist, root.thrifty, root.trackTitle === "")
-        repeat: true
-        triggeredOnStart: false
-        onTriggered: {
-            if (!isPlaying() || isError) return;
-            if (root._qtMetaWorks || (root._noIcySource && root._noIcySource === _icyStreamTarget(playMusic.source))) {
-                infoTimer.stop();
-                return;
-            }
-            getStreamInfo(playMusic.source, root.metadata, true);
-        }
-    }
+    // "The station plays" and "the outage is over", read off the clock for streams that never fill the buffer.
+    PlayProof { id: playProof; app: root; engine: timeshift; player: playMusic }
 
-    // Six blank polls pin a station as "no titles"; a blank start (an ad) is no verdict for the evening — issue #10's pin. Lifted every 5 min.
-    Timer {
-        id: noIcyRecheck
-        interval: 5 * 60 * 1000
-        repeat: false
-        onTriggered: {
-            if (!isPlaying() || isError || root._qtMetaWorks) return;
-            if (root._noIcySource !== _icyStreamTarget(playMusic.source)) return;
-            root._noIcySource = "";
-            root._icyEmptyCount = 3;
-            infoTimer.start();
-            getStreamInfo(playMusic.source, root.metadata);
-        }
-    }
-
-    Timer {
-        id: fastRetryTimer
-        interval: 2000
-        repeat: false
-        running: false
-        onTriggered: {
-            if (isPlaying() && !isError) {
-                getStreamInfo(playMusic.source, root.metadata);
-            }
-        }
-    }
+    // The song name's timers and its early question.
+    NamePoll { id: namePoll; app: root; engine: timeshift; clock: hitMixClock; player: playMusic }
+    readonly property alias infoTimer: namePoll.ticker
+    readonly property alias fastRetryTimer: namePoll.retry
+    readonly property alias noIcyRecheck: namePoll.recheck
 
     Timer {
         id: sleepTimer
@@ -7490,13 +7347,13 @@ PlasmoidItem {
                 // stream mid-recovery — the standing order dies here either
                 // way, or the retry woke the sleeper back up. All three stop.
                 // A park in the sliding buffer too: its writer has no cap to end it by morning.
-                if (isPlaying() || _casting || _wantsPlaying || (root._tsPaused && timeshift.slide)) stopWithFade();
+                if (isPlaying() || _casting || _wantsPlaying || timeshift.waitingForTap || timeshift.directOwed || (root._tsPaused && timeshift.slide)) stopWithFade();
             } else {
                 sleepRemainingSec = remaining;
                 // Begin a 30-second linear fade so audio tapers off naturally
                 // instead of cutting abruptly when the timer hits zero.
                 if (remaining <= 30 && isPlaying() && !sleepFadeAnimation.running
-                    && root._volumeBeforeSleepFade < 0) {
+                    && root._volumeBeforeSleepFade < 0 && playMusicOutput.volume > 0) {
                     root._volumeBeforeSleepFade = playMusicOutput.volume;
                     sleepFadeAnimation.from = playMusicOutput.volume;
                     sleepFadeAnimation.duration = remaining * 1000;
@@ -7551,71 +7408,45 @@ PlasmoidItem {
         id: mprisCmdGate
     }
 
-    P5Support.DataSource {
+    CommandRunner {
         id: mprisCmdReader
-        engine: "executable"
-        connectedSources: []
         property string buf: ""
 
-        function readNow() {
-            if (!_mprisStarted) return;
-            const safe = _mprisCmdFile.replace(/'/g, "'\\''");
-            connectSource("cat '" + safe + "' 2>/dev/null || true");
-        }
-
-        // inotify mode: blocking wait for a file change — 0 process spawns while
-        // idle (the old 250 ms 'cat' poll did ~345,000 forks per day).
-        // The 900 s timeout is a safety net against lost events.
+        // Blocks until the next key and runs nothing while idle. mpris.py holds the other end of the
+        // pipe and puts a mark in with every command, so a key pressed while no watch is out is there
+        // for the next one, and a bridge that dies lets its watch go. With no pipe to wait on, the file
+        // is read once a second (mprisWatchRearm). The 900 s bound a watch nobody comes back for.
         property double watchArmedAt: 0
+        // Each answered watch gets the next name of a ring: under the old one the engine handed the old answer
+        // straight back without running anything, and the next key waited out the backoff below.
+        // A watch still out keeps its name, so asking twice starts no second one.
+        property int watchRound: 0
         function watchNow() {
             if (!_mprisStarted) return;
             watchArmedAt = Date.now();
             const safe = _mprisCmdFile.replace(/'/g, "'\\''");
-            connectSource("inotifywait -qq -t 900 -e modify '" + safe + "' 2>/dev/null ; cat '" + safe + "' 2>/dev/null || true");
-            // Lost-wakeup guard: a write that lands between the previous cat and
-            // this watch re-arm would otherwise sit unnoticed until the 900 s
-            // timeout — and then fire unexpectedly (e.g. a very stale Next).
-            // One extra cat ~250 ms after each re-arm picks such writes up; the
-            // gate below dedupes anything read twice. Idle stays 0-fork.
-            mprisCmdSafetyCat.restart();
+            connectSource("[ -p '" + safe + ".wake' ] && timeout 900 head -n 1 '" + safe + ".wake' >/dev/null; rc=$?; cat '" + safe + "' 2>/dev/null; exit $rc # " + watchRound);
         }
 
         onNewData: function(sourceName, data) {
             const stdout = data["stdout"] || "";
-            disconnectSource(sourceName);
             mprisCmdGate.take(stdout, Date.now(), _handleMprisCommand);
-            // inotify loop: resume waiting only after processing. If the watch
-            // came back almost instantly (missing/deleted cmd file, inotify
-            // instance exhaustion), back off instead of fork-spinning; a real
-            // event or the 900 s timeout re-arms immediately as before.
-            if (root._hasInotify && _mprisStarted && sourceName.indexOf("inotifywait") === 0) {
-                if (Date.now() - watchArmedAt < 1000) mprisWatchRearm.restart();
-                else Qt.callLater(watchNow);
-            }
+            // Resume waiting only after processing. A watch that fails straight
+            // away (no pipe) backs off instead of fork-spinning; a key (exit 0)
+            // or the 900 s timeout re-arms at once, however soon it came.
+            const hasty = data["exit code"] !== 0 && Date.now() - watchArmedAt < 1000;
+            // After a second's rest the old name is run afresh. A new one for every
+            // look at a missing pipe would stay in the engine for good.
+            if (!hasty) watchRound = (watchRound + 1) % 64;
+            if (!_mprisStarted) return;
+            if (hasty) mprisWatchRearm.restart();
+            else Qt.callLater(watchNow);
         }
     }
 
     Timer {
-        id: mprisCmdPoll
-        // Fallback only when inotifywait is missing — hence the gentle interval
-        interval: 1500
-        repeat: true
-        running: false
-        onTriggered: mprisCmdReader.readNow()
-    }
-
-    Timer {
-        id: mprisCmdSafetyCat
-        // One-shot safety read after each inotify re-arm (see watchNow).
-        interval: 250
-        repeat: false
-        running: false
-        onTriggered: mprisCmdReader.readNow()
-    }
-
-    Timer {
         id: mprisWatchRearm
-        // Backoff re-arm when inotifywait exits instantly (see onNewData) —
+        // Backoff re-arm when the watch exits instantly (see onNewData) —
         // bounds the worst case to ~1 spawn/s instead of hundreds per second.
         interval: 1000
         repeat: false

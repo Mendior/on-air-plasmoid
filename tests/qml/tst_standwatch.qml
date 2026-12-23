@@ -20,6 +20,8 @@ TestCase {
         QtObject {
             property bool playing: false
             property bool _wantsPlaying: true
+            property bool fadeStopInProgress: false
+            property bool tsOnPausableTap: false
             function isPlaying() { return playing; }
             property bool _tsPaused: false
             property bool _casting: false
@@ -41,6 +43,19 @@ TestCase {
         QtObject {
             property bool relay: false
             property string relayUrl: ""
+            property bool hlsRelay: false
+            property bool standIn: false
+            property bool windowFull: false
+            property bool retry: true
+            property int outputTimeout: -1
+            property int probes: 0
+            function probeOutput() { return ++probes; }
+            function relayPlaybackFell(nowMs, positionMs) {
+                app.said.push("relay " + positionMs);
+                if (windowFull || !retry) return false;
+                app.tsOnPausableTap = false;
+                return true;
+            }
             property bool shifted: false
             property var app: null
             function disarm() { app.said.push("disarmed"); }
@@ -182,13 +197,60 @@ TestCase {
         verify(!w._look(Date.now()))
     }
 
+    // The watch's own timer.
+    function beat(w) {
+        for (var i = 0; i < w.resources.length; i++)
+            if (w.resources[i].hasOwnProperty("interval")) return w.resources[i];
+        return null;
+    }
+
     function test_the_timer_is_one_look_every_five_seconds() {
-        var r = rig(), found = null;
-        for (var i = 0; i < r.w.resources.length; i++)
-            if (r.w.resources[i].hasOwnProperty("interval")) found = r.w.resources[i];
+        var r = rig(), found = beat(r.w);
         verify(found !== null)
         compare(found.interval, 5000)
         compare(found.repeat, true)
+    }
+
+    function test_after_the_players_error_the_timer_looks_four_times_a_second() {
+        var r = rig(), t0 = plays(r), timer = beat(r.w);
+        compare(run(r, t0, 3600000, 30000), -1)
+        compare(timer.interval, 5000)
+        verify(!r.w.erred)
+        r.w._erred(t0 + 30100);
+        compare(timer.interval, 250)
+        verify(r.w.erred)
+        verify(timer.running)
+        // The stream plays on: ten seconds after the error it is forgotten and the timer is slow again.
+        for (var t = 30250; t <= 40000; t += 250) {
+            r.player.position = t;
+            verify(!r.w._look(t0 + t))
+        }
+        compare(timer.interval, 250)
+        r.player.position = 40250;
+        verify(!r.w._look(t0 + 40250))
+        compare(timer.interval, 5000)
+        verify(!r.w.erred)
+        compare(r.app.said.length, 0)
+    }
+
+    function test_a_watch_that_ends_takes_the_quick_beat_and_the_error_with_it() {
+        var r = rig(), t0 = plays(r), timer = beat(r.w);
+        compare(run(r, t0, 3600000, 30000), -1)
+        r.w._erred(t0 + 30100);
+        compare(timer.interval, 250)
+        // The listener parks the station: nothing is watched, and the next watch starts slow and clean.
+        r.app._tsPaused = true;
+        compare(timer.interval, 5000)
+        verify(!r.w.erred)
+        verify(!timer.running)
+        r.app._tsPaused = false;
+        compare(timer.interval, 5000)
+        verify(!r.w.erred)
+        // An error with nothing watched sets no beat either.
+        var idle = rig();
+        idle.w._erred(Date.now());
+        compare(beat(idle.w).interval, 5000)
+        verify(!idle.w.erred)
     }
 
     function test_a_position_that_stands_hands_the_stream_over_once() {
@@ -213,6 +275,145 @@ TestCase {
         compare(run(r, t0, 3600000, 3600000), -1)
         compare(r.app.said.length, 0)
         verify(r.w.ticking)
+    }
+
+    function liveTap(r) {
+        r.engine.relay = true;
+        r.engine.relayUrl = "http://127.0.0.1:34567/";
+        r.player.source = r.engine.relayUrl;
+        r.app.tsOnPausableTap = true;
+        r.app.playing = true;
+        return Date.now();
+    }
+
+    // An HLS station with the pause buffer off plays through the relay, and a
+    // station that stalls there shows what it showed on the direct player: a
+    // position that stands. The verdict is passed while the tap still names the
+    // station, and the relay's writer goes after it.
+    function test_a_stand_in_relay_is_watched_as_the_direct_stream_was_data() {
+        return [{tag: "pause buffer off", standIn: true}, {tag: "pause buffer on", standIn: false}];
+    }
+    function test_a_stand_in_relay_is_watched_as_the_direct_stream_was(data) {
+        var r = rig();
+        r.engine.relay = true;
+        r.engine.hlsRelay = true;
+        r.engine.standIn = data.standIn;
+        r.engine.relayUrl = "http://127.0.0.1:34567/";
+        r.player.source = r.engine.relayUrl;
+        r.app.tsOnPausableTap = true;
+        r.app.playing = true;
+        var t0 = Date.now();
+        compare(r.w.ticking, data.standIn);
+        compare(run(r, t0, 29976, 45000), -1);
+        compare(run(r, t0, 29976, 600000, 50000), data.standIn ? 50 : -1);
+        compare(r.app.said, data.standIn ? ["asked", "died", "disarmed"] : []);
+    }
+
+    function test_a_live_ogg_relay_recovers_without_an_end_signal_data() {
+        return [
+            { tag: "four FLAC frames", pos: 85, ended: true, retry: true },
+            { tag: "no first frame", pos: 0, ended: true, retry: true },
+            { tag: "slow writer", pos: 6848, ended: false, retry: true },
+            { tag: "relay retries spent", pos: 60000, ended: false, retry: false }
+        ];
+    }
+
+    function test_a_live_ogg_relay_recovers_without_an_end_signal(data) {
+        var r = rig(), t0 = liveTap(r);
+        r.engine.windowFull = data.ended;
+        r.engine.retry = data.retry;
+        r.player.position = data.pos;
+        verify(!r.w._look(t0 + 5000));
+        verify(!r.w._look(t0 + 10000));
+        compare(r.app.said, []);
+        verify(r.w._look(t0 + 15000), "recover even if Qt still reports Playing");
+        var expected = ["asked", "relay " + data.pos];
+        if (data.ended || !data.retry) expected.push("died", "disarmed");
+        verify(!r.w._look(t0 + 25000));
+        compare(r.app.said, expected);
+    }
+
+    function test_an_unresponsive_audio_server_spares_a_healthy_station() {
+        var r = rig(), t0 = liveTap(r);
+        r.player.position = 8900;
+        verify(!r.w._look(t0 + 5000));
+        compare(r.engine.probes, 0);
+        verify(!r.w._look(t0 + 10000));
+        r.engine.outputTimeout = 1;
+        verify(!r.w._look(t0 + 15000));
+        compare(r.engine.probes, 2);
+        compare(r.app.said, []);
+        r.player.position += 5000;
+        verify(!r.w._look(t0 + 20000));
+        compare(r.engine.probes, 2);
+        verify(!r.w._look(t0 + 25000));
+        r.engine.outputTimeout = 2;
+        verify(r.w._look(t0 + 30000));
+        compare(r.app.said, ["asked", "relay 13900"]);
+    }
+
+    function test_trickling_audio_cannot_keep_a_dead_station_playing() {
+        var r = rig(), t0 = liveTap(r);
+        r.player.position = 90000;
+        verify(!r.w._look(t0 + 5000));
+        r.player.position += 100;
+        verify(!r.w._look(t0 + 10000));
+        r.player.position += 100;
+        verify(r.w._look(t0 + 15000));
+        compare(r.app.said, ["asked", "relay 90200"]);
+    }
+
+    function test_a_live_tap_never_spends_an_old_stall_on_a_new_choice_data() {
+        return ["pause", "stop", "fade", "shift", "cast", "episode", "preview", "another source",
+                "HLS", "lapsed", "moving", "new chain"].map(function(tag) { return { tag: tag }; });
+    }
+
+    function test_a_live_tap_never_spends_an_old_stall_on_a_new_choice(data) {
+        var r = rig(), t0 = liveTap(r);
+        verify(r.w.ticking);
+        r.player.position = 85;
+        verify(!r.w._look(t0 + 5000));
+        verify(!r.w._look(t0 + 10000));
+        switch (data.tag) {
+        case "pause": r.app._tsPaused = true; break;
+        case "stop": r.app._wantsPlaying = false; break;
+        case "fade": r.app.fadeStopInProgress = true; break;
+        case "shift": r.engine.shifted = true; break;
+        case "cast": r.app._casting = true; break;
+        case "episode": r.app._podPlayingKey = "episode"; break;
+        case "preview": r.app._previewUrl = "https://radio.example/test"; break;
+        case "another source": r.app.tsOnPausableTap = false; break;
+        case "HLS": r.engine.hlsRelay = true; break;
+        case "lapsed": r.app.lapsed = true; break;
+        case "moving": r.player.position += 5000; break;
+        case "new chain": r.player.source = r.engine.relayUrl + "?chain=2"; break;
+        }
+        verify(!r.w._look(t0 + 15000));
+        compare(r.app.said, data.tag === "lapsed" ? ["asked"] : []);
+    }
+
+    function test_only_a_blocked_preview_that_really_stalls_is_retried() {
+        var r = rig(), t0 = plays(r);
+        var calls = [];
+        r.w.kind = { blockedPreview: true, retryStalledPreview: function(at) { calls.push(at); return true; } };
+        r.app._previewUrl = String(r.player.source);
+        compare(run(r, t0, 10000, 25000), -1)
+        compare(calls.length, 0)
+        compare(run(r, t0, 10000, 35000, 30000), 30)
+        compare(calls, [t0 + 30000])
+        verify(!r.app.said.includes("died"))
+        r.w.kind = { blockedPreview: false };
+        verify(!r.w.ticking)
+    }
+
+    function test_leaving_a_stalled_preview_does_not_spend_its_verdict_on_the_next_choice() {
+        var r = rig(), t0 = plays(r);
+        r.w.kind = { blockedPreview: true, retryStalledPreview: function() { return false; } };
+        r.app._previewUrl = String(r.player.source);
+        compare(run(r, t0, 10000, 30000), -1)
+        r.app._previewUrl = "";
+        verify(!r.w._look(t0 + 35000))
+        verify(!r.app.said.includes("died"))
     }
 
     function test_a_position_that_never_moved_is_left_to_the_relays_rescue() {
@@ -266,15 +467,21 @@ TestCase {
         compare(run(again, t1, 29976, 600000), 50)
     }
 
-    function test_the_players_error_ends_the_wait_at_five_seconds() {
+    function test_the_players_error_ends_the_wait_within_a_second() {
         var r = rig(), t0 = plays(r);
         compare(run(r, t0, 3600000, 30000), -1)
         // The measured close: the error comes, the last sound a second later.
         r.w._erred(t0 + 30100);
-        r.player.position = 31000;
-        verify(!r.w._look(t0 + 35000))
-        verify(r.w._look(t0 + 40000))
+        for (var t = 30250; t <= 31500; t += 250) {
+            r.player.position = Math.min(t, 31000);
+            verify(!r.w._look(t0 + t), String(t))
+        }
+        // Seen at 31000 for the first time at 31 s, the third look after it is the verdict.
+        verify(r.w._look(t0 + 31750))
         compare(r.app.said, ["asked", "disarmed", "died"])
+        // The player was stopped: nothing ticks, and the next watch is a slow one.
+        verify(!r.w.ticking)
+        compare(beat(r.w).interval, 5000)
         // Without the error the same stream is given its twenty seconds.
         var calm = rig(), t1 = plays(calm);
         compare(run(calm, t1, 3600000, 30000), -1)
@@ -285,11 +492,15 @@ TestCase {
         var r = rig(), t0 = plays(r);
         compare(run(r, t0, 3600000, 30000), -1)
         r.player.errorOccurred();
-        // Standing since the look at 30 s: five seconds, with an error.
+        verify(r.w.erred)
+        compare(beat(r.w).interval, 250)
+        // The signal is stamped by the wall clock, which the looks' clock here has long passed:
+        // the slow look judges. Standing since the look at 30 s, with an error.
         verify(r.w._look(t0 + 35000))
         var calm = rig(), t1 = plays(calm);
         compare(run(calm, t1, 3600000, 30000), -1)
         verify(!calm.w._look(t1 + 35000))
+        verify(!calm.w.erred)
     }
 
     function test_an_error_before_the_watch_began_is_not_this_streams() {

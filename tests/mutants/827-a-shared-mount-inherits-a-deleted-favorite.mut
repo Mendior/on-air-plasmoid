@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Deleting a favorite promotes its neighbour.
+history:
+  When two names shared a stream a deletion looked like a rename.
+target:
+  package/contents/ui/main.qml
+find:
+                  nameByHost[host] = nameByHost[host] === undefined ? server.name || "" : "";
+replace:
+                  nameByHost[host] = server.name || "";
+expect:
+  Killed by test_playback_routes in test_only_unique_addresses_carry_a_favorite_across_a_rename.

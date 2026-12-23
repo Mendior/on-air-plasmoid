@@ -23,6 +23,10 @@ TestCase {
     }
 
     function test_the_buffer_container_is_judged_strictly() {
+        compare(TS.bufferExtension("https://radio.example/live.m3u8?channel=2"), "nut")
+        compare(TS.relayExtension("https://radio.example/live.m3u8"), "nut")
+        compare(TS.relayExtension("https://radio.example/live", true), "ogg")
+        compare(TS.relayExtension("https://radio.example/live.ogg", false), "mka")
         compare(TS.bufferExtension("http://x/live.mp3"), "mp3")
         compare(TS.bufferExtension("http://x/live.aac"), "aac")
         compare(TS.bufferExtension("http://x/live.ogg"), "ogg")
@@ -94,10 +98,10 @@ TestCase {
         verify(c.writeUrl.indexOf("umask 077") !== -1)
         // The config write is the FIRST touch on the directory — without
         // its own mkdir the very first arm on a machine failed before the
-        // writer ever existed. The sweep takes six-hour leftovers: past
-        // the four-hour window cap no living session comes back for them.
+        // writer ever existed. The sweep takes fifteen-hour leftovers: no
+        // writer runs that long, so none of them is a living session's.
         verify(c.writeUrl.indexOf("mkdir -p '/home/egon/.cache/onair/ts'") !== -1)
-        verify(c.writeUrl.indexOf("-mmin +360 -delete") !== -1)
+        verify(c.writeUrl.indexOf("-mmin +900 -delete") !== -1)
     }
 
     function test_the_writer_copies_flushes_and_caps() {
@@ -184,6 +188,23 @@ TestCase {
         verify(h.indexOf("'/tmp/x'\\''; rm -rf $HOME; echo '\\'''") !== -1)
     }
 
+    // An HLS writer ends at a station that closed. The tap learns it from the
+    // writer's config going, and ends the body as the direct player heard it end.
+    function test_an_hls_tap_is_given_its_writers_config() {
+        var c = TS.buildServeCommands({ bufPath: "/d/buffer-7.nut", srvPidPath: "/d/serve-7.pid",
+                                        portPath: "/d/serve-7.port", scriptPath: "/opt/onair/relayserve.py",
+                                        cfgPath: "/d/url-7.cfg", hls: true, seq: 7 })
+        verify(c.run.indexOf("'/d/serve-7.port' hls --writer-config '/d/url-7.cfg' >") !== -1, c.run)
+    }
+
+    // The word that lets the tap take off the disk what the player has been sent.
+    function test_a_tap_nobody_can_wind_back_is_told_so() {
+        var c = TS.buildServeCommands({ bufPath: "/d/buffer-7.nut", srvPidPath: "/d/serve-7.pid",
+                                        portPath: "/d/serve-7.port", scriptPath: "/opt/onair/relayserve.py",
+                                        cfgPath: "/d/url-7.cfg", hls: true, forgets: true, seq: 7 })
+        verify(c.run.indexOf("'/d/serve-7.port' hls-live --writer-config '/d/url-7.cfg' >") !== -1, c.run)
+    }
+
     function test_the_tap_serves_raw_bytes_and_reports_the_kernels_port() {
         var c = TS.buildServeCommands({ bufPath: "/d/buffer-7.ogg",
                                         srvPidPath: "/d/serve-7.pid",
@@ -210,6 +231,15 @@ TestCase {
         verify(/#\s*7\s*$/.test(c.run))
     }
 
+    // Python is ready in a tenth of a second, so a look every quarter second was
+    // the longer half of the wait.
+    function test_the_tap_port_is_looked_for_every_50_ms_for_ten_seconds() {
+        var c = TS.buildServeCommands({ bufPath: "/d/b.ogg", srvPidPath: "/d/s.pid", portPath: "/d/s.port",
+                                        scriptPath: "/opt/onair/relayserve.py", seq: 1 })
+        verify(c.run.indexOf("while [ $i -lt 200 ]; do ") !== -1)
+        verify(c.run.indexOf("i=$((i+1)); sleep 0.05; done; ") !== -1)
+    }
+
     function test_a_relay_stop_reaps_the_tap_too() {
         var s = TS.buildStopCommand("/d/writer.pid", "/d/buffer-7.ogg", "/d/url.cfg", 9,
                                     "/d/serve-7.pid", "/d/serve-7.port")
@@ -217,6 +247,8 @@ TestCase {
         verify(s.indexOf("rm -f '/d/serve-7.pid' '/d/serve-7.port'") !== -1)
         verify(s.includes("'/d/serve-7.port.next'"), "Stop discards a pending FLAC format change")
         verify(s.indexOf("rm -f '/d/buffer-7.ogg' '/d/writer.pid' '/d/url.cfg'") !== -1)
+        verify(s.indexOf("sleep 1; rm -f") < s.indexOf("'/d/buffer-7.ogg.head' '/d/buffer-7.ogg.head.tmp'"),
+               "the note of where the song starts goes with the buffer, once the writer is gone")
     }
 
     function test_the_sleeve_stays_over_a_return_to_live() {
@@ -368,5 +400,48 @@ TestCase {
         compare(TS.openPlaceMs(-1, 18208, 12000), 0)
         compare(TS.openPlaceMs(-300, 44208, 12000), 0)
         compare(TS.openPlaceMs(), 0)
+    }
+
+    // ── The disk under the buffer ───────────────────────────────────────
+
+    function test_a_measured_station_is_asked_for_what_it_writes() {
+        // 192 kHz FLAC writes 36-40 MB a minute, five times the flat figure.
+        compare(TS.bufferNeedKiB(60, true, 39000), 2340000)
+        compare(TS.bufferNeedKiB(60, true, 0), 491520)
+        compare(TS.bufferNeedKiB(60, true, undefined), 491520)
+    }
+
+    function test_no_buffer_starts_under_the_disks_floor() {
+        compare(TS.LOW_DISK_KIB, 512000)
+        compare(TS.preflightKiB(60, false), 512000)
+        compare(TS.preflightKiB(60, true, 39000), 2340000)
+    }
+
+    function test_a_writers_rate_is_what_it_wrote_a_minute() {
+        compare(TS.writtenKiBPerMinute(39000 * 1024 * 2, 120000), 39000)
+        // Under a minute a server's opening burst would read as the rate.
+        compare(TS.writtenKiBPerMinute(39000 * 1024, 59999), 0)
+        compare(TS.writtenKiBPerMinute(0, 120000), 0)
+        compare(TS.writtenKiBPerMinute(NaN, 120000), 0)
+    }
+
+    function test_the_preflight_counts_what_the_outgoing_buffer_gives_back() {
+        var o = opts()
+        o.retiring = ["/d/old's.ogg"]
+        var run = TS.buildBufferCommands(o).run
+        verify(run.indexOf("du -skc -- '/d/old'\\''s.ogg'") !== -1, run)
+        o.retiring = []
+        verify(TS.buildBufferCommands(o).run.indexOf("du -skc") === -1)
+    }
+
+    function test_the_guard_is_given_the_floor() {
+        var o = opts()
+        o.guardPath = "/ui/tsguard.sh"
+        o.floorKiB = 512000
+        var run = TS.buildBufferCommands(o).run
+        verify(run.indexOf("watch \"$$\" \"$PPID\" \"$pid\" 5 '" + o.dirPath + "' 512000 '" + o.outPath + ".low'") !== -1, run)
+        verify(run.indexOf("__TS_LOW_DISK__") !== -1)
+        delete o.floorKiB
+        verify(TS.buildBufferCommands(o).run.indexOf("__TS_LOW_DISK__") === -1)
     }
 }

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Closing the Stations page lets its logo lookups run on.
+
+history:
+  The Stations page asks the directory and logo pages with the same kind of
+  request and timer as the Search page, and gave none of them up.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+      Component.onDestruction: OpenRequests.close(_openRequests)
+
+replace:
+      Component.onDestruction: _openRequests = []
+
+expect:
+  Killed by tests/qml/tst_pageclose.qml.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The next switch on gives a speaker its old level back even though the
+  listener has set another one since.
+
+history:
+  What the widget turned down it may give back only while the speaker still
+  stands where the widget left it. Anything else is the listener's own word.
+
+target:
+  package/contents/ui/LevelHold.js
+
+find:
+          + " [ \"$v\" = \"$was\" ] || { printf 'MOVED\\t%s\\n' \"$s\"; return; };"
+
+replace:
+          + ""
+
+expect:
+  Killed by tests/test_level_hold.py::test_a_level_the_listener_changed_stays.
+  Line-neutral.

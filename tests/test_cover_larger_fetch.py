@@ -154,6 +154,10 @@ class _Counting(http.server.BaseHTTPRequestHandler):
             body = _png(32, height=15, bands=True)
         if self.path == "/tall":
             body = _png(100, height=2000)
+        if self.path == "/wide.png":
+            body = _png(900, height=150)
+        if self.path == "/huge.png":
+            body = _png(2000)
         if self.path == "/slow":
             time.sleep(0.5)
         if self.path == "/bad":
@@ -228,6 +232,7 @@ def _fetches(tmp_path, other_size, path="/cover.png", harness=HARNESS):
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
         done = subprocess.run([RUNNER, "-input", str(test)], capture_output=True, text=True, timeout=120, env=env)
         assert done.returncode == 0, (done.stdout + done.stderr)[-3000:]
+        assert "Binding loop detected" not in done.stdout + done.stderr
         assert "data:application/octet-stream;base64," not in done.stdout + done.stderr
         return list(server.asked)
     finally:
@@ -359,7 +364,7 @@ def test_changing_an_endpoint_drops_the_old_response_and_reports_invalid_art(tmp
     start = DRAWN.index('            tryCompare(page,')
     end = DRAWN.index("            wait(300);", start)
     harness = DRAWN[:start] + """
-            wait(100);
+            wait(300);  // on the wire by now, and the server answers only at 500
             page.source = "%(url)s".replace("/slow", "/small");
             tryCompare(page, "status", Image.Ready);
             compare(page.natural, Qt.size(32, 15));
@@ -373,4 +378,48 @@ def test_changing_an_endpoint_drops_the_old_response_and_reports_invalid_art(tmp
             tryCompare(page, "status", Image.Ready);
             compare(page.natural, Qt.size(32, 15));
 """ + DRAWN[end:]
-    assert _fetches(tmp_path, False, "/slow", harness) == ["/slow", "/small", "/bad", "/redirect", "/small", "/small"]
+    # The redirect leads to another host in private space and is not followed:
+    # XMLHttpRequest used to fetch it and throw the answer away.
+    assert _fetches(tmp_path, False, "/slow", harness) == ["/slow", "/small", "/bad", "/redirect", "/small"]
+
+
+@pytest.mark.skipif(shutil.which(RUNNER) is None, reason="requires Qt Quick")
+def test_a_failed_station_picture_yields_to_its_logo_without_a_binding_loop(tmp_path):
+    """Run the Playing page's actual handler against a non-image StreamUrl."""
+    face = (UI / "FullRepresentation.qml").read_text(encoding="utf-8")
+    start = face.index("CoverImage {\n                            id: artImage")
+    end = face.index("\n                        }", start)
+    page = face[start:end] + "\n}"
+    harness = """
+import QtQuick
+import QtTest
+import "%(ui)s"
+import "%(ui)s/CoverLogic.js" as CoverLogic
+
+Item {
+    id: root
+    width: 200; height: 200
+    property string currentStationFavicon: "%(url)s".replace("/bad", "/small")
+    function faviconSrc(url) { return url }
+    function faviconCacheBroken(url) { test.fail("The healthy logo must stay cached") }
+    Item {
+        id: fullRepresentation
+        anchors.fill: parent
+        property var _brokenArtUrls: ({})
+        readonly property string _bestArtUrl: CoverLogic.failedRecently(_brokenArtUrls, "%(url)s", Date.now())
+            ? root.currentStationFavicon : "%(url)s"
+        """ + page + """
+    }
+    TestCase {
+        id: test
+        name: "CoverFallback"
+        when: windowShown
+        function test_logo() {
+            tryCompare(artImage, "status", Image.Ready)
+            compare(artImage.source.toString(), root.currentStationFavicon)
+            compare(artImage.natural, Qt.size(32, 15))
+        }
+    }
+}
+"""
+    assert _fetches(tmp_path, False, "/bad", harness) == ["/bad", "/small"]

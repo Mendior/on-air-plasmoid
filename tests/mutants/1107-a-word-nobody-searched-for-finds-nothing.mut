@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The empty list says no station matches a word that was never asked.
+
+history:
+  The listener took it for the directory's answer and gave up on the station.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                          readonly property bool unasked: kind === "nomatch" && !fullRepresentation._savedSearch && root.searchFilter.trim().length < 3
+
+replace:
+                          readonly property bool unasked: false
+
+expect:
+  Killed by tests/test_short_search.py::test_a_short_word_says_how_to_search_the_web.

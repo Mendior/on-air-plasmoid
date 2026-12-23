@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Deleting the last downloaded episode leaves the empty downloads list up.
+
+history:
+  The button back to the shows is visible only while there are downloads,
+  and the shows list hides while the downloads view is on. Deleting the
+  last file left an empty page with no way out.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                  onCountChanged: if (count === 0) podcastPage.downloadsMode = false
+
+replace:
+                  onCountChanged: {}
+
+expect:
+  Killed by tests/test_popup_pages.py::test_deleting_the_last_download_leaves_the_empty_list.

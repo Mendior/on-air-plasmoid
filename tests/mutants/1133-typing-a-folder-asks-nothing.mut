@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A folder typed into the settings is not checked.
+
+history:
+  A folder that could not be made or written to was taken without a word, and
+  the first recording into it failed.
+
+target:
+  package/contents/ui/config/configAppearance.qml
+
+find:
+                  folderPause.restart()
+
+replace:
+                  folderPause.stop()
+
+expect:
+  Killed by tests/qml/tst_appearancepage.qml::test_a_folder_nothing_can_be_saved_in_is_said_under_the_field.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Without the fallocate program the tap falls over at its first piece.
+
+history:
+  The program comes with util-linux, which a small image can lack.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+      except (OSError, subprocess.SubprocessError):
+
+replace:
+      except subprocess.SubprocessError:
+
+expect:
+  Killed by
+  tests/test_relayserve.py::test_a_disk_that_gives_nothing_back_costs_no_sound.

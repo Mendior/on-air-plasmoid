@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Refusing the relay leaves an Ogg FLAC station playing in silence.
+
+history:
+  The direct decoder was muted during format discovery. After a recent
+  writer failure the relay declined the handoff and the listener heard
+  nothing even during the first track the direct decoder could play.
+
+target:
+  package/contents/ui/StreamKind.qml
+
+find:
+          if ((word === "ogg-flac" && !_guardedPreview) || (word === "ogg" && held)) _toRelay(held);
+          _decodedGen = -1;
+
+replace:
+          if ((word === "ogg-flac" && !_guardedPreview) || (word === "ogg" && held)) _toRelay(held);
+
+expect:
+  Killed by tests/qml/tst_streamkind.qml::test_only_the_relay_is_heard_on_the_first_ogg_flac_start.

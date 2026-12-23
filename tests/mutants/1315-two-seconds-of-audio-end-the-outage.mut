@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Two seconds of audio end an outage, so a station that stalls every few
+  seconds never reaches the heal road and short plays reset the retry ladder.
+
+history:
+  A stall watchdog that forgives on every step of the clock never counts to
+  four. Ten unbroken seconds are what end an outage.
+
+target:
+  package/contents/ui/PlayProofLogic.js
+
+find:
+  var STEADY_MS = 10000;
+
+replace:
+  var STEADY_MS = 2000;
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_a_station_that_keeps_stalling_reaches_the_heal_road.

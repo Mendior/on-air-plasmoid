@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A mark that stands for a letter is dropped with the punctuation, so "P!nk"
+  reads "pnk" and never meets "Pink".
+
+history:
+  HitMix sent "Pink - U + Ur Hand" and the widget showed no cover. Deezer had
+  the song first, filed under "P!nk", and the exclamation mark between the two
+  letters was thrown away like the one at the end of "Help!".
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+      var f = _artBare(artLetters(s));
+
+replace:
+      var f = _artBare(s);
+
+expect:
+  Killed by tests/qml/tst_artpick.qml::test_a_mark_in_place_of_a_letter_is_that_letter.

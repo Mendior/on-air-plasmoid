@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An empty read of the local buffer waits two seconds like a question to the
+  station, although it opens no connection.
+
+history:
+  The shipped shape until 2026.46: three empty reads two seconds apart before
+  the station was asked, and a FLAC station's name came 5 to 6.5 s after Play.
+
+target:
+  package/contents/ui/TitlePollLogic.js
+
+find:
+  var BUFFER_RETRY_MS = 500;
+
+replace:
+  var BUFFER_RETRY_MS = 2000;
+
+expect:
+  Killed by tests/qml/tst_titlepolllogic.qml, in the case
+  test_the_buffer_file_is_tried_again_soon_and_the_station_later.

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The early question keeps the poll's running step, so the start's own tick
+  comes right behind it and asks the station twice.
+
+history:
+  The poll is armed when the station starts, before anything plays. A start on
+  a running Timer does nothing, so only a restart puts the next question a
+  whole step after the early one.
+
+target:
+  package/contents/ui/NamePoll.qml
+
+find:
+          if (!pinned && step === "first") infoTimer.restart();
+
+replace:
+          if (!pinned && step === "first") infoTimer.start();
+
+expect:
+  Killed by tests/test_name_roads.py::test_name_roads, in the case
+  test_the_next_question_comes_a_full_step_later.

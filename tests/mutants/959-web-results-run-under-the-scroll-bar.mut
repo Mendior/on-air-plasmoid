@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The web search rows are as wide as the view, scroll bar and all.
+
+history:
+  The footer takes its width from the ScrollView, because binding to the
+  ListView would loop. That width includes the strip the vertical bar
+  covers, and the save button of every web result sat under it.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                          width: scrollView.width - stationView.leftMargin - stationView.rightMargin
+                                 - (scrollView as PlasmaComponents3.ScrollView).PlasmaComponents3.ScrollBar.vertical.width
+
+replace:
+                          width: scrollView.width - stationView.leftMargin - stationView.rightMargin
+
+expect:
+  Killed by tests/test_popup_window.py::test_web_results_stay_clear_of_the_scroll_bar.

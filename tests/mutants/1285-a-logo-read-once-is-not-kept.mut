@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A logo served without a format in its name is read again on every return.
+
+history:
+  Its picture came and went with the Image that held it: a logo, then two
+  songs with covers, was five requests for the one file.
+
+target:
+  package/contents/ui/CoverBytes.qml
+
+find:
+  if (keep) CoverLogic.keepReading(address, png);
+
+replace:
+  keep = false;
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_logo_is_asked_for_once_however_often_a_song_cover_comes_and_goes.
+  Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only the short road reads "ICY 200 OK"; a station asked through requests
+  (behind a proxy, a packed body, an unusual address) loses its titles.
+
+history:
+  Two roads to one station have to come to the same titles.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+      http.client.HTTPConnection.response_class = icyhttp.RadioResponse
+
+replace:
+      pass
+
+expect:
+  Killed by tests/test_reader_http.py::test_an_old_shoutcast_answer_gives_its_title.

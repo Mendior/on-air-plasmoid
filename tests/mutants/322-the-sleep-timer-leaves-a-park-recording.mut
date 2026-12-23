@@ -13,10 +13,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-                  if (isPlaying() || _casting || _wantsPlaying || (root._tsPaused && timeshift.slide)) stopWithFade();
+                  if (isPlaying() || _casting || _wantsPlaying || timeshift.waitingForTap || timeshift.directOwed || (root._tsPaused && timeshift.slide)) stopWithFade();
 
 replace:
-                  if (isPlaying() || _casting || _wantsPlaying) stopWithFade();
+                  if (isPlaying() || _casting || _wantsPlaying || timeshift.waitingForTap || timeshift.directOwed) stopWithFade();
 
 expect:
   Killed by tests/test_invariants.py::test_the_sleep_timer_ends_a_park_in_the_sliding_buffer.

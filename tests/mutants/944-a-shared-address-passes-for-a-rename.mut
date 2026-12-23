@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Any station on the same address is taken for the one that was deleted.
+
+history:
+  Two programmes can share one stream address. Deleting the one on the air
+  must stop it, not move the mark to its neighbour.
+
+target:
+  package/contents/ui/TransportLogic.js
+
+find:
+      else if (there.length === 1 && p.sole !== "") row = there[0];
+
+replace:
+      else if (there.length > 0) row = there[0];
+
+expect:
+  Killed by tests/test_settings_apply.py::test_apply_keeps_the_station_on_the_air
+  and tst_transportlogic test_two_stations_on_one_address_are_told_apart_by_name.
+  Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Play on the station that is being recorded ends the recording.
+
+history:
+  After an audition the station is stopped and Play brings it back. Ending the
+  recording there cut off the show the audition had been careful to keep.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (recording && !_recScheduled && recordingEngine._recUrl !== station.hostname) recStop();
+
+replace:
+  if (recording && !_recScheduled) recStop();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads. Line-neutral.

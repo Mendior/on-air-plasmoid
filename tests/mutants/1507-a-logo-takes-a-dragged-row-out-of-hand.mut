@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The popup's list is rebuilt under a row being dragged.
+
+history:
+  Every logo the popup saved put the row back where it came from, and its new
+  place was lost.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  if (stationView.dragActive) return
+
+replace:
+  if (false) return
+
+expect:
+  Killed by tests/test_list_keeps_place.py, by its
+  test_a_logo_leaves_a_dragged_row_in_hand.

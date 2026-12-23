@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A timeout of 64 checks ago stands for the one just sent.
+
+history:
+  The output check's numbers come round, so its last verdict has to go with each new check.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          outputTimeout = -1;   // the numbers come round, so an old verdict must not answer for this check
+          const seq = app.nextSeq("audio");
+
+replace:
+          const seq = app.nextSeq("audio");
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_the_output_check_takes_its_names_from_a_ring.

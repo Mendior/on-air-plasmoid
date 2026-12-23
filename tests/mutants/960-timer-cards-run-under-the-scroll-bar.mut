@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The Timers page lays its cards out as if it had no scroll bar.
+
+history:
+  The column was as wide as the page, so the right edge of every card, and
+  the delete buttons on it, lay under the bar.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                  width: timersPage.width - timersPage.PlasmaComponents3.ScrollBar.vertical.width
+
+replace:
+                  width: timersPage.width
+
+expect:
+  Killed by tests/test_popup_window.py::test_timer_cards_stay_clear_of_the_scroll_bar.

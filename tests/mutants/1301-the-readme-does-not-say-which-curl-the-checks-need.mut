@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The requirements table names curl for podcasts and logos alone.
+
+history:
+  Station checks, playlist addresses and moved stations came to ask through
+  curl 8.4, and a listener with an older one found no word of why.
+
+target:
+  README.md
+
+find:
+  station logo caching. Checking stations, `.pls`/`.m3u` addresses and moved stations needs curl 8.4 or newer |
+
+replace:
+  station logo caching |
+
+expect:
+  Killed by tests/test_packaging.py::test_both_curl_lines_name_the_version_the_station_checks_need.
+  Line-neutral.

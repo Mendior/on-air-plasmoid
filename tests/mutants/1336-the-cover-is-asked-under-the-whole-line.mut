@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The cover key follows the song line instead of the lookup's two fields.
+
+history:
+  The lookup builds its query from two fields; a key with a third part
+  never matches it, and every cover of such a station was thrown away.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              root._lookupTitle = parsed.title;
+
+replace:
+              root._lookupTitle = root.trackTitle;
+
+expect:
+  Killed by tests/test_three_part_names.py. Line-neutral.

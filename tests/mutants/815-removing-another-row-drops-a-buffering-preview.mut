@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Removing a saved station stops another station's preview.
+history:
+  The player can still be waiting for its first audio buffer when the list changes.
+target:
+  package/contents/ui/main.qml
+find:
+              const kept = _listWrite(servers, keepRow || root._previewUrl !== "");
+replace:
+              const kept = _listWrite(servers, keepRow);
+expect:
+  Killed by test_playback_routes in test_list_changes_leave_a_buffering_preview_connected.

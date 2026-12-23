@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A late message stops the next station.
+history:
+  A message left open while another station was selected must not stop that station.
+target:
+  package/contents/ui/main.qml
+find:
+  if (row < 0 || !issue || issue.url !== _currentOrigUrl || _previewUrl || _alarmStandingOrder || _casting || isPlaying()) return false;
+replace:
+  if (row < 0 || !issue || _previewUrl || _alarmStandingOrder || _casting || isPlaying()) return false;
+expect:
+  Killed by tests/test_station_recovery.py::test_recovery_actions.

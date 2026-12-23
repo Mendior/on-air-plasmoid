@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The HLS tap is not told where its writer's config is.
+
+history:
+  A station that closed left the player waiting on a tap for fifteen minutes.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+  (o.hls || String(o.bufPath).endsWith(".ogg"))
+
+replace:
+  String(o.bufPath).endsWith(".ogg")
+
+expect:
+  Killed by tests/qml/tst_timeshiftlogic.qml::test_an_hls_tap_is_given_its_writers_config. Line-neutral.

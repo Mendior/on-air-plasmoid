@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The second line of the panel icon's tooltip is handed a name as it came.
+
+history:
+  Plasma's tip reads that line before it knows it is plain text, so a station
+  name with a tag in it was taken as markup for a moment.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          return NameGuard.tipText(line);
+
+replace:
+          return line;
+
+expect:
+  Killed by tests/test_panel_tooltip.py::test_the_tip_shows_a_name_as_it_is_written.
+  Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Logo lookups run one station at a time.
+
+history:
+  A station with a dead homepage takes 13 s. One at a time, five of them among
+  twenty keep the stations behind them waiting for over a minute.
+
+target:
+  package/contents/ui/LogoQueue.js
+
+find:
+  var ROWS_AT_ONCE = 3;
+
+replace:
+  var ROWS_AT_ONCE = 1;
+
+expect:
+  Killed by tests/qml/tst_logobackfill.qml::test_three_stations_are_looked_up_at_a_time.

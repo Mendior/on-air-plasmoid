@@ -102,6 +102,16 @@ TestCase {
         return out.best;
     }
 
+    function test_short_homepage_can_name_its_logo() {
+        const home = "https://r.example/"
+        const logo = home + "station/mark.png"
+        const answers = {}
+        answers[home] = {status: 200, text: '<link rel="icon" href="/station/mark.png">'}
+        answers[logo] = {status: 200, bytes: png(180, 180)}
+        tc.routes = answers
+        compare(huntFor(home).url, logo)
+    }
+
     // ── fixtures ──────────────────────────────────────────────────────────
 
     function be16(n) { return [(n >>> 8) & 255, n & 255] }
@@ -567,6 +577,8 @@ TestCase {
         compare(huntFor("https://r.example/").url, "");
     }
 
+    // A server that says nothing has no icons to hand out either: its
+    // well-known paths cost one more wait each, 54 s for one station.
     function test_a_silent_host_is_given_up_on_by_its_timer() {
         var r = {};
         r["https://r.example/"] = { hang: true };
@@ -581,8 +593,49 @@ TestCase {
         // What the real timer does when it fires.
         tc.armed[0].xhr.abort();
         tryVerify(function() { return out.done; }, 5000);
-        compare(out.url, "https://r.example/apple-touch-icon.png");
+        compare(out.url, "");
+        compare(tc.opened, ["https://r.example/"], "the silent server was asked again");
         compare(tc.abortsInHandler, 0);
+        h.destroy();
+    }
+
+    function test_a_name_that_does_not_exist_is_not_asked_for_icons() {
+        var r = {};
+        r["https://r.example/"] = { status: 0 };
+        tc.routes = r;
+        compare(huntFor("https://r.example/").url, "");
+        compare(tc.opened, ["https://r.example/"]);
+    }
+
+    // curl has the look first: status 000 after its time ran out means there
+    // is nothing to read and nobody to ask for icons.
+    function looksSaying(h, page, worth, silent) {
+        var looks = [];
+        h.headers = { look: function(address, agent, ms, onDone) {
+            looks.push(address);
+            Qt.callLater(function() {
+                if (address === page) onDone(worth, silent);
+                else onDone(true, false);
+            });
+        } };
+        return looks;
+    }
+    function test_what_the_first_look_heard_decides_about_the_icons_data() {
+        return [
+            { tag: "nobody there", silent: true, asked: 1 },
+            // It answered, with something that is not read: its icons stay.
+            { tag: "a stream or a barred redirect", silent: false, asked: 7 }
+        ];
+    }
+    function test_what_the_first_look_heard_decides_about_the_icons(data) {
+        tc.routes = ({});
+        var h = make(), out = { done: false, url: undefined };
+        var looks = looksSaying(h, "https://r.example/", false, data.silent);
+        h.huntHomepage("https://r.example/", function(u) { out.done = true; out.url = u; });
+        tryVerify(function() { return out.done; }, 5000);
+        compare(out.url, "");
+        compare(looks.length, data.silent ? 1 : 8, JSON.stringify(looks));
+        compare(tc.opened.length, data.silent ? 0 : 7, JSON.stringify(tc.opened));
         h.destroy();
     }
 
@@ -598,6 +651,69 @@ TestCase {
         tryVerify(function() { return out.done; }, 5000);
         compare(out.url, "");
         h.destroy();
+    }
+
+    // ── a better icon for a logo that is there ────────────────────────────
+    function squareFor(homepage, name) {
+        var h = make(), out = { done: false, url: undefined };
+        h.squareIcon(homepage, function(u) { out.done = true; out.url = u; }, name);
+        tryVerify(function() { return out.done; }, 5000);
+        wait(20);
+        h.destroy();
+        return out.url;
+    }
+    function iconSite(head, sizes) {
+        var r = {};
+        r["https://r.example/"] = { status: 200, text: htmlWith(head) };
+        for (var path in sizes)
+            r["https://r.example" + path] = { status: 200, bytes: png(sizes[path][0], sizes[path][1]) };
+        return r;
+    }
+    function test_a_square_icon_of_128_px_or_more_is_found() {
+        tc.routes = iconSite('<link rel="icon" href="/32.png"><link rel="icon" href="/180.png">',
+                             { "/32.png": [32, 32], "/180.png": [180, 180] });
+        compare(squareFor("https://r.example/"), "https://r.example/180.png");
+        // Named by nobody, at Apple's path.
+        tc.routes = iconSite("", { "/apple-touch-icon.png": [180, 180] });
+        compare(squareFor("https://r.example/"), "https://r.example/apple-touch-icon.png");
+    }
+    function test_nothing_less_than_a_square_icon_is_taken_data() {
+        return [
+            { tag: "96 px", head: '<link rel="icon" href="/i.png">', sizes: { "/i.png": [96, 96] } },
+            { tag: "a banner", head: '<link rel="icon" href="/i.png">', sizes: { "/i.png": [1200, 630] } },
+            // A sharing picture is as often a photograph.
+            { tag: "only an og:image", head: '<meta property="og:image" content="/i.png">',
+              sizes: { "/i.png": [512, 512] } },
+            { tag: "nothing at all", head: "", sizes: ({}) }
+        ];
+    }
+    function test_nothing_less_than_a_square_icon_is_taken(data) {
+        tc.routes = iconSite(data.head, data.sizes);
+        compare(squareFor("https://r.example/"), "");
+        // A tab icon by its address is not even asked.
+        verify(tc.opened.indexOf("https://r.example/favicon.ico") === -1, tc.opened.join(" "));
+        verify(tc.opened.indexOf("https://r.example/favicon-32x32.png") === -1);
+    }
+    function test_a_square_icon_is_trusted_only_where_qt_names_its_end() {
+        var r = iconSite('<link rel="icon" href="/180.png">', { "/180.png": [180, 180] });
+        r["https://r.example/180.png"].noResponseUrl = true;
+        tc.routes = r;
+        compare(squareFor("https://r.example/"), "");
+    }
+    function test_no_square_icon_is_looked_for_on_a_landlord_or_a_silent_server() {
+        var og = "https://assets.laut.fm/abc?t=_640x640";
+        var r = {};
+        r["https://laut.fm/mangoradio"] = { status: 200, text: htmlWith(
+            '<link rel="apple-touch-icon" href="/touch.png"><meta property="og:image" content="' + og + '">') };
+        tc.routes = r;
+        compare(squareFor("https://laut.fm/mangoradio"), "");
+        compare(tc.opened, ["https://laut.fm/mangoradio"]);
+        r = {};
+        r["https://r.example/"] = { status: 0 };
+        tc.routes = r;
+        tc.opened = [];
+        compare(squareFor("https://r.example/"), "");
+        compare(tc.opened, ["https://r.example/"]);
     }
 
     function test_nothing_to_ask_is_answered_with_nothing() {

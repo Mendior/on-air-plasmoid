@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The station's logo is scaled to cover the frame, as a song's cover is.
+
+history:
+  A 32-pixel favicon was drawn 310 wide on a 175% screen, 17 times its own
+  size, and a wide one was cut to its middle: "LAI RAADIO" read "I RAAD".
+
+target:
+  package/contents/ui/CoverImage.qml
+
+find:
+          readonly property real k: cover.logo
+
+
+replace:
+          readonly property real k: false
+
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_logo_is_shown_whole_at_no_more_than_twice_its_pixels.
+  Line-neutral.

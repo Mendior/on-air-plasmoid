@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The scrolling speed slider keeps its ticks.
+
+history:
+  Thirteen ticks under a slider whose ends already say Slower and Faster.
+
+target:
+  package/contents/ui/config/configAppearance.qml
+
+find:
+                  // Thirteen steps, the same bare groove.
+                  Component.onCompleted: if (background && "activeControl" in background) background["activeControl"] = ""
+
+replace:
+                  // Thirteen steps, the same bare groove.
+                  Component.onCompleted: if (background && "activeControl" in background) background["activeControl"] = "ticks"
+
+expect:
+  Killed by tests/test_settings_pages.py::test_no_settings_slider_is_underlined_with_ticks.

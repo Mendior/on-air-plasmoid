@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Wait a full minute after a zero-second delay.
+history:
+  Retry-After can explicitly allow the next request immediately.
+target:
+  package/contents/ui/SongSearchLogic.js
+find:
+  if (/^0+$/.test(header)) return now;
+replace:
+  if (/^0+$/.test(header)) return now + 60000;
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_a_retry_after_is_honoured_up_to_a_day.

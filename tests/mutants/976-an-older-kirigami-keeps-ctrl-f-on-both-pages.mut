@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  On a Kirigami with one focus key both search fields keep Ctrl+F.
+
+history:
+  Kirigami had a single focusSequence until 6.18. Left alone there, the
+  two fields ask for the same keys again and neither gets them.
+
+target:
+  package/contents/ui/PageSearchField.qml
+
+find:
+              pageSearchField["focusSequence"] = Qt.binding(() => pageSearchField.inFront ? StandardKey.Find : "")
+
+replace:
+              pageSearchField["focusSequence"] = StandardKey.Find
+
+expect:
+  Killed by tests/test_popup_pages.py::test_ctrl_f_works_on_a_kirigami_with_a_single_focus_key.

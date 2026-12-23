@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The episode seek bar is drawn with a tick for every step.
+
+history:
+  Plasma's desktop style draws tick marks for a slider with a step size.
+  With 5 s steps an hour's episode got 720 of them, a dotted line under the
+  groove that marked nothing.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                          Component.onCompleted: if (background && "activeControl" in background) background["activeControl"] = ""
+
+replace:
+                          Component.onCompleted: {}
+
+expect:
+  Killed by tests/test_popup_window.py::test_the_episode_seek_bar_has_no_ticks.

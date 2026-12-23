@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A list with a length is taken for a live one.
+
+history:
+  A recorded HLS programme would be pulled back to its start by the release meant for live radio.
+
+target:
+  package/contents/ui/StandLogic.js
+
+find:
+  positionMs === 0 && durationMs === 0;
+
+replace:
+  positionMs === 0;
+
+expect:
+  Killed by tests/qml/tst_standlogic.qml::test_a_live_hls_list_held_at_its_start.

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An answer asked on the direct stream is dropped once the player has moved
+  to the tap, although it names the same station.
+
+history:
+  The first question goes out at the first sound, and a FLAC station lets go
+  of the stream for the tap moments later: the answer arrived on the new
+  generation and was discarded.
+
+target:
+  package/contents/ui/TitlePollLogic.js
+
+find:
+      return gen === current || (sameStation === true && routeFrom >= 0 && gen >= routeFrom);
+
+replace:
+      return gen === current;
+
+expect:
+  Killed by tests/test_name_roads.py::test_name_roads, in the case
+  test_the_answer_on_its_way_still_names_the_station.

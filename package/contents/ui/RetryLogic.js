@@ -17,6 +17,7 @@
 // against. Wall-clock arithmetic has been the source of two separate bugs
 // in this file's neighbourhood.
 .pragma library
+.import "StreamLogic.js" as StreamLogic
 
 // The ladder itself: 30 s, 1, 2, 4, 8 minutes, then flat at 10. An outage
 // that ends early is caught by the close knocks; a long one is not worth
@@ -27,6 +28,42 @@ function nextRetryMs(attempts) {
     if (n < 0) n = 0;
     if (n > 5) n = 5;
     return Math.min(600000, 30000 * Math.pow(2, n));
+}
+
+// The first rung is not waited out in one piece. An encoder that restarts or
+// a mount that drops is back in seconds, and the one knock before the ladder
+// lands inside the outage as often as not: on 2026-12-14 a FLAC station's
+// mount answered 404 for a moment at 08:42 and the next try was this rung's,
+// half a minute on; on the bench a mount gone for 20 s cost 35.5 s of
+// silence through the relay and 24.6 s straight. These are the marks inside
+// the rung at which the saved address is knocked on before the rung's own
+// knock at its end. They are not counted: the rungs, and with them the
+// budget and what the settings say about it, are where they were.
+var EARLY_KNOCKS_MS = [3000, 8000, 16000];
+
+// When is the next knock due, and does it take a new rung of the ladder?
+//   attempts  rungs armed since data last flowed
+//   rungAt    when the first of them was armed, by the wall clock; 0 for never
+//   nowMs     the wall clock
+// Contract: { waitMs, rung }.
+//   No rung armed (attempts 0 or less, or no number): the first of
+//   EARLY_KNOCKS_MS, rung true.
+//   Inside the first rung (attempts 1, rungAt above 0 and not after nowMs):
+//   the wait from nowMs to the next mark that is a second or more away, the
+//   marks being EARLY_KNOCKS_MS and the rung's end at nextRetryMs(0); rung
+//   false. With no such mark left, as for every later rung:
+//   nextRetryMs(attempts), rung true.
+// The rungs end where they always did, so budgetMs and the settings' own
+// words about it hold. Never throws.
+function nextKnock(attempts, rungAt, nowMs) {
+    var n = attempts | 0;
+    if (n <= 0) return { waitMs: EARLY_KNOCKS_MS[0], rung: true };
+    if (n === 1 && rungAt > 0 && nowMs >= rungAt) {
+        var marks = EARLY_KNOCKS_MS.concat([nextRetryMs(0)]), gone = nowMs - rungAt;
+        for (var i = 0; i < marks.length; i++)
+            if (marks[i] - gone >= 1000) return { waitMs: marks[i] - gone, rung: false };
+    }
+    return { waitMs: nextRetryMs(n), rung: true };
 }
 
 // May the ladder arm for another round?
@@ -193,8 +230,32 @@ function icyAnswer(text, titled) {
 // The broadcaster's playlist needs only one small request per half minute,
 // or per minute on battery. The source-file acknowledgement asks for the
 // first title without waiting for any of these intervals.
-function titlePollInterval(playlist, thrifty, betweenSongs) {
+// An HLS poll waits two seconds past takeTitleTurn's ten, so a tick that follows
+// an ask made between ticks is not turned away.
+function titlePollInterval(playlist, thrifty, betweenSongs, url) {
     if (playlist && betweenSongs) return thrifty ? 15000 : 8000;
     if (playlist) return thrifty ? 60000 : 30000;
+    if (_namedInPlaylist(url)) return thrifty ? 22000 : 12000;
     return thrifty ? 8000 : 5000;
+}
+
+// An HLS station names its songs, if at all, in its playlist or newest segment,
+// so every ask is a download of its own.
+function _namedInPlaylist(url) {
+    return StreamLogic.streamFormat(url, true) === "hls";
+}
+
+// Blank answers before a station is taken to name nothing.
+function blankTitleLimit(url) {
+    return _namedInPlaylist(url) ? 3 : 6;
+}
+
+// Whether an ask may go out now, written into turn when it may. An HLS station is
+// asked at most once in ten seconds, twenty on battery, and a new source at once.
+function takeTitleTurn(turn, url, source, nowMs, thrifty) {
+    if (!_namedInPlaylist(url)) return true;
+    if (turn.source === source && Math.abs(nowMs - turn.at) < (thrifty ? 20000 : 10000)) return false;
+    turn.source = source;
+    turn.at = nowMs;
+    return true;
 }

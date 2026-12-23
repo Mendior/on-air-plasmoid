@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The recovery asks about stations with XMLHttpRequest.
+history:
+  Six leaked streams fill a server's connections, the second look is never
+  sent, and three such silences move a station that is playing.
+target:
+  package/contents/ui/main.qml
+find:
+      KinHunt { id: kinHunt; app: root; makeRequest: headerAsk.request }
+replace:
+      KinHunt { id: kinHunt; app: root }
+expect:
+  Killed by tests/test_header_ask.py::test_a_live_address_is_not_given_up_after_six_checks and
+  tests/test_invariants.py::test_every_question_about_a_stream_ends_at_its_headers.

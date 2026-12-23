@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The Playing page passes over a logo on its own list of failed pictures as
+  well as the logo book.
+
+history:
+  Pressing the station again freed its logo in the book, and the row in the
+  list had it back while the page stayed without it.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+          return _logoUrl
+
+replace:
+          return CoverLogic.failedRecently(broken, _logoUrl, now) ? "" : _logoUrl
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_logo_that_failed_rests_until_the_network_or_a_press_asks_again.
+  Line-neutral.

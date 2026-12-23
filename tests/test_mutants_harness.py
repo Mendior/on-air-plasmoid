@@ -52,24 +52,121 @@ def test_every_anchor_still_bites_exactly_once():
     but late. Here the same drift is a red unit test in the ordinary gate, in
     the same commit that moved the code out from under the anchor.
 
-    Inside a mutated copy the applied mutant's find-text is gone BY DESIGN —
-    the harness names that mutant in ONAIR_ACTIVE_MUTANT, and for it the
-    replacement must sit there instead. Without this, the first run of the
-    new harness killed 9/9: every mutant died on this very test, not on a
-    guard that knows anything about its bug (measured 2026-08-09).
+    A substitution can remove a neighbouring anchor or repeat text from
+    elsewhere. Check the edit where it was made, then restore that one
+    span in memory so all anchors are checked against the original text.
     """
     import os
 
     mod = _harness()
     active = os.environ.get("ONAIR_ACTIVE_MUTANT", "")
-    for m in _all(mod):
-        text = m.target.read_text(encoding="utf-8")
-        needle = m.replace if m.name == active else m.find
-        hits = text.count(needle)
+    mutants = _all(mod)
+    sources = {}
+    if active:
+        edit = next((m for m in mutants if m.name == active), None)
+        assert edit is not None, f"unknown mutant: {active}"
+        pos = int(os.environ["ONAIR_MUTANT_OFFSET"])
+        text = edit.target.read_text(encoding="utf-8")
+        assert pos >= 0 and text.startswith(edit.replace, pos), active
+        sources[edit.target] = text[:pos] + edit.find + text[pos + len(edit.replace) :]
+    for m in mutants:
+        if m.target not in sources:
+            sources[m.target] = m.target.read_text(encoding="utf-8")
+        hits = sources[m.target].count(m.find)
         assert hits == 1, (
             f"{m.name}: anchor found {hits} times in {m.target.name} — "
             "rewrite the mutant in the commit that moved the code"
         )
+
+
+def test_overlapping_mutants_do_not_trip_the_anchor_check(tmp_path, monkeypatch):
+    """The replacement may exist elsewhere and a neighbour may share the line."""
+    from dataclasses import replace
+
+    import pytest
+
+    mod = _harness()
+    model = _all(mod)[0]
+    target = tmp_path / "sample"
+    original = "music off\nmusic on\n"
+    target.write_text(original)
+    first = replace(model, name="first", target=target, find="on", replace="off")
+    second = replace(model, name="second", target=target, find="music on")
+    monkeypatch.setattr(mod, "REPO", tmp_path)
+    monkeypatch.setattr(sys.modules[__name__], "_all", lambda _: [first, second])
+    monkeypatch.setenv("ONAIR_ACTIVE_MUTANT", first.name)
+    monkeypatch.setenv("ONAIR_MUTANT_OFFSET", str(original.index("on")))
+    offset = mod.apply_to(first, tmp_path)
+    assert target.read_text() == "music off\nmusic off\n"
+    test_every_anchor_still_bites_exactly_once()
+    assert offset == original.index("on")
+
+    target.write_text("music off\nmusic xx\n")
+    with pytest.raises(AssertionError):
+        test_every_anchor_still_bites_exactly_once()
+    target.write_text("music off\nmusic off\nmusic on\n")
+    with pytest.raises(AssertionError):
+        test_every_anchor_still_bites_exactly_once()
+
+
+def test_gate_timeout_cannot_kill_a_mutant(tmp_path, monkeypatch):
+    import subprocess
+
+    mod = _harness()
+
+    def expire(*args, **kwargs):
+        raise subprocess.TimeoutExpired("gate", 900)
+
+    monkeypatch.setattr(mod.subprocess, "run", expire)
+    outcome, note = mod.run_gate(tmp_path, quick=True)
+    assert outcome is None
+    assert "timed out" in note
+
+    def interrupted(*args, **kwargs):
+        return subprocess.CompletedProcess("gate", -15, "", "")
+
+    monkeypatch.setattr(mod.subprocess, "run", interrupted)
+    outcome, note = mod.run_gate(tmp_path, quick=True)
+    assert outcome is None
+    assert "signal 15" in note
+
+
+def test_an_interrupted_mutation_stops_before_the_score(monkeypatch, capsys):
+    """A control may be green even when the next gate does not finish."""
+    mod = _harness()
+    first = _all(mod)[0]
+    monkeypatch.setattr(sys, "argv", ["mutants.py", "--only", first.name])
+    monkeypatch.setattr(mod, "_copy_tree", lambda tree: None)
+    monkeypatch.setattr(mod, "apply_to", lambda m, tree: 0)
+    for stop_at in ("", first.name):
+
+        def gate(tree, quick, active="", offset=-1, stop=stop_at):
+            if active:
+                assert offset == 0
+            return (None, "timed out") if active == stop else (True, "passed")
+
+        monkeypatch.setattr(mod, "run_gate", gate)
+        assert mod.main() == 2
+        out = capsys.readouterr().out
+        assert "INCOMPLETE" in out and "killed" not in out
+
+
+def test_a_control_gate_drops_inherited_mutation_details(tmp_path, monkeypatch):
+    mod = _harness()
+    monkeypatch.setenv("ONAIR_ACTIVE_MUTANT", "stale")
+    monkeypatch.setenv("ONAIR_MUTANT_OFFSET", "12")
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    gate = scripts / "dev.sh"
+    gate.write_text(
+        '#!/bin/sh\nprintf "%s/%s" "$ONAIR_ACTIVE_MUTANT" "$ONAIR_MUTANT_OFFSET"\n'
+    )
+    gate.chmod(0o755)
+    assert mod.run_gate(tmp_path, quick=True) == (True, "lint: exit 0 · /")
+    assert mod.run_gate(tmp_path, quick=True, active="first", offset=0) == (
+        True,
+        "lint: exit 0 · first/0",
+    )
 
 
 def test_no_mutant_on_a_ratcheted_file_grows_it():

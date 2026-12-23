@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The heading takes four and a half units of a popup of twenty.
+
+history:
+  Between the heading and the footer a popup of 360 pixels had 191 left for
+  the page, and the stop button was not among them.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  ? 2.5 : Math.max(2.5, Math.min(4.5, fullRepresentation.height / Kirigami.Units.gridUnit - 19.5)))
+
+replace:
+  ? 2.5 : 4.5)
+
+expect:
+  Killed by
+  tests/test_popup_sizes.py::test_the_heading_makes_room_in_a_low_popup.

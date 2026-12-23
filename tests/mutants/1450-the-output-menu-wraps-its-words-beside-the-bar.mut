@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The words of the output menu get the bar's room while the bar is away.
+
+history:
+  They wrapped once the bar came and the menu grew, the bar went, the words
+  fitted again and the menu shrank, without end. Plasma stood still at 100% of
+  a core until it was killed. In 2026.44 too, in Swedish and Ukrainian.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                          width: castMenuScroll.width - castMenuScroll.PlasmaComponents3.ScrollBar.vertical.width
+
+replace:
+                          width: castMenuScroll.availableWidth
+
+expect:
+  Killed by
+  tests/test_popup_sizes.py::test_the_output_menu_settles_whatever_size_the_window_jumps_to.

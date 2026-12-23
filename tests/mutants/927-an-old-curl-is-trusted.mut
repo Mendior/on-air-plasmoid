@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  curl 8.0 to 8.3 is asked like any other.
+history:
+  Its answers are not to be judged by; nothing is condemned on them.
+target:
+  package/contents/ui/HeaderLogic.js
+find:
+  'curl '[0-7].*|'curl 8.'[0-3].*) exit 127
+replace:
+  'curl '[0-7].*) exit 127
+expect:
+  Killed by tests/qml/tst_headerlogic.qml::test_a_curl_older_than_8_4_is_not_asked and
+  tests/test_header_ask.py::test_without_a_usable_curl_no_station_is_condemned.

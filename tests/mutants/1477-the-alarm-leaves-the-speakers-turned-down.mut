@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An alarm rings in speakers that are still turned down with the group.
+
+history:
+  A group at 15 % switched off in the evening leaves its speakers at a third of
+  that, and the morning alarm at 40 % came out at 6 %.
+
+target:
+  package/contents/ui/AlarmEngine.qml
+
+find:
+  app.sync.ringLevels();
+
+replace:
+  void 0;
+
+expect:
+  Killed by
+  tests/qml/tst_alarmengine.qml::test_every_alarm_rings_at_the_speakers_own_level.

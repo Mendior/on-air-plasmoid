@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Owe the direct stream after a fallen tap only when the player already reads as stopped.
+
+history:
+  An error can end a tap with the player still called playing, and its stop comes after the
+  call. A writer that then found the station away left the room silent with nothing knocking.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (armRelay(streamUrl, stationName, nowMs)) directOwed = true;
+          return true;
+
+replace:
+          if (armRelay(streamUrl, stationName, nowMs) && !app.isPlaying()) directOwed = true;
+          return true;
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_an_error_that_beats_the_players_stop_is_owed_the_same). Line-neutral.

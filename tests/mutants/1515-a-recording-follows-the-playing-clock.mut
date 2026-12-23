@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recording of a segmented station reads at the playing clock.
+
+history:
+  RDS sends a new list every nine seconds. The reader fell off the end of
+  it, and 140 of 276 seconds were missing from the recording.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  return (vorbis ? "bash -c " : "bash -o pipefail -c ") + q(`${vorbis ? "" : readAheadCheck()}${source} | { ${sink}; }`);
+
+replace:
+  return (vorbis ? "bash -c " : "bash -o pipefail -c ") + q(`${source} | { ${sink}; }`);
+
+expect:
+  Killed by tests/test_hls_capture.py::test_nothing_is_lost_at_a_station_that_puts_its_list_out_in_bunches.

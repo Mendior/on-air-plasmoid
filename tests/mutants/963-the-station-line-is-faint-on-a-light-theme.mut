@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The station name keeps its dark-theme faintness on a light popup.
+
+history:
+  At 0.6 the light theme's text colour reaches 4.13:1 on plain white, so
+  no cover treatment can lift it to 4.5.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                          opacity: Kirigami.Theme.backgroundColor.hslLightness < 0.5 ? 0.6 : 0.75
+
+replace:
+                          opacity: 0.6
+
+expect:
+  Killed by tests/test_popup_contrast.py::test_the_light_theme_reads_over_the_cover.

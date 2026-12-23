@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The best variant is named without a look at it.
+
+history:
+  A master playlist can list a variant that answers 404; the writer then found nothing to read.
+
+target:
+  package/contents/ui/hlsvariant.py
+
+find:
+  body, _ = _fetch(candidate)
+
+replace:
+  body = "#EXTM3U\n#EXTINF"
+
+expect:
+  Killed by tests/test_hlsvariant.py::test_a_dead_best_variant_gives_way_to_the_next.

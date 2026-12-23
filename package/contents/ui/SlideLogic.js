@@ -23,6 +23,7 @@
 // the folder.
 .pragma library
 .import "PodcastLogic.js" as PodcastLogic
+.import "TimeshiftLogic.js" as TimeshiftLogic
 .import "StreamLogic.js" as StreamLogic
 
 // Whole seconds, because the list says so in whole seconds: FFmpeg reads
@@ -311,7 +312,7 @@ function parseKind(stdout) {
 // The writer. o: cfgPath, dirPath, slidePath (the segments' folder), outPath
 // (the single file, should the stream be neither MP3 nor AAC), pidPath,
 // headPath, kindPath, probePath (streamkind.py), guardPath, windowMin,
-// needKiB, seq.
+// needKiB, retiring, floorKiB, seq.
 // Contract: the command, or "" when a path is missing or seq is no number.
 function buildWriter(o) {
     var q = PodcastLogic.shQuote, a = o || {}, i;
@@ -321,13 +322,12 @@ function buildWriter(o) {
     var min = _num(a.windowMin) ? Math.max(1, Math.min(240, Math.floor(a.windowMin))) : 60;
     var windowSec = min * 60, wallSec = windowSec + Math.max(300, Math.ceil(windowSec * 0.10));
     var ff = "ffmpeg -hide_banner -nostdin -loglevel error -i pipe:0 -c copy";
+    var floor = TimeshiftLogic.diskFloor(a.dirPath, a.outPath, a.floorKiB);
     return ": TS_RUN; cln() { rm -f " + q(a.cfgPath) + " " + q(a.headPath) + " " + q(a.kindPath) + "; }; "
         + "if ! command -v ffmpeg >/dev/null 2>&1; then cln; echo __TS_NO_TOOL__; exit 0; fi; "
         + "if ! command -v curl >/dev/null 2>&1; then cln; echo __TS_NO_TOOL__; exit 0; fi; "
         + "mkdir -p " + q(a.dirPath) + " || { cln; echo __TS_FAIL__; exit 0; }; "
-        + "avail=$(df -Pk " + q(a.dirPath) + " 2>/dev/null | awk 'NR==2{print $4}'); "
-        + "if [ -n \"$avail\" ] && [ \"$avail\" -lt " + Math.floor(_num(a.needKiB) ? a.needKiB : 0)
-        + " ] 2>/dev/null; then cln; echo __TS_NOSPACE__; exit 0; fi; "
+        + TimeshiftLogic.spaceCheck(a.dirPath, _num(a.needKiB) ? a.needKiB : 0, a.retiring)
         // curl runs with no wall-clock cap here: a sliding buffer has no
         // end. The single file keeps the cap it always had, on the cat
         // that feeds it. No --retry: a stream that stood still for half a
@@ -365,9 +365,11 @@ function buildWriter(o) {
         // Its input is named, because here it would otherwise be the pipe
         // from curl, and a pipe someone still holds open never tells curl
         // that the writer has gone.
-        + (_path(a.guardPath) ? "bash " + q(a.guardPath) + " watch \"$$\" \"$PPID\" \"$fp\" </dev/null >/dev/null 2>&1 3<&- & " : "")
+        + (_path(a.guardPath) ? "bash " + q(a.guardPath) + " watch \"$$\" \"$PPID\" \"$fp\"" + floor.args
+                                + " </dev/null >/dev/null 2>&1 3<&- & " : "")
         + "wait $fp; } & pid=$!; wait $pid; rc=$?; rm -f " + q(a.pidPath) + " " + q(a.cfgPath) + " " + q(a.headPath)
-        + " " + q(a.kindPath) + "; bytes=$(stat -c %s " + q(a.outPath) + " 2>/dev/null || echo 0); "
+        + " " + q(a.kindPath) + "; " + floor.report
+        + "bytes=$(stat -c %s " + q(a.outPath) + " 2>/dev/null || echo 0); "
         + "echo \"__TS_EXIT__ rc=$rc bytes=$bytes\"; true # " + a.seq;
 }
 

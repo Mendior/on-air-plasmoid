@@ -50,7 +50,7 @@ Item {
                 loops: 1
                 onFinished: {
                     from = trackRect.width
-                    if (listItem.hovered) start()
+                    if (trackName.passing) start()
                 }
                 onStopped: {
                     from = 0
@@ -65,6 +65,7 @@ Item {
         when: windowShown
 
         function init() {
+            trackRect.width = 120
             listItem.hovered = false
             listItem.speedfactor = 1
             listItem.name = listItem.longName
@@ -104,6 +105,18 @@ Item {
             compare(trackName.x, 0)
             compare(trackName.width, trackRect.width)
             verify(trackName.truncated)
+        }
+
+        function test_a_row_grown_past_its_name_holds_it_still() {
+            if (Kirigami.Units.longDuration <= 0) skip("animations are switched off on this machine")
+            listItem.hovered = true
+            tryVerify(function() { return nameSlide.running }, 1000, "the marquee did not start")
+            // The window grows under a pointer that stays on the row
+            trackRect.width = 600
+            verify(trackName.implicitWidth < trackRect.width)
+            tryVerify(function() { return !nameSlide.running }, 1000, "the name set out once more")
+            compare(trackName.x, 0)
+            compare(trackName.width, trackRect.width)
         }
 
         function test_a_name_that_fits_stays_where_it_is() {

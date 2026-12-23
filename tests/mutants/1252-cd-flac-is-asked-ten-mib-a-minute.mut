@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A FLAC recording asks 10 MiB a minute.
+
+history:
+  CD sound as FLAC runs about 7 MiB a minute: at 10 an hour that fits the
+  disk was refused.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+      return measuredKiB > 0 ? Math.ceil(measuredKiB) : 8192
+
+replace:
+      return measuredKiB > 0 ? Math.ceil(measuredKiB) : 10240
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_the_room_asked_for_follows_what_is_written.
+  Line-neutral.

@@ -7,6 +7,7 @@
 import QtQuick
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PlasmaComponents3
+import "ViewLogic.js" as ViewLogic
 
 Item {
     id: circleRoot
@@ -26,6 +27,9 @@ Item {
     property color checkedColor: root.accent
     property color checkedIconColor: root.accentTextOn
     property string tooltipText: ""
+    // A filled button paints its icon in checkedIconColor. A full-colour glyph
+    // that should keep its own colours says so.
+    property bool keepIconColors: false
     // 2026: soft pulsing ring (e.g. the play button while playback is active)
     property bool glowPulse: false
     // Read-only hover state for callers (e.g. the station row resurfaces
@@ -35,7 +39,11 @@ Item {
     // its own holds it back while one of its buttons is pointed at.
     readonly property bool pointed: tipHover.hovered
 
+    // When the press behind a mouse click went down, in ms. A click from a
+    // key or an assistive tool has no press and leaves it 0.
+    property double clickPressedAt: 0
     signal clicked()
+    onClicked: rippleAnim.restart()
 
     // Accessibility: expose this custom control to screen readers (Orca) and
     // make it keyboard-reachable/activatable — it is not a native Button.
@@ -47,19 +55,13 @@ Item {
     // Only expose checked for real toggles — some momentary buttons reuse the
     // checked *visual* (e.g. armed delete confirmation) without checkbox semantics.
     Accessible.checked: circleRoot.checkable && circleRoot.checked
-    Accessible.onPressAction: if (enabledState) { rippleAnim.restart(); circleRoot.clicked() }
+    Accessible.onPressAction: if (enabledState) circleRoot.clicked()
     // CheckBox role's default AT action is Toggle; without this handler Qt would
     // flip the checked property directly (breaking the binding) instead of clicking.
-    Accessible.onToggleAction: if (enabledState) { rippleAnim.restart(); circleRoot.clicked() }
+    Accessible.onToggleAction: if (enabledState) circleRoot.clicked()
     activeFocusOnTab: enabledState
-    Keys.onPressed: (event) => {
-        if (!enabledState) return
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            rippleAnim.restart()
-            circleRoot.clicked()
-            event.accepted = true
-        }
-    }
+    // A key held down is one press here: its repeats answered a trash can's question
+    Keys.onPressed: (event) => { if (enabledState) ViewLogic.pressRow(event, circleRoot) }
 
     opacity: enabledState ? 1.0 : 0.4
     scale: pressArea.pressed && enabledState ? 0.92 : (pressArea.containsMouse && enabledState ? 1.04 : 1.0)
@@ -154,6 +156,10 @@ Item {
         width: parent.width * circleRoot.iconScale
         height: width
         source: circleRoot.iconName
+        // A theme icon with a colour of its own (Breeze edit-delete and
+        // media-record are red) ignores `color` and disappeared into the red
+        // circle until it was drawn as a mask.
+        isMask: (circleRoot.primary || circleRoot.checked) && !circleRoot.keepIconColors
         color: {
             if (circleRoot.primary) return circleRoot.checkedIconColor
             if (circleRoot.checked) return circleRoot.checkedIconColor
@@ -168,8 +174,10 @@ Item {
         hoverEnabled: true
         cursorShape: enabledState ? Qt.PointingHandCursor : Qt.ArrowCursor
         enabled: circleRoot.enabledState
+        property double downAt: 0
+        onPressed: downAt = Date.now()
         onClicked: {
-            rippleAnim.restart()
+            circleRoot.clickPressedAt = downAt
             circleRoot.clicked()
         }
     }

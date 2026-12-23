@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the Stop glyph on a station row while its own stop is still fading.
+
+history:
+  A click on a row whose sound is fading out starts the station again, so the glyph
+  under the pointer has to say Play from the moment of the Stop.
+
+target:
+  package/contents/ui/MediaListItem.qml
+
+find:
+  if (listItem.isCurrent && listItem.hovered && !root.fadeStopInProgress)
+
+replace:
+  if (listItem.isCurrent && listItem.hovered)
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes
+  (PlaybackRoutes::test_a_row_clicked_while_its_stop_fades_starts_it_again). Line-neutral.

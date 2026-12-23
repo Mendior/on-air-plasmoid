@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A click on an episode already waiting in line does not make it the
+  listener's own.
+
+history:
+  It would be held back on a metered line although the listener asked for it
+  by hand.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+                  if (!job.auto) {
+
+replace:
+                  if (false) {
+
+expect:
+  Killed by
+  tests/qml/tst_podcastengine.qml::test_a_click_on_a_waiting_episode_takes_it_past_the_metered_line.

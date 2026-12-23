@@ -14,11 +14,17 @@ Canvas {
     property string output: ""
     property bool failed: false
     property bool largeDrawing: false
+    // A station's logo: what is read here is kept for the next time it is shown.
+    property bool keep: false
     property var request: null
     property string input: ""
     property int pass: 0
     property size exportSize: Qt.size(0, 0)
     readonly property int byteLimit: 2097152  // the station logo cache's limit
+    readonly property int largestCover: 33554432
+    // XMLHttpRequest's abort() ends only our side, so an icon address that was
+    // really a station's stream was read for as long as the server played it.
+    HeaderAsk { id: asker }
     width: 1
     height: 1
     visible: false
@@ -45,13 +51,14 @@ Canvas {
 
     function start() {
         cancel();
-        output = "";
+        output = CoverLogic.keptReading(address);
         largeDrawing = false;
         failed = false;
-        if (!address) return;
-        var xhr = new XMLHttpRequest();
+        if (!address || output) return;
+        var xhr = asker.bounded(byteLimit, true, 12000);
         request = xhr;
         xhr.open("GET", address);
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         xhr.responseType = "arraybuffer";
         xhr.onreadystatechange = function() {
             if (request !== xhr || xhr.readyState < xhr.LOADING) return;
@@ -63,14 +70,21 @@ Canvas {
                 Qt.callLater(function() { xhr.abort(); });
                 return;
             }
-            if (Number(xhr.getResponseHeader("Content-Length")) > byteLimit || (body && body.byteLength > byteLimit)) {
-                // Keep large covers on the original Image path. Abort after
-                // Qt returns from its readyRead callback.
-                var knownSvg = /^image\/svg\+xml(?:\s*;|$)/i.test(xhr.getResponseHeader("Content-Type") || "");
+            var declared = Number(xhr.getResponseHeader("Content-Length"));
+            if (declared > byteLimit || (body && body.byteLength > byteLimit)) {
+                // Keep large covers on the original Image path. That one reads
+                // to the end, so only an answer that says where its end is,
+                // and is no stream, goes there. Abort after Qt returns from
+                // its readyRead callback.
+                var type = xhr.getResponseHeader("Content-Type") || "";
+                var knownSvg = /^image\/svg\+xml(?:\s*;|$)/i.test(type);
                 var prefix = new Uint8Array(body || new ArrayBuffer(0));
                 largeDrawing = isDrawing(prefix) || (knownSvg && !FaviconLogic.imageSize(prefix));
                 request = null;
-                output = String(xhr.responseURL || address);
+                if (declared > 0 && declared <= largestCover && !/^(audio|video)\//i.test(type))
+                    output = String(xhr.responseURL || address);
+                else
+                    failed = true;
                 Qt.callLater(function() { xhr.abort(); });
             } else if (xhr.readyState === xhr.DONE) {
                 request = null;
@@ -142,7 +156,10 @@ Canvas {
         ctx.restore();
         canvasWindow = Qt.rect(0, 0, exportSize.width, exportSize.height);
         var png = toDataURL("image/png");
-        if (png.indexOf("data:image/png;base64,") === 0) output = png;
+        if (png.indexOf("data:image/png;base64,") === 0) {
+            output = png;
+            if (keep) CoverLogic.keepReading(address, png);
+        }
         unloadImage(input);
         input = "";
         failed = !output;

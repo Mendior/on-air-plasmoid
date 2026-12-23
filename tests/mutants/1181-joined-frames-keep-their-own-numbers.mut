@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The frames move into one stream still counting from nought at every joint.
+
+history:
+  FLAC frames are numbered within their stream. Left as they were, seeking in
+  a joined native file lands in the wrong song and libFLAC cannot skip past a
+  joint.
+
+target:
+  package/contents/ui/flacfinish.py
+
+find:
+      head = bytearray(b"\xff\xf9" + frame[2:4] + _coded(sample) + frame[4 + _number_length(frame[4]):end - 1])
+
+replace:
+      head = bytearray(b"\xff\xf9" + frame[2:4] + _coded(_number(frame)) + frame[4 + _number_length(frame[4]):end - 1])
+
+expect:
+  Killed by
+  tests/test_flacfinish.py::test_a_chain_becomes_one_stream_with_its_length.

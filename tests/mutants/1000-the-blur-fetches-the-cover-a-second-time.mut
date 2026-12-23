@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The blur behind the page reads the cover at a size and fitting mode of its own.
+
+history:
+  Every cover was requested at 600 pixels for the frame and then again at 512
+  for the blur, five songs out of five, and a logo over 2 MB three times at a
+  station change.
+
+target:
+  package/contents/ui/PlayerBackdrop.qml
+
+find:
+          CoverImage {
+              id: backdropImage
+              anchors.fill: parent
+              source: backdrop.artwork
+              prepared: true
+              preparedDrawing: backdrop.largeDrawing
+          }
+
+replace:
+          Image {
+              id: backdropImage
+              anchors.fill: parent
+              source: backdrop.artwork
+              fillMode: Image.PreserveAspectCrop
+              sourceSize: Qt.size(512, 512); asynchronous: true
+          }
+
+expect:
+  Killed by tests/test_cover_backdrop_fetch.py::test_the_blur_asks_for_nothing_the_cover_has.
+  Line-neutral.

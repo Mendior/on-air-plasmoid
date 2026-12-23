@@ -14,6 +14,37 @@
 .import "HostGuard.js" as HostGuard
 .import "StreamLogic.js" as StreamLogic
 .import "HealLogic.js" as HealLogic
+.import "PodcastLogic.js" as PodcastLogic
+.import "CoverLogic.js" as CoverLogic
+
+// An address that answered with an error rests for ten minutes: a list
+// scrolled back and forth asked a dead host again for every row, every time.
+var LOGO_REST_MS = 10 * 60 * 1000;
+var LOGO_BOOK_LIMIT = 256;
+
+// The address to draw from, "" while it rests.
+// Contract: logoToAsk({"http://a/x": 0}, "http://a/x", 1000) = "";
+//   the same at LOGO_REST_MS = "http://a/x".
+function logoToAsk(book, url, nowMs) {
+    return CoverLogic.failedRecently(book, url, nowMs, LOGO_REST_MS) ? "" : url;
+}
+
+// The book with these failures written in. Only a network address is worth
+// resting; a broken cache file has its own road (faviconCacheBroken).
+function logoFailures(book, urls, nowMs) {
+    var out = book;
+    for (var i = 0; i < urls.length; i++)
+        if (/^https?:/i.test(urls[i])) out = CoverLogic.marked(out, urls[i], nowMs, LOGO_REST_MS, LOGO_BOOK_LIMIT);
+    return out;
+}
+
+// The book without this address, for a listener who asks for it again.
+function logoForgiven(book, url) {
+    var out = {};
+    for (var key in book)
+        if (key !== url) out[key] = book[key];
+    return out;
+}
 
 // The single gate between untrusted favicon strings (publicly writable
 // catalog rows, hand edits, .arp imports) and Image.source / the shell:
@@ -41,6 +72,14 @@ var ELMAR_LOGOS = {
     "elmaritantsuohtu.aac": "233130/600/600/mbklu3yz.png",
     "elmarikuld.aac": "233134/600/600/mbklfmyd.png",
     "EB_elmariballaadid.aac": "233208/600/600/mdhdt9u3.png"
+};
+
+// The old Greatest Hits stream and the current Duo Hitmix player carry
+// the same programme. Their directory entries still use different names.
+var DUO_LOGOS = {
+    "kuld.aac": "233132/600/600/mbhluvhd.png",
+    "hitmix.aac": "233133/600/600/mbhlw4al.png",
+    "DHM_hitmix.aac": "233133/600/600/mbhlw4al.png"
 };
 
 // The broadcaster lists one MP3 and one square logo for each channel in
@@ -136,15 +175,43 @@ function _commonsThumbnail(icon) {
 function _replacementLogo(name, address, icon) {
     const thumb = _commonsThumbnail(icon);
     if (thumb) return thumb;
+    if (typeof address !== "string") return "";
+    if (address === "https://listen.reyfm.de/original_192kbps.mp3"
+        && (!icon || /^https:\/\/(?:www\.reyfm\.de|rey\.fm)\/_nuxt\/icons\/icon_64x64\.88ab9f\.png$/.test(icon)))
+        return "https://rey.fm/icons/apple-touch-icon.png";
+    // The country stream advertises HitsRadio. The directory's Retro FM icon
+    // belongs to the app store, not to the broadcaster.
+    if (!icon && address === "https://playerservices.streamtheworld.com/api/livestream-redirect/977_COUNTRY_SC")
+        return "https://hitsradio.com/assets/public/images/open_logo.png";
+    if (address === "http://retroserver.streamr.ru:8043/retro256.mp3"
+        && (!icon || icon === "https://play.google.com/favicon.ico"))
+        return "https://retrofm.ru/favicon.ico";
+    if (!icon && address === "https://dfm-disc90.hostingradio.ru/disc9096.aacp")
+        return "https://dfm.ru/icon.png";
+    if (!icon && /^https?:\/\/atma\.fm\/channel[12]$/.test(address))
+        return "https://atma.fm/static/img/logo-new.png";
+    if (!icon || skyNetworkIcon(icon)) {
+        // The channel pages publish these pictures alongside their live streams.
+        // Bitflip also appends an _i tracking parameter to the Retro redirect.
+        const stream = address.replace(/\?_i=[\w.-]+$/, "");
+        const door = stream.includes("?") ? "" : HealLogic.operatorDoor(stream, name) || stream;
+        if (door === "https://stream.skymedia.ee/live/RETRO" || door === "https://stream.skymedia.ee/live/RETRO_AAC")
+            return "https://sky.ee/storage/radio-stations/2026/03/Station-Icon-1024x1024-1.png";
+        if (door === "https://stream.relaxfm.ee/relax" || door === "https://stream.skymedia.ee/live/relax")
+            return "https://sky.ee/storage/radio-stations/2025/12/Relax-FM-1.png";
+    }
     const channel = _radioClubLogo(address, icon) || _suplaLogo(address, icon);
     if (channel) return channel;
-    if (icon && icon !== "https://elmar.pleier.ee/favicons/elmar/apple-touch-icon.png"
-            && icon !== "https://f303.pmo.ee/media/2025/08/elmari-tantsu-htu-outline-dark.svg"
-            && icon !== "https://f303.pmo.ee/media/2025/08/elmari-kuld-outline-dark.svg") return "";
     const label = HealLogic.normName(name);
     const mount = label === "elmari ballaadid" ? "EB_elmariballaadid.aac" : HealLogic.PLEIER_MOUNTS[label];
-    const logo = ELMAR_LOGOS[mount];
-    if (!logo || typeof address !== "string") return "";
+    const duo = DUO_LOGOS[mount];
+    if (duo && icon && icon !== "https://raadioduo.pleier.ee/favicons/duo/apple-touch-icon.png"
+            && icon !== "https://pleier.ee/favicons/pleier/favicon-32x32.png") return "";
+    if (!duo && icon && icon !== "https://elmar.pleier.ee/favicons/elmar/apple-touch-icon.png"
+            && icon !== "https://f303.pmo.ee/media/2025/08/elmari-tantsu-htu-outline-dark.svg"
+            && icon !== "https://f303.pmo.ee/media/2025/08/elmari-kuld-outline-dark.svg") return "";
+    const logo = duo || ELMAR_LOGOS[mount];
+    if (!logo) return "";
     const router = address.replace(/^http:/, "https:") === HealLogic.PLEIER_ROUTER + mount;
     if (!router && HealLogic.pleierTicketMount(address) !== mount) return "";
     return `https://assets.radioplayer.org/233/${logo}`;
@@ -169,25 +236,18 @@ function cacheLogoUrls(rows) {
 }
 
 // Replace a known old icon only after its new image reaches the cache.
-function useCachedStationLogos(rows, available, broken) {
+function useCachedStationLogos(rows, available, broken, onFound) {
     let changed = false;
     for (const row of rows) {
         if (!row) continue;
         const candidate = _replacementLogo(row.name, row.hostname, webUrlOrEmpty(row.favicon));
         if (candidate && available[candidate] && !broken[candidate]) {
+            if (onFound) onFound(row, candidate);
             row.favicon = candidate;
             changed = true;
         }
     }
     return changed;
-}
-
-// Two spellings of one address: the scheme, a trailing slash and letter
-// case are noise. The edit dialog's identity question and the bitrate
-// upgrade fold a saved address the same way.
-function _addrKey(u) {
-    return (u === undefined || u === null ? "" : String(u)).trim()
-           .replace(/^https?:\/\//i, "").replace(/\/$/, "").toLowerCase();
 }
 
 // The rows of a name search that may speak for a saved station: lend it a
@@ -220,14 +280,14 @@ function _addrKey(u) {
 function donorRows(rows, wantNorm, normFn, savedUrl, asked) {
     var out = [];
     if (!rows || !rows.length || !wantNorm || !normFn) return out;
-    var want = _addrKey(savedUrl);
+    var want = HealLogic.addrKey(savedUrl);
     var home = StreamLogic.baseDomain(StreamLogic.hostOf(want === "" ? "" : String(savedUrl).trim()));
     if (HealLogic.sharedBase(home)) home = "";
     var own = [], roof = [], named = [], votes = [];
     for (var i = 0; i < rows.length; i++) {
         var r = rows[i];
         if (!r) continue;
-        var mine = want !== "" && (_addrKey(r.url) === want || _addrKey(r.url_resolved) === want);
+        var mine = want !== "" && (HealLogic.addrKey(r.url) === want || HealLogic.addrKey(r.url_resolved) === want);
         if (!mine && normFn((r.name || "").toString()) !== wantNorm) continue;
         var base = StreamLogic.baseDomain(StreamLogic.hostOf((r.url_resolved || r.url || "").toString()));
         var cc = (r.countrycode || "").toString().toUpperCase();
@@ -443,6 +503,7 @@ function skyChannelPage(home, stationName) {
 }
 
 function skyNetworkIcon(url) {
+    if (url === "https://sky.ee/favicon.ico") return true;
     return /^https?:\/\/(?:(?:skyplus|retrofm|relaxfm)\.)?sky\.ee\/favicon-96x96\.png$/i.test(String(url || ""));
 }
 
@@ -484,6 +545,15 @@ function wellKnownIcons(origin) {
         );
     }
     return out.map(function(u) { return { url: u, kind: "guess" }; });
+}
+
+// The candidates still worth asking once a station's page has answered
+// nothing: whatever somebody named, and no guessed path on that server.
+function offSilentHost(candidates, page) {
+    var host = HostGuard.hostOf(page);
+    return candidates.filter(function(c) {
+        return (c.kind !== "guess" && c.kind !== "host") || HostGuard.hostOf(c.url) !== host;
+    });
 }
 
 // Whether a reply's first bytes are a picture: PNG, JPEG, GIF, ICO/CUR,
@@ -748,6 +818,25 @@ function tinyLogoUrl(u) {
 var LARGE_SIDE = 96;
 var TINY_SIDE = 32;
 
+// A saved logo the station's own homepage may better: a side under
+// THIN_SIDE, the 64 px every station row decodes at, or one side more than
+// twice the other, of which the square crop keeps less than half. What takes
+// its place is BETTER_SIDE or more and square enough, as above.
+var THIN_SIDE = 64;
+var BETTER_SIDE = 128;
+
+function isThin(size) {
+    if (!size) return false;
+    var side = Math.min(size.width, size.height);
+    return side < THIN_SIDE || Math.max(size.width, size.height) > 2 * side;
+}
+
+function fillsSquare(size) {
+    if (!size) return false;
+    var side = Math.min(size.width, size.height);
+    return side >= BETTER_SIDE && 4 * Math.max(size.width, size.height) <= 5 * side;
+}
+
 // How a probed picture would do as the station's logo, 0 best:
 //   0  square enough and LARGE_SIDE or more
 //   1  square enough, between the two sides
@@ -899,4 +988,83 @@ function monogramHue(name) {
     var h = 5381;
     for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
     return 90 + (Math.abs(h) % 141);
+}
+
+// The logo cache's shell commands, for {md5: address}: the first list only
+// maps what is already on disk, the second downloads the missing ones. sh
+// gets a command as one argument and Linux refuses one of 128 KB. From about
+// 1300 stations the download command was longer and not one logo was saved,
+// so each list is cut into commands of their own.
+var _COMMAND_BYTES = 100000;
+var _CACHE_DIR = 'd="${XDG_CACHE_HOME:-$HOME/.cache}/onair-favicons"; ';
+var _BROWSER = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+function cacheCommands(hashToUrl) {
+    const hashes = Object.keys(hashToUrl);
+    // Phase 1, instant: map whatever is already on disk (milliseconds), so a
+    // restart shows cached logos immediately, offline included.
+    const listing = ': FAV_LIST; ' + _CACHE_DIR + 'echo "DIR $d"; for h in ';
+    const listed = '; do [ -s "$d/$h" ] && echo "OK $h"; done; true';
+    // Phase 2, background: download the missing ones sequentially with an
+    // atomic tmp+mv write (safe against two widget instances) and a file(1)
+    // mime check. The per-URL logic is ONE shell function, defined once and
+    // called per URL, so the quoting surface stays small. Two deliberate
+    // asymmetries in the failure handling:
+    //   * curl exit 6/7/28/35 (DNS, connect, timeout, TLS connect) does NOT
+    //     touch .fail. Those are the machine's network, not the host's
+    //     answer, and a 24 h marker laid during an offline boot used to
+    //     defeat the network-up resync written for exactly that.
+    //   * the mime gate is a WHITELIST of formats Qt actually decodes:
+    //     "image/*" happily cached AVIF/HEIC that every consumer then failed
+    //     on, which read as "logo randomly missing".
+    const fetching = ': FAV_SYNC; command -v curl >/dev/null 2>&1 || { echo __NO_CURL__; exit 0; }; '
+        + 'command -v file >/dev/null 2>&1 || { echo __NO_FILE__; exit 0; }; '
+        + _CACHE_DIR + 'mkdir -p "$d" || exit 0; echo "DIR $d"; '
+        + 'find "$d" -type f -mtime +180 -delete 2>/dev/null; '
+        + 'fetch() { f="$d/$1"; if [ -s "$f" ]; then echo "OK $1"; return; fi; '
+        + '[ -n "$(find "$f.fail" -mmin -1440 2>/dev/null)" ] && return; '
+        + 'if curl -sS --fail --proto \'=http,https\' -L --max-redirs 5 --connect-timeout 3 -m 10 --max-filesize 2097152 '
+        + '-A \'' + _BROWSER + '\' -o "$f.tmp.$$" --url "$2"; then '
+        + 'case "$(file -b --mime-type "$f.tmp.$$")" in '
+        + 'image/png|image/jpeg|image/gif|image/webp|image/bmp|image/x-ms-bmp|image/vnd.microsoft.icon|image/x-icon|image/svg+xml) '
+        + 'mv -f "$f.tmp.$$" "$f" && rm -f "$f.fail";; '
+        + '*) rm -f "$f.tmp.$$"; touch "$f.fail";; esac; '
+        + 'else rc=$?; rm -f "$f.tmp.$$"; case "$rc" in 6|7|28|35) ;; *) touch "$f.fail";; esac; fi; '
+        + '[ -s "$f" ] && echo "OK $1"; }; ';
+    return [
+        _commands(listing, hashes.map(h => h + " "), listed),
+        _commands(fetching, hashes.map(h => "fetch " + h + " " + PodcastLogic.shQuote(hashToUrl[h]) + "; "), "true")
+    ];
+}
+
+// head + as many whole items as fit + tail, until every item has gone. One
+// too long to fit even alone is left out: sh would refuse its command, and an
+// address of that length is no logo.
+function _commands(head, items, tail) {
+    const room = _COMMAND_BYTES - _bytes(head + tail);
+    const commands = [];
+    let body = "", used = 0;
+    for (const item of items) {
+        const size = _bytes(item);
+        if (size >= room) continue;
+        if (used + size >= room) {
+            commands.push(head + body + tail);
+            body = "";
+            used = 0;
+        }
+        body += item;
+        used += size;
+    }
+    if (body !== "") commands.push(head + body + tail);
+    return commands;
+}
+
+// What sh is handed is counted in UTF-8 bytes, and a Cyrillic letter is two.
+function _bytes(text) {
+    let total = 0;
+    for (const c of text) {
+        const code = c.codePointAt(0);
+        total += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+    }
+    return total;
 }

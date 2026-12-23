@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Play on a kept reader leaves the listener's mute standing.
+
+history:
+  A muted FLAC or Ogg station paused and played again stayed silent: the reader is
+  only told to go on, and no level is set on that road.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (!root._tsPaused) return false;
+          _liftOwnMute();
+
+replace:
+          if (!root._tsPaused) return false;
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_the_listeners_play_ends_a_mute_on_a_kept_player.

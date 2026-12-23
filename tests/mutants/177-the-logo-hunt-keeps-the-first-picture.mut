@@ -14,10 +14,10 @@ target:
   package/contents/ui/LogoHunt.qml
 
 find:
-                  Qt.callLater(function() { onDone(FaviconLogic.bestLogo(found)); });
+                  hunt._later(function() { onDone(FaviconLogic.bestLogo(found)); });
 
 replace:
-                  Qt.callLater(function() { onDone(found.length ? found[0] : null); });
+                  hunt._later(function() { onDone(found.length ? found[0] : null); });
 
 expect:
   Killed by tests/qml/tst_logohunt.qml::test_the_best_of_what_answered_is_kept_not_the_first.

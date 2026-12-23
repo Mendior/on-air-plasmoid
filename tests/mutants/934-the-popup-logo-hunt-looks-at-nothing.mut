@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The popup's logo hunt is not handed the header question.
+history:
+  Its homepages come from a public directory and are read unasked.
+target:
+  package/contents/ui/main.qml
+find:
+      LogoHunt { id: logoHunt; app: root; headers: headerAsk }
+replace:
+      LogoHunt { id: logoHunt; app: root }
+expect:
+  Killed by tests/test_invariants.py::test_the_popup_reads_a_homepage_only_through_the_guarded_hunt and
+  tests/test_header_ask.py::test_a_homepage_that_is_the_stream_is_let_go.

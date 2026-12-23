@@ -5,9 +5,13 @@
 import importlib
 import json
 import os
+import socket
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -232,3 +236,94 @@ def test_installed_cli_reads_user_cache(tmp_path):
         timeout=5,
     )
     assert [r["name"] for r in json.loads(result.stdout)["rows"]] == ["Ääni Plus"]
+
+
+class Reply:
+    """A directory answer that arrives a piece a second on a clock of its own."""
+
+    headers: dict = {}
+
+    def __init__(self, clock, pieces):
+        self.clock, self.pieces = clock, list(pieces)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return False
+
+    def read1(self, size):
+        self.clock[0] += 1.0
+        return self.pieces.pop(0) if self.pieces else b""
+
+    read = read1
+
+
+def paced(monkeypatch, pieces):
+    """Answer the next download with pieces, and report its silence limit."""
+    clock, silence = [0.0], []
+    monkeypatch.setattr(directory, "time", SimpleNamespace(monotonic=lambda: clock[0], time=time.time))
+
+    def urlopen(request, timeout):
+        silence.append(timeout)
+        return Reply(clock, pieces)
+
+    monkeypatch.setattr(directory.urllib.request, "urlopen", urlopen)
+    return clock, silence
+
+
+def test_a_slow_directory_is_read_to_its_end_within_a_minute(monkeypatch):
+    # The Icecast list was 9.4 MB and took 6.1 s on a fast line.
+    _, silence = paced(monkeypatch, [b"x"] * 50)
+    assert directory.fetch_feed("icecast") == b"x" * 50
+    assert silence == [8], "8 s with nothing is still the end of it"
+
+
+def test_a_directory_still_coming_after_a_minute_is_given_up(monkeypatch):
+    clock, _ = paced(monkeypatch, [b"x"] * 500)
+    with pytest.raises(ValueError):
+        directory.fetch_feed("icecast")
+    assert clock[0] <= 61
+
+
+def served(monkeypatch, pause, pieces):
+    """A directory on 127.0.0.1 sending one byte, then one more every pause."""
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def answer():
+        conn, _ = listener.accept()
+        with conn:
+            conn.recv(4096)
+            conn.sendall(b"HTTP/1.0 200 OK\r\nContent-Length: 1000\r\n\r\nx")
+            try:
+                for _ in range(pieces):
+                    time.sleep(pause)
+                    conn.sendall(b"x")
+                time.sleep(3)
+            except OSError:
+                pass
+
+    threading.Thread(target=answer, daemon=True).start()
+    monkeypatch.setitem(directory.FEEDS, "icecast", f"http://127.0.0.1:{listener.getsockname()[1]}/")
+    for name in ("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    return listener
+
+
+def test_the_clock_is_checked_as_each_packet_arrives(monkeypatch):
+    # read() waits for its whole fill, and a byte every 0.2 s never fills it.
+    monkeypatch.setattr(directory, "TOTAL_SECONDS", 1, raising=False)
+    with served(monkeypatch, 0.2, 30):
+        began = time.monotonic()
+        with pytest.raises(ValueError):
+            directory.fetch_feed("icecast")
+        assert time.monotonic() - began < 3
+
+
+def test_a_silent_directory_is_cut(monkeypatch):
+    monkeypatch.setattr(directory, "SILENCE_SECONDS", 0.5, raising=False)
+    with served(monkeypatch, 0, 0):
+        began = time.monotonic()
+        with pytest.raises(OSError):
+            directory.fetch_feed("icecast")
+        assert time.monotonic() - began < 2.5

@@ -12,10 +12,10 @@ history:
   library's own tests stayed green.
 
 target:
-  package/contents/ui/main.qml
+  package/contents/ui/LogoBackfill.qml
 
 find:
-                  fav = FaviconLogic.pickFavicon(rows, norm, HealLogic.normName, st.host, 30);
+                  fav = FaviconLogic.pickFavicon(rows, norm, HealLogic.normName, job.host, 30);
 
 replace:
                   fav = FaviconLogic.pickFavicon(rows, norm, HealLogic.normName, "", 0);

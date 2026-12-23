@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The casting button's screen icon is flattened into one colour.
+
+history:
+  video-display is a full-colour glyph. Drawn as a mask while casting it
+  is a solid rectangle, so the one button that keeps its icon's colours has
+  to say so.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                  keepIconColors: true
+
+replace:
+                  keepIconColors: false
+
+expect:
+  Killed by tests/test_popup_window.py::test_the_cast_glyph_keeps_its_colours.

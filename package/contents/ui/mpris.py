@@ -7,9 +7,11 @@ Communication is bidirectional via files:
   * State file (plasmoid -> daemon): JSON describing playback state.
   * Command file (daemon -> plasmoid): newline-separated commands
     (Play, Pause, PlayPause, Stop, Next, Previous).
+  * Wake pipe (daemon -> plasmoid, the command file's name + ".wake"): one
+    mark per command, so the plasmoid can sleep until there is one.
 
 Each command line includes a unique sequence number so the plasmoid
-can poll and only react to new commands.
+can read the file again and only react to new commands.
 """
 import json
 import os
@@ -80,6 +82,20 @@ def bridge_args(argv: list[str]) -> tuple[str, str, int, bool] | None:
     return rest[0], rest[1], host_pid, moments
 
 
+def wake_pipe(cmd_file: Path) -> int | None:
+    """This end of the pipe the widget waits on, open for as long as the bridge lives.
+
+    Open for reading as well: a mark then stays in the pipe until the widget
+    reads next, and opening does not wait for the widget. The launcher makes
+    the pipe. Without one the widget reads the command file once a second.
+    """
+    try:
+        return os.open(f"{cmd_file}.wake", os.O_RDWR | os.O_NONBLOCK)
+    except OSError as exc:
+        print(f"[mpris] no wake pipe: {exc!r}", flush=True)
+        return None
+
+
 def shown_names(state: dict) -> dict[str, str]:
     """The title and album the desktop's player shows for this state.
 
@@ -116,6 +132,7 @@ class MPRISBridge(dbus.service.Object):
         super().__init__(bus_name, OBJ_PATH)
         self.state_file = state_file
         self.cmd_file = cmd_file
+        self.wake_fd = wake_pipe(cmd_file)
         self.cmd_seq = 0
         self.ms_seq = ms_seq
         self._last_mtime_ns = -1
@@ -267,6 +284,8 @@ class MPRISBridge(dbus.service.Object):
             with open(self.cmd_file, mode, encoding="utf-8") as f:
                 f.write(line)
                 f.flush()
+            if self.wake_fd is not None:
+                os.write(self.wake_fd, b"\n")
         except OSError as exc:
             print(f"[mpris] write error: {exc!r}", flush=True)
 
@@ -512,7 +531,7 @@ def main():
                 os.kill(host_pid, 0)
             except ProcessLookupError:
                 print(f"[mpris] host pid {host_pid} is gone — exiting", flush=True)
-                for p in (state_path, cmd_path):
+                for p in (state_path, cmd_path, Path(f"{cmd_path}.wake")):
                     try:
                         p.unlink()
                     except OSError:

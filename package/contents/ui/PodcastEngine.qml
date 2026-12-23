@@ -34,6 +34,9 @@ Item {
     // Tests hand in a stand-in request here; null sends real ones. Only the
     // refresh that runs unattended asks through it so far.
     property var makeRequest: null
+    // A connection the system counts as metered. The refresh fetches no
+    // episode over one by itself.
+    property bool metered: false
 
 
     // ── The playing identity (A2) ────────────────────────────────────────
@@ -137,9 +140,9 @@ Item {
             var e = downloads[fn];
             if (!e || e.key !== key) continue;
             if (!e.feed) unlabelled = fn;
-            else if (!feed || _sameDownloadFeed(e.feed, feed)) return fn;
+            else if (feed === undefined || _sameDownloadFeed(e.feed, feed)) return fn;
         }
-        return unlabelled;
+        return feed ? "" : unlabelled;
     }
 
     function _sameDownloadFeed(saved, feed) {
@@ -251,45 +254,29 @@ Item {
         // folder model watches the directory itself, so the new file
         // appears without a manual refresh.
         if (cmd.indexOf(": POD_DL;") === 0) {
-            var podOk = (stdout || "").indexOf("__POD_OK__") !== -1;
-            if (podOk) {
-                // The ledger row, written only on a landed file: the
-                // Downloaded view joins the folder against this to show
-                // an EPISODE — show, cover, resume — not a bare name.
-                var pdm = _podDownloadMeta;
-                if (pdm && pdm.file) {
-                    downloads[pdm.file] = {
-                        "key": pdm.key, "title": pdm.title, "show": pdm.show,
-                        "art": pdm.art, "feed": pdm.feed, "at": Date.now()
-                    };
-                    saveDownloads();
-                }
-                // A night cycle's transfers stay quiet — the aggregate
-                // already spoke for them; the user's own taps keep their
-                // one honest word each.
-                if (!_podDownloadAuto)
-                    app.notify(i18n("Episode downloaded"), _podDownloadTitle, "folder-music");
-            } else {
-                console.warn("[ARP] podcast download failed: "
-                             + (stderr || "").trim().split("\n").slice(-2).join(" "));
-                if (!_podDownloadAuto)
-                    app.notify(i18n("Episode download failed"), _podDownloadTitle, "dialog-error");
+            if ((stdout || "").indexOf("__POD_OK__") === -1) {
+                // curl may include a private enclosure address in its error.
+                var code = (stderr || "").match(/curl: \((\d+)\)/);
+                _podDownloadFail(code ? "curl " + code[1] : "could not save an audio file");
+                return true;
             }
-            _podDownloadKey = "";
-            _podDownloadTitle = "";
-            var scanFile = podOk && _podDownloadMeta ? _podDownloadMeta.file : "";
-            _podDownloadMeta = null;
+            var pdm = _podDownloadMeta;
+            if (pdm && pdm.file) {
+                downloads[pdm.file] = {
+                    "key": pdm.key, "title": pdm.title, "show": pdm.show,
+                    "art": pdm.art, "feed": pdm.feed, "at": Date.now()
+                };
+                saveDownloads();
+            }
+            if (!_podDownloadAuto)
+                app.notify(i18n("Episode downloaded"), _podDownloadTitle, "folder-music");
+            var scanFile = pdm ? pdm.file : "";
             // The landed file gets its silence map (for skip-silence)…
             // The scan lives HERE, not on app: `app._podScanStart` was undefined,
             // and the TypeError landed before the queue moved on — one finished
             // episode and the line stood still until the widget restarted.
             if (scanFile !== "") _podScanStart(scanFile);
-            // …and the line moves: next queued transfer starts now.
-            if (_podDlQueue.length > 0) {
-                var nextJob = _podDlQueue.shift();
-                _podDlQueue = _podDlQueue;
-                _podStartDownload(nextJob);
-            }
+            _podDownloadNext();
             return true;
         }
         // The silence scan came home — closed pairs land in the ledger
@@ -622,7 +609,7 @@ Item {
         };
         xhr.open("GET", "https://itunes.apple.com/search?media=podcast&limit=30&term="
                         + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -657,7 +644,7 @@ Item {
         };
         xhr.open("GET", "https://api.fyyd.de/0.2/search/podcast?count=30&title="
                         + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -695,7 +682,7 @@ Item {
             _podSearchSettle(seq, res !== null, false);
         };
         xhr.open("GET", "https://gpodder.net/search.json?q=" + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -753,7 +740,7 @@ Item {
         };
         xhr.open("GET", "https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=30&term="
                         + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -821,7 +808,7 @@ Item {
         };
         xhr.open("GET", "https://rss.marketingtools.apple.com/api/v2/" + cc
                         + "/podcasts/top/25/podcasts.json");
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -868,7 +855,7 @@ Item {
             podcastTrendingBusy = false;
         };
         xhr.open("GET", "https://itunes.apple.com/lookup?id=" + ids.join(","));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -903,7 +890,7 @@ Item {
             }
         };
         xhr.open("GET", "https://api.fyyd.de/0.2/feature/podcast/hot?count=30");
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -998,7 +985,7 @@ Item {
                 podcastFeedError = i18n("No playable episodes in this feed.");
         };
         xhr.open("GET", feedUrl);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         guard = app._armXhrTimeout(xhr, 15000);
         xhr.send();
     }
@@ -1029,7 +1016,7 @@ Item {
         };
         xhr.open("GET", "https://itunes.apple.com/search?media=podcast&limit=10&term="
                         + encodeURIComponent(showTitle));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         guard = app._armXhrTimeout(xhr, 8000);
         xhr.send();
     }
@@ -1069,9 +1056,30 @@ Item {
             _podSpeeds = sp;
             cfg.podcastSpeeds = JSON.stringify(_podSpeeds);
         }
+        if (PodcastLogic.moveHistory(_podPositions, deadFeed, fresh)) {
+            _savePodPositions();
+            _podPosRev++;
+        }
+        if (PodcastLogic.moveHistory(_podPlayed, deadFeed, fresh)) {
+            _savePodPlayed();
+            _podPlayedRev++;
+        }
+        var oldKey = PodcastLogic.feedKey(deadFeed);
+        if (PodcastLogic.feedKey(_currentEpisodeFeed) === oldKey) _currentEpisodeFeed = fresh;
+        if (_podDownloadMeta && PodcastLogic.feedKey(_podDownloadMeta.feed) === oldKey)
+            _podDownloadMeta.feed = fresh;
+        for (var job of _podDlQueue)
+            if (PodcastLogic.feedKey(job.feed) === oldKey) job.feed = fresh;
+        var queueMoved = false;
+        for (var entry of _podUpNext) {
+            if (PodcastLogic.feedKey(entry.feed) !== oldKey) continue;
+            entry.feed = fresh;
+            queueMoved = true;
+        }
+        if (queueMoved) _savePodUpNext();
         var moved = false;
         for (var dk in downloads)
-            if (downloads[dk] && downloads[dk].feed === deadFeed) { downloads[dk].feed = fresh; moved = true; }
+            if (downloads[dk] && PodcastLogic.feedKey(downloads[dk].feed) === oldKey) { downloads[dk].feed = fresh; moved = true; }
         if (moved) saveDownloads();
         feedMoved(deadFeed, fresh);
     }
@@ -1166,8 +1174,14 @@ Item {
         if (isDownloading(key, job.feed)) return true;
         for (var i = 0; i < _podDlQueue.length; i++)
             if (PodcastLogic.episodeKey(_podDlQueue[i].guid, _podDlQueue[i].url) === key
-                && PodcastLogic.feedKey(_podDlQueue[i].feed) === PodcastLogic.feedKey(job.feed))
+                && PodcastLogic.feedKey(_podDlQueue[i].feed) === PodcastLogic.feedKey(job.feed)) {
+                // Asked for by hand, it is the listener's own from here on.
+                if (!job.auto) {
+                    _podDlQueue[i].auto = false;
+                    _podDlQueue[i].retryKey = "";
+                }
                 return true;                               // already queued
+            }
         if (_podDownloadKey !== "") {
             if (_podDlQueue.length >= 20) return false;    // bounded line
             _podDlQueue.push(job);
@@ -1196,6 +1210,7 @@ Item {
         _podDownloadMeta = {
             "file": podcastFileName(title, url, job.feed, guid),
             "key": _podDownloadKey,
+            "retryKey": job.retryKey || "",
             "title": _podDownloadTitle,
             "show": String(job.show || "").substring(0, 200),
             "art": PodcastLogic.urlAllowed(job.art) ? String(job.art).substring(0, 2048) : "",
@@ -1221,21 +1236,56 @@ Item {
             + "true # " + app.nextSeq());
     }
 
-    // One failure road for both halves of a download: free the slot, tell
-    // the user if this was their own tap, and let the line move. The reason
-    // is for the journal, so it names no URL.
+    // Keep only the episode identity. The next refresh may supply a new
+    // enclosure address, and a signed link need not survive a restart.
+    function _podMissedDownload(job) {
+        var saved = seen[job.feed];
+        if (job.retryKey && saved && cfg.podcastAutoDownload === true) {
+            if (typeof saved === "string") saved = { newest: saved, retry: [] };
+            if (Array.isArray(saved.retry) && saved.retry.length < 3) {
+                if (saved.retry.indexOf(job.retryKey) === -1) saved.retry.push(job.retryKey);
+                seen[job.feed] = saved;
+                saveSeen();
+                return;
+            }
+        }
+        app.notify(i18n("Episode download failed"), app._sanitizeDeviceName(job.title), "dialog-error");
+    }
+
     function _podDownloadFail(reason) {
         console.warn("[ARP] podcast download failed: " + reason);
-        if (!_podDownloadAuto)
-            app.notify(i18n("Episode download failed"), _podDownloadTitle, "dialog-error");
+        if (_podDownloadMeta) _podMissedDownload(_podDownloadMeta);
+        _podDownloadNext();
+    }
+
+    function _podDownloadNext() {
         _podDownloadKey = "";
         _podDownloadTitle = "";
         _podDownloadMeta = null;
-        if (_podDlQueue.length > 0) {
+        while (_podDlQueue.length > 0) {
             var nextJob = _podDlQueue.shift();
             _podDlQueue = _podDlQueue;
+            // The line may have turned metered while this one waited.
+            if (nextJob.auto === true && metered) {
+                _podHoldBack(nextJob);
+                continue;
+            }
             _podStartDownload(nextJob);
+            return;
         }
+    }
+
+    // An arrival not fetched over a metered line: filed with its show, for
+    // the first refresh that finds the line an ordinary one again.
+    function _podHoldBack(job) {
+        var saved = seen[job.feed];
+        if (!job.holdKey || saved === undefined) return;
+        if (typeof saved === "string") saved = { newest: saved, retry: [] };
+        var held = Array.isArray(saved.held) ? saved.held : [];
+        if (held.indexOf(job.holdKey) === -1) held.push(job.holdKey);
+        saved.held = held.slice(0, 3);
+        seen[job.feed] = saved;
+        saveSeen();
     }
 
     // The transfer itself, started only once the URL file is on disk.
@@ -1245,25 +1295,33 @@ Item {
     function _podRunDownload() {
         var pdm = _podDownloadMeta;
         if (!pdm || !pdm.file) return;
-        var part = PodcastLogic.shQuote(app.downloadDirPath + "/Podcasts/" + pdm.file + ".part");
         var dest = PodcastLogic.shQuote(app.downloadDirPath + "/Podcasts/" + pdm.file);
         var dir = PodcastLogic.shQuote(app.downloadDirPath + "/Podcasts");
         var cfg = PodcastLogic.shQuote(app._podUrlFile);
-        // Staged download: .part first, atomic rename on success — the
-        // folder model never lists a half-written file as playable. The
-        // size cap guards the disk; -f keeps HTTP errors out of the file.
-        // The config file is spent the moment curl exits, either way.
-        // Redirects stay on http(s) and stop at ten hops: urlAllowed vets
-        // only the FIRST address, and a hostile enclosure answering with
-        // a Location elsewhere must not widen what -L will follow — the
-        // same leash the favicon fetcher already wears.
-        app.exec(": POD_DL; mkdir -p " + dir + " && "
-            + "curl -fSL --proto '=http,https' --proto-redir '=http,https' --max-redirs 10 "
+        // A login page can carry both HTTP 200 and an audio Content-Type.
+        // Probe only local media containers, excluding playlists. Without
+        // FFmpeg, check the headers of the supported formats instead.
+        var audio = 'audio() { [ -s "$1" ] || return 1; '
+            + 'if command -v ffprobe >/dev/null 2>&1; then '
+            + 'track=$(timeout 15 ffprobe -v error -protocol_whitelist file '
+            + '-format_whitelist aac,aiff,asf,caf,flac,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,mp3,ogg,wav,wv,mpegts '
+            + '-select_streams a:0 -show_entries stream=codec_type -of csv=p=0 "$1" 2>/dev/null) '
+            + '&& [ "$track" = audio ]; else '
+            + 'header=$(od -An -tx1 -N12 "$1" | tr -d " \\n"); '
+            + '[ "${#header}" -eq 24 ] || return 1; case "$header" in '
+            + '494433*|ff[ef]?*|4f676753*|664c6143*|????????66747970*|52494646????????57415645|1a45dfa3*) return 0;; '
+            + '47*) [ "$(od -An -tx1 -j188 -N1 "$1" | tr -d " \\n")" = 47 ];; '
+            + '*) return 1;; esac; fi; }; ';
+        // Two widgets can fetch the same episode. Each must verify and
+        // rename only its own copy, leaving any saved episode intact.
+        app.exec(": POD_DL; " + audio + "part=; mkdir -p " + dir + " && "
+            + "part=$(mktemp " + dir + "/.episode.XXXXXXXX) && "
+            + "curl -fsSL --proto '=http,https' --proto-redir '=http,https' --max-redirs 10 "
             + "--max-time 3600 --max-filesize 1073741824 --retry 2 "
-            + "-A 'OnAir/2026.45' -o " + part + " -K " + cfg + "; "
+            + "-A 'OnAir/2026.46' -o \"$part\" -K " + cfg + "; "
             + "rc=$?; rm -f " + cfg + "; "
-            + "[ \"$rc\" -eq 0 ] && mv -f " + part + " " + dest + " "
-            + "&& echo __POD_OK__ || { rm -f " + part + "; echo __POD_FAIL__; }; "
+            + '[ "$rc" -eq 0 ] && audio "$part" && mv -f "$part" ' + dest + " "
+            + '&& echo __POD_OK__ || { rm -f "$part"; echo __POD_FAIL__; }; '
             + "true # " + app.nextSeq());
     }
 
@@ -1328,7 +1386,21 @@ Item {
     function _podRefreshNext() {
         if (_podRefreshQueue.length === 0) { _podRefreshFinish(); return; }
         var job = _podRefreshQueue.shift();
-        _podFetchFeedSilent(job.feed, function(feed) {
+        // Whatever goes wrong with one show, the next one is asked and the
+        // refresh ends: a flag left up stopped every refresh after it.
+        var before = seen[job.feed], moved = false;
+        var next = function() {
+            if (moved) return;
+            moved = true;
+            _podRefreshNext();
+        };
+        var failed = function(error) {
+            console.warn("[ARP] podcast refresh failed for a show: " + error);
+            // What was not handled is still news the next time.
+            if (before === undefined) delete seen[job.feed];
+            else seen[job.feed] = before;
+        };
+        var read = function(feed) {
             if (feed && feed.ok) _podRefreshOkCount++;
             var newest = (feed && feed.ok && feed.episodes.length > 0) ? feed.episodes[0] : null;
             if (newest) {
@@ -1343,25 +1415,51 @@ Item {
                                           : "t:" + podcastFileNameLegacy(ep.title, ep.url);
                 };
                 var nk = seenKeyOf(newest);
-                var known = seen[job.feed];
-                if (known === undefined) {
-                    seen[job.feed] = nk;      // first acquaintance: quiet
-                } else if (known !== nk) {
+                var previous = seen[job.feed];
+                var known = typeof previous === "string" ? previous : previous?.newest;
+                var retries = Array.isArray(previous?.retry) ? previous.retry.slice(0, 3) : [];
+                var held = Array.isArray(previous?.held) ? previous.held.slice(0, 3) : [];
+                var fresh = [];
+                seen[job.feed] = nk;
+                if (known !== undefined && known !== nk) {
                     // Everything ABOVE the remembered key is news. Only the
                     // newest used to count: a show dropping two episodes
                     // between cycles announced one, and the other never got
                     // a word or a byte. The walk stops at ten — a feed that
                     // rewrote every key wholesale (token rotation) is not a
                     // ten-episode news day, so it falls back to the newest.
-                    var fresh = [];
                     for (var fi = 0; fi < feed.episodes.length && fi < 10; fi++) {
                         if (seenKeyOf(feed.episodes[fi]) === known) break;
                         fresh.push(feed.episodes[fi]);
                     }
                     if (fresh.length === 0 || fresh.length >= 10) fresh = [newest];
-                    seen[job.feed] = nk;
+                    fresh = fresh.slice(0, 3);
                     _podRefreshNews.push(app._sanitizeDeviceName(job.title || feed.title || ""));
-                    for (var ni = 0; ni < fresh.length && ni < 3; ni++) {
+                }
+                if (cfg.podcastAutoDownload === true && metered) {
+                    var waiting = fresh.map(seenKeyOf);
+                    for (var hi = 0; hi < held.length; hi++)
+                        if (waiting.indexOf(held[hi]) === -1) waiting.push(held[hi]);
+                    if (waiting.length || retries.length)
+                        seen[job.feed] = { "newest": nk, "retry": retries, "held": waiting.slice(0, 3) };
+                } else if (cfg.podcastAutoDownload === true) {
+                    // What waited out a metered line is as good as new.
+                    var arrived = fresh.length;
+                    for (var wi = arrived; held.length && wi < feed.episodes.length; wi++)
+                        if (held.indexOf(seenKeyOf(feed.episodes[wi])) >= 0) fresh.push(feed.episodes[wi]);
+                    // Retry at the next successful refresh, even if a newer
+                    // episode has arrived. Only fresh arrivals earn a retry.
+                    var newCount = fresh.length;
+                    if (retries.length) {
+                        for (var ri = arrived; retries.length && ri < feed.episodes.length; ri++) {
+                            var candidate = feed.episodes[ri];
+                            var pos = retries.indexOf(seenKeyOf(candidate));
+                            if (pos < 0) continue;
+                            retries.splice(pos, 1);
+                            fresh.push(candidate);
+                        }
+                    }
+                    for (var ni = 0; ni < fresh.length; ni++) {
                         var ep = fresh[ni];
                         var epKey = PodcastLogic.episodeKey(ep.guid, ep.url);
                         // Either name counts as "already here": episodes fetched
@@ -1372,21 +1470,31 @@ Item {
                                       || (downloads[legacyName] !== undefined
                                           && podcastLegacyIsOurs(legacyName, job.feed,
                                                                  ep.guid, ep.url));
-                        if (cfg.podcastAutoDownload === true
-                            && !already && !isEpisodePlayed(epKey)) {
-                            // Counted only when the queue actually TOOK it — a
-                            // full line must not inflate the aggregate's claim.
-                            if (_podEnqueueDownload({ "title": ep.title, "url": ep.url,
-                                    "guid": ep.guid, "show": job.title || feed.title || "",
-                                    "art": ep.image || job.art || feed.image || "", "feed": job.feed,
-                                    "auto": true }))
-                                _podRefreshDls++;
-                        }
+                        if (already || fileForKey(epKey, job.feed) || isEpisodePlayed(epKey, job.feed))
+                            continue;
+                        var download = {
+                            "title": ep.title, "url": ep.url, "guid": ep.guid,
+                            "show": job.title || feed.title || "", "feed": job.feed,
+                            "art": ep.image || job.art || feed.image || "",
+                            "retryKey": ni < newCount ? seenKeyOf(ep) : "", "auto": true,
+                            "holdKey": seenKeyOf(ep)
+                        };
+                        if (!_podEnqueueDownload(download)) _podMissedDownload(download);
+                        else if (ni < newCount) _podRefreshDls++;
                     }
                 }
             }
-            _podRefreshNext();
-        });
+        };
+        try {
+            _podFetchFeedSilent(job.feed, function(feed) {
+                if (moved) return;
+                try { read(feed); } catch (error) { failed(error); }
+                next();
+            });
+        } catch (error) {
+            failed(error);
+            next();
+        }
     }
 
     function _podRefreshFinish() {
@@ -1457,11 +1565,17 @@ Item {
             app._clearXhrTimeout(guard); guard = null;
             // Same last-hop gate as the visible loader: a feed that
             // redirected into the LAN answers nothing to the refresh.
-            if (!HostGuard.answerFromPublicHost(xhr)) { cb(null); return; }
-            cb(PodcastLogic.parseFeed((xhr.responseText || "") || partial, 50));
+            var parsed = null;
+            try {
+                if (HostGuard.answerFromPublicHost(xhr))
+                    parsed = PodcastLogic.parseFeed((xhr.responseText || "") || partial, 50);
+            } catch (error) {
+                console.warn("[ARP] podcast feed could not be read: " + error);
+            }
+            cb(parsed);
         };
         xhr.open("GET", feedUrl);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         guard = app._armXhrTimeout(xhr, 15000);
         xhr.send();
     }
@@ -1530,16 +1644,84 @@ Item {
         _podUpNextRev++;
     }
 
-    function podcastQueueHas(key) {
+    function podcastQueueHas(key, feed) {
         void _podUpNextRev;
-        return PodcastLogic.upNextIndex(_podUpNext, key) >= 0;
+        return PodcastLogic.upNextIndex(_podUpNext, key, feed) >= 0;
+    }
+
+    // Disk first: the download may have landed after the queueing. The stream is the fallback.
+    function queuedSource(entry) {
+        var file = fileForKey(entry.key, entry.feed || "");
+        if (file) return _podFileUrl(file);
+        return PodcastLogic.urlAllowed(entry.url) ? entry.url : "";
+    }
+
+    // An outage fails every pick inside a second, and the whole queue went with it, saved empty. So what is
+    // taken since something last sounded is kept, and a run that reaches the end of the queue puts it back.
+    // Until something sounds again a death takes no more, or a broken download and the queue take turns.
+    property var _upNextTaken: []
+    property bool _upNextHeld: false
+
+    // The head of Up next that has somewhere to play from, as { entry, src }, or null. failedKey is the
+    // episode that just died, and nothing after a natural end or on the listener's own press.
+    function takeUpNext(failedKey) {
+        var last = _upNextTaken[_upNextTaken.length - 1];
+        if (!failedKey) _upNextHeld = false;
+        else if (_upNextHeld) return null;
+        else if (last && last.key !== failedKey) _upNextTaken = [];
+        while (_podUpNext.length > 0) {
+            var e = _podUpNext.shift();
+            _savePodUpNext();
+            if (!e || !e.key) continue;
+            var src = queuedSource(e);
+            if (!src) continue;
+            _upNextTaken.push(e);
+            return { entry: e, src: src };
+        }
+        if (failedKey && _upNextTaken.length > 0) {
+            _podUpNext = PodcastLogic.upNextPutBack(_upNextTaken, _podUpNext);
+            _savePodUpNext();
+            _upNextTaken = [];
+            _upNextHeld = true;
+        }
+        return null;
+    }
+
+    // The player has moved on from zero at source. Where that is the episode's own, it sounded, and
+    // whatever was taken before it was skipped, not lost.
+    function upNextHeard(source) {
+        if ((_upNextTaken.length > 0 || _upNextHeld) && String(source) === _podPlayingUrl) {
+            _upNextTaken = [];
+            _upNextHeld = false;
+        }
+        // A file that sounds is no broken one after all.
+        if (_anyBroken && String(source) === _podPlayingUrl)
+            delete _broken[PodcastLogic.historyKey(_podPlayingKey, _currentEpisodeFeed)];
+    }
+
+    // Downloads that failed to play in this session, by history key.
+    // Continuous listening passes them by: two broken files started each
+    // other for as long as they were let. A tap still tries one.
+    property var _broken: ({})
+    property bool _anyBroken: false
+
+    function markBroken(key, feed) {
+        var k = PodcastLogic.historyKey(key, feed);
+        if (!k) return;
+        _broken[k] = true;
+        _anyBroken = true;
+    }
+
+    // What plays on after exceptKey: the show's next download, or "".
+    function continueFile(feed, exceptKey) {
+        return PodcastLogic.nextUnplayed(downloads, feed, _podPlayed, exceptKey, _broken);
     }
 
     // One tap queues, the second unqueues — entries are gated the same as
     // every other feed-fed row before they persist.
     function podcastQueueToggle(entry) {
         if (!entry || !entry.key) return;
-        var idx = PodcastLogic.upNextIndex(_podUpNext, entry.key);
+        var idx = PodcastLogic.upNextIndex(_podUpNext, entry.key, entry.feed);
         if (idx >= 0) {
             _podUpNext.splice(idx, 1);
         } else {
@@ -1572,8 +1754,22 @@ Item {
         cfg.podcastPositions = JSON.stringify(_podPositions);
     }
 
-    function podcastPositionSec(key) {
-        var e = _podPositions[key];
+    function restoreEpisodeHistory() {
+        if (PodcastLogic.recoverHistory(_podPositions, downloads, _podUpNext, seen, false))
+            _savePodPositions();
+        if (PodcastLogic.recoverHistory(_podPlayed, downloads, _podUpNext, seen, true))
+            _savePodPlayed();
+    }
+
+    function rememberPosition(key, feed, sec, dur) {
+        if (!key) return;
+        _podPositions[PodcastLogic.historyKey(key, feed)] = { sec: sec, dur: dur, at: Date.now() };
+        _podPosRev++;
+    }
+
+    function podcastPositionSec(key, feed) {
+        void _podPosRev;
+        var e = _podPositions[PodcastLogic.historyKey(key, feed)];
         return (e && e.sec > 0) ? e.sec : 0;
     }
 
@@ -1610,44 +1806,38 @@ Item {
         cfg.podcastPlayed = JSON.stringify(_podPlayed);
     }
 
-    function isEpisodePlayed(key) {
-        return !!(key && _podPlayed[key] !== undefined);
+    function isEpisodePlayed(key, feed) {
+        return !!(key && _podPlayed[PodcastLogic.historyKey(key, feed)] !== undefined);
     }
 
-    function episodeState(key) {
-        return EpisodeState.stateOf(_podPlayed, _podPositions, key);
+    function episodeState(key, feed) {
+        return EpisodeState.stateOf(_podPlayed, _podPositions, PodcastLogic.historyKey(key, feed));
     }
 
-    function markEpisodePlayed(key) {
-        if (!key || _podPlayed[key] !== undefined) return;
-        EpisodeState.markPlayed(_podPlayed, key, Date.now());
-        // A played episode's resume bookmark is no longer wanted — it must
-        // not offer to resume at the credits.
-        if (_podPositions[key] !== undefined) { delete _podPositions[key]; _savePodPositions(); }
-        _podPlayedRev++;
-        _podPosRev++;
-        _savePodPlayed();
+    function markEpisodePlayed(key, feed) {
+        markEpisodesPlayed([key], feed);
     }
 
-    function markEpisodeUnplayed(key) {
-        if (!key || _podPlayed[key] === undefined) return;
-        EpisodeState.markUnplayed(_podPlayed, key);
+    function markEpisodeUnplayed(key, feed) {
+        var k = PodcastLogic.historyKey(key, feed);
+        if (!k || _podPlayed[k] === undefined) return;
+        EpisodeState.markUnplayed(_podPlayed, k);
         _podPlayedRev++;
         _savePodPlayed();
     }
 
-    function toggleEpisodePlayed(key) {
-        if (isEpisodePlayed(key)) markEpisodeUnplayed(key);
-        else markEpisodePlayed(key);
+    function toggleEpisodePlayed(key, feed) {
+        if (isEpisodePlayed(key, feed)) markEpisodeUnplayed(key, feed);
+        else markEpisodePlayed(key, feed);
     }
 
     // Mark every episode currently listed in the open feed as played — the
     // "I've caught up" bulk action. keys is an array of episodeKeys.
-    function markEpisodesPlayed(keys) {
+    function markEpisodesPlayed(keys, feed) {
         var changed = false;
         for (var i = 0; i < keys.length; i++) {
-            var k = keys[i];
-            if (k && _podPlayed[k] === undefined) {
+            var k = PodcastLogic.historyKey(keys[i], feed);
+            if (k && (typeof _podPlayed[k] !== "number" || _podPositions[k] !== undefined)) {
                 EpisodeState.markPlayed(_podPlayed, k, Date.now());
                 if (_podPositions[k] !== undefined) delete _podPositions[k];
                 changed = true;

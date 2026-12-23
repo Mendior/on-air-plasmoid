@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A list saved in the settings before the first Play does not move the mark.
+
+history:
+  Found in review of 2026.46: a row deleted or added above the kept station
+  made the first Play put its neighbour on, and the setting followed it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  reloadStationsModel(kept.keeps);
+                  _markLastStation();
+
+replace:
+                  reloadStationsModel(kept.keeps);
+
+expect:
+  Killed by tests/test_last_station.py::test_last_station, in
+  test_an_edit_before_the_first_play (a new one in front).

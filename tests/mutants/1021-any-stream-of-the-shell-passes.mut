@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Excuse one stream of the widget's own host whether or not the player is paused.
+history:
+  The host is plasmashell: another widget or the settings audition has the
+  same process id, and only a paused player holds a stream of this widget's.
+target:
+  package/contents/ui/ParkLogic.js
+find:
+  var spare = paused === true ? 1 : 0;
+replace:
+  var spare = 1;
+expect:
+  Killed by tests/qml/tst_parklogic.qml::test_a_paused_players_stream_is_the_widgets_own.

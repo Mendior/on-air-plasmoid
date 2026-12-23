@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Start the next episode of Up next as a person's own pick when nobody pressed anything.
+
+history:
+  An episode ending under a mute started the next one out loud.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (!fadeOutAnimation.running && root._pausedFile === null && !root._podPlayUpNextHead(true)
+
+replace:
+  if (!fadeOutAnimation.running && root._pausedFile === null && !root._podPlayUpNextHead()
+
+expect:
+  Killed by tests/test_up_next.py::test_up_next
+  (UpNext::test_what_plays_on_by_itself_is_nobody_asking). Line-neutral.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The writer that looks at a stream first is checked against the flat figure
+  whatever the station was seen to write.
+
+history:
+  A station that turns out to need the single file is measured there, and the
+  next arm starts with the looking writer again.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                  windowMin: windowMin, needKiB: TimeshiftLogic.preflightKiB(windowMin, false, _rateKiB[url]),
+
+replace:
+                  windowMin: windowMin, needKiB: TimeshiftLogic.preflightKiB(windowMin, false),
+
+expect:
+  Killed by
+  tests/qml/tst_slideengine.qml::test_a_looking_writers_single_file_is_measured_too.

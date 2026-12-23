@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An episode queued before the connection turned metered is fetched over it
+  anyway.
+
+history:
+  The line can turn metered while a first download runs, and the second one
+  had been asked for by nobody.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+              if (nextJob.auto === true && metered) {
+
+replace:
+              if (false) {
+
+expect:
+  Killed by
+  tests/qml/tst_podcastengine.qml::test_a_queued_episode_waits_when_the_line_turns_metered.

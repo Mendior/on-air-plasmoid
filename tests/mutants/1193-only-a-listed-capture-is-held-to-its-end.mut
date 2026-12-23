@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A capture whose entry is gone while other programmes remain is never stopped
+  past its window.
+
+history:
+  The over-run stop was asked for each entry in the list, so a capture that
+  had left the list was passed by.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              && !due.some(function(s) { return _recSchedKey(s) === _recActiveSchedKey; })) {
+
+replace:
+              && due.length === 0) {
+
+expect:
+  Killed by
+  tests/qml/tst_recordingengine.qml::test_a_capture_past_its_window_with_its_entry_gone_but_others_left_is_stopped.

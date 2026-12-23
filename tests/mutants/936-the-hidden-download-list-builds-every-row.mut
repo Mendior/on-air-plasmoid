@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The downloaded-episodes list keeps its content's height while hidden, so
+  every download gets a row whether or not anybody opens the view.
+
+history:
+  A hidden list is never sized by its layout: measured on the face, 200
+  downloads meant 200 rows, and a zero preferred height did not change that.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                  Layout.fillHeight: true; implicitHeight: 0 // hidden it gets no size
+
+replace:
+                  Layout.fillHeight: true // hidden it gets no size
+
+expect:
+  Killed by tests/test_popup_list_rows.py::test_a_long_list_builds_rows_for_its_window.
+  Line-neutral.

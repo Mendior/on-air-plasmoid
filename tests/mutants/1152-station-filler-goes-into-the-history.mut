@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The history takes a station's advert carts and sweepers as songs.
+
+history:
+  NRJ sends "nrjaudio_573035" and Radio Club 80 "01 SWEEPER BUSCANOS" and
+  "04 BG SWEEPERS" as titles, and all three sat in Recently played among
+  the songs.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+      if (!title || stationFiller(artist, title)) return false;
+
+replace:
+      if (!title) return false;
+
+expect:
+  Killed by tests/qml/tst_tracklogic.qml::test_station_filler_is_not_history.

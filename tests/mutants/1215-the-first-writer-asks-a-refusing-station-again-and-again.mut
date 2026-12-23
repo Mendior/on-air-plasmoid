@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave curl its retries for a station nothing has ever come from.
+
+history:
+  curl asked a 503 station again every two seconds for as long as the tap waited: 64
+  requests where the direct road makes one.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+      var once = o.once ? " --retry 0" : "";
+
+replace:
+      var once = "";
+
+expect:
+  Killed by tests/test_intense_clock.py::test_the_first_writer_asks_a_refusing_station_once and
+  test_the_vorbis_mounts_first_writer_asks_a_refusing_station_once.
+  Line-neutral.

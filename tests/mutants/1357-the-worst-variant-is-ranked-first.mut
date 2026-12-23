@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The picker takes the narrowest variant.
+
+history:
+  A station's lowest quality would be captured in place of its best.
+
+target:
+  package/contents/ui/hlsvariant.py
+
+find:
+  ranked = sorted(found, key=lambda row: -row[0])
+
+replace:
+  ranked = sorted(found, key=lambda row: row[0])
+
+expect:
+  Killed by tests/test_hlsvariant.py::test_the_variants_of_a_master_playlist.

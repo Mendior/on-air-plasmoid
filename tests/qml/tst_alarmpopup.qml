@@ -52,7 +52,7 @@ Item {
                     QQC2.Label { text: ":" }
                     QQC2.SpinBox {
                         id: podAlarmMM
-                        from: 0; to: 55; value: 0; stepSize: 5; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth
+                        from: 0; to: 59; value: 0; stepSize: 5; Layout.fillWidth: true; Layout.maximumWidth: implicitWidth
                     }
                     QQC2.Button { id: podAlarmSet; text: "Set" }
                 }

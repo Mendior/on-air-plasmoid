@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Start a relay over after a tap that ended without one byte.
+
+history:
+  A station that sent nothing, or answered 503, was asked for by four writers in turn and
+  the direct road, with its 15 s guard and the backup addresses, was tried after 121 s.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          if (serveUp && _tapAwaited && _relayCarried[streamUrl] !== true && _tapCameUpEmpty()) return _directOnFailure();
+
+replace:
+          // every fallen tap is built again
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml
+  test_a_tap_that_ends_with_nothing_in_it_is_not_built_again and
+  tests/test_relay_roads.py::test_relay_roads. Line-neutral.

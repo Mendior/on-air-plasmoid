@@ -8,7 +8,7 @@ history:
 target:
   package/contents/ui/SongSearchLogic.js
 find:
-      return SearchLogic.fold(value).replace(/['\u2019]/g, "")
+      return SearchLogic.fold(value).replace(/['\u0060\u00b4\u02bc\u2018\u2019\uff07]/g, "")
 replace:
       return SearchLogic.fold(value)
 expect:

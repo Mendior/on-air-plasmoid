@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The station list is disabled under a row being dragged.
+history:
+  A drag near the edge can scroll the pages; disabling the list mid-drag
+  strands the row in the air.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+  id: listPage; enabled: ViewLogic.pageLive(listPage, swipeView) || stationView.dragActive
+replace:
+  id: listPage; enabled: ViewLogic.pageLive(listPage, swipeView)
+expect:
+  Killed by tests/test_popup_tab_ring.py.

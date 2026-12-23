@@ -31,6 +31,98 @@ TestCase {
         compare(RL.nextRetryMs(undefined), 30000);
     }
 
+    function test_the_first_half_minute_is_not_waited_out_in_one_piece() {
+        // 2026-12-14, a FLAC station's mount was gone for a moment at 08:42 and
+        // the one knock landed inside it; the next was the rung's, 30 s on. On
+        // the bench a mount gone for 20 s cost 35.5 s of silence.
+        compare(RL.EARLY_KNOCKS_MS, [3000, 8000, 16000]);
+        // Nothing armed yet: the first early knock, and the rung is taken.
+        var k = RL.nextKnock(0, 0, 1000000);
+        compare(k.waitMs, 3000);
+        compare(k.rung, true);
+        // That knock failed and the heal road came round 5.6 s after the rung was armed.
+        k = RL.nextKnock(1, 1000000, 1005600);
+        compare(k.waitMs, 2400);
+        compare(k.rung, false);
+        k = RL.nextKnock(1, 1000000, 1010600);
+        compare(k.waitMs, 5400);
+        compare(k.rung, false);
+        // The last knock of the rung falls where the rung always ended.
+        k = RL.nextKnock(1, 1000000, 1018600);
+        compare(k.waitMs, 11400);
+        compare(k.rung, false);
+        // Past it the ladder is the one it was.
+        k = RL.nextKnock(1, 1000000, 1032600);
+        compare(k.waitMs, 60000);
+        compare(k.rung, true);
+        k = RL.nextKnock(2, 1000000, 1095000);
+        compare(k.waitMs, 120000);
+        compare(k.rung, true);
+        k = RL.nextKnock(9, 1000000, 9000000);
+        compare(k.waitMs, 600000);
+        compare(k.rung, true);
+    }
+
+    function test_an_early_knock_is_never_less_than_a_second_away() {
+        // 7.0 s in, the mark at 8 s is exactly a second off and is taken.
+        var k = RL.nextKnock(1, 1000000, 1007000);
+        compare(k.waitMs, 1000);
+        compare(k.rung, false);
+        // A millisecond later it is too close, and the next mark is the one.
+        k = RL.nextKnock(1, 1000000, 1007001);
+        compare(k.waitMs, 8999);
+        compare(k.rung, false);
+        // The same at the rung's end: 29.0 s is its knock, 29.001 s the next rung.
+        k = RL.nextKnock(1, 1000000, 1029000);
+        compare(k.waitMs, 1000);
+        compare(k.rung, false);
+        k = RL.nextKnock(1, 1000000, 1029001);
+        compare(k.waitMs, 60000);
+        compare(k.rung, true);
+        // Armed this very millisecond: the first mark is still ahead.
+        k = RL.nextKnock(1, 1000000, 1000000);
+        compare(k.waitMs, 3000);
+        compare(k.rung, false);
+    }
+
+    function test_a_rung_with_no_date_or_a_clock_that_went_back_is_the_plain_ladder() {
+        // A rung dated 0 was never dated, whatever the clock reads beside it.
+        var cases = [[1, 0, 1005000], [1, 0, 5000], [1, undefined, 1005000], [1, NaN, 1005000], [1, -5, 1005000],
+                     [1, 1000000, 999999], [1, 1000000, NaN], [1, 1000000, undefined]];
+        for (var i = 0; i < cases.length; i++) {
+            var k = RL.nextKnock(cases[i][0], cases[i][1], cases[i][2]);
+            compare(k.waitMs, 60000, JSON.stringify(cases[i]));
+            compare(k.rung, true, JSON.stringify(cases[i]));
+        }
+        // A count that is none is no rung armed.
+        var none = [undefined, null, NaN, -3, "x"];
+        for (i = 0; i < none.length; i++) {
+            k = RL.nextKnock(none[i], 1000000, 1005000);
+            compare(k.waitMs, 3000, String(none[i]));
+            compare(k.rung, true, String(none[i]));
+        }
+        // The early knocks are the first rung's. A later rung is waited out
+        // whole, however young the ladder is.
+        k = RL.nextKnock(2, 1000000, 1005000);
+        compare(k.waitMs, 120000);
+        compare(k.rung, true);
+        // A machine that slept through the rung wakes on the ladder's next one.
+        k = RL.nextKnock(1, 1000000, 1000000 + 9 * 3600000);
+        compare(k.waitMs, 60000);
+        compare(k.rung, true);
+    }
+
+    function test_the_early_knocks_leave_the_budget_where_it_was() {
+        // The marks all fall inside the first rung, in order, a second or more apart.
+        var last = 0;
+        for (var i = 0; i < RL.EARLY_KNOCKS_MS.length; i++) {
+            verify(RL.EARLY_KNOCKS_MS[i] - last >= 1000);
+            last = RL.EARLY_KNOCKS_MS[i];
+        }
+        verify(RL.nextRetryMs(0) - last >= 1000);
+        compare(RL.budgetMs(3), 210000);
+    }
+
     function test_the_budget_ends_the_knocking_after_its_last_round() {
         // Three knocks: armed at 0, 1 and 2, refused at 3. This is what the
         // default promises and what issue #13 asked for.
@@ -287,6 +379,37 @@ TestCase {
         verify(RL.titlePollInterval(true, false, true) <= 8000, "check for the first song after the break")
         verify(RL.titlePollInterval(true, true, true) <= 15000, "a new song on battery fits inside fifteen seconds")
         verify(RL.titlePollInterval(true, true, true) > RL.titlePollInterval(true, false, true))
+    }
+
+    function test_an_hls_station_is_polled_no_more_often_than_its_name_may_be_asked() {
+        const url = "https://radio.example/live.m3u8?t=1"
+        compare(RL.titlePollInterval(false, false, false, url), 12000)
+        compare(RL.titlePollInterval(false, false, true, url), 12000)
+        compare(RL.titlePollInterval(false, true, false, url), 22000)
+        compare(RL.titlePollInterval(false, false, false, "https://radio.example/live.mp3"), 5000)
+        // The broadcaster's own playlist keeps its pace on an HLS address too.
+        compare(RL.titlePollInterval(true, false, false, url), 30000)
+    }
+
+    function test_an_hls_station_is_written_off_after_three_blank_asks() {
+        compare(RL.blankTitleLimit("https://radio.example/live.m3u8"), 3)
+        compare(RL.blankTitleLimit("https://radio.example/live.aac"), 6)
+    }
+
+    function test_an_hls_name_is_asked_for_once_in_ten_seconds() {
+        const url = "https://radio.example/live.m3u8"
+        let turn = {}
+        verify(RL.takeTitleTurn(turn, url, 4, 100000, false), "a new source is asked at once")
+        verify(!RL.takeTitleTurn(turn, url, 4, 102000, false))
+        verify(!RL.takeTitleTurn(turn, url, 4, 109999, false))
+        verify(RL.takeTitleTurn(turn, url, 4, 110000, false))
+        verify(!RL.takeTitleTurn(turn, url, 4, 129999, true), "twenty seconds on battery")
+        verify(RL.takeTitleTurn(turn, url, 4, 130000, true))
+        verify(RL.takeTitleTurn(turn, url, 5, 130100, false), "a new source does not wait")
+        verify(RL.takeTitleTurn(turn, url, 5, 130100 - 3600000, false), "a clock set back holds nothing for an hour")
+        let other = {}
+        verify(RL.takeTitleTurn(other, "https://radio.example/live.mp3", 1, 100000, false))
+        verify(RL.takeTitleTurn(other, "https://radio.example/live.mp3", 1, 100001, false), "ICY is not held back")
     }
 
     function test_a_timed_station_song_keeps_its_fields_and_its_own_deadline() {

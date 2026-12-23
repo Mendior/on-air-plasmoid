@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Show Pause on a station that the pause buffer's setting leaves without one.
+
+history:
+  Vorbis and Opus stations moved onto the relay and their big button turned from Stop to
+  Pause, with the pause buffer switched off.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                                               && timeshift.parkable && !timeshift.liveOnly
+
+replace:
+                                               && timeshift.parkable
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads. Line-neutral.

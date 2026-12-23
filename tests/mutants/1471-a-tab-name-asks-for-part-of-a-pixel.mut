@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The names under the tabs shrink to a size between two whole pixels.
+
+history:
+  Qt drew it at the pixel above: at 16 points the German tab read "Wiedergab"
+  with "e läuft" on the next line although the size had been worked out.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+  return widest > room ? Math.floor(Math.max(size * 0.6, size * room / widest) / 0.75) * 0.75 : size;
+
+replace:
+  return widest > room ? Math.max(size * 0.6, size * room / widest) : size;
+
+expect:
+  Killed by
+  tests/test_popup_sizes.py::test_no_tab_breaks_a_word_in_the_middle.

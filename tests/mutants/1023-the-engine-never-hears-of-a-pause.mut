@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  main.qml stops telling the engine that the player holds a paused stream.
+history:
+  Qt keeps a paused player's stream open, and unsaid it counts as another
+  program, so a paused radio keeps the group up.
+target:
+  package/contents/ui/main.qml
+find:
+  holdsPause: playMusic.playbackState === MediaPlayer.PausedState
+replace:
+  holdsPause: false
+expect:
+  Killed by tests/test_invariants.py::test_the_sync_engine_hears_when_the_player_holds_a_paused_stream.

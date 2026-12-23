@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The tap takes the writer's config only without the hls word.
+
+history:
+  The body of a finished HLS station stayed open.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+  options = sys.argv[4 if hls else 3:]
+
+replace:
+  options = sys.argv[3:]
+
+expect:
+  Killed by tests/test_hls_relay.py::test_an_hls_body_ends_once_its_writer_is_gone. Line-neutral.

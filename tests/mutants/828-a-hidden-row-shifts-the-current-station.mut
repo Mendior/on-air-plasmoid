@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Reactivating an earlier row changes the playing station.
+history:
+  The selection addresses the active rows. Reactivating a hidden one can shift the selection.
+target:
+  package/contents/ui/main.qml
+find:
+                          if (keepRow) lastPlay = servers.filter(row => row.active).indexOf(selected);
+replace:
+                          // Leave the previous active index in place.
+expect:
+  Killed by test_playback_routes in test_list_edit_keeps_the_selected_row.

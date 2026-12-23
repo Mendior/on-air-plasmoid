@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only grey, black and white logos are given a plate on the Playing page.
+
+history:
+  A list keeps its tray under a coloured logo. The page is different: a green
+  logo on the light theme stood under 2 to 1 there and needs its own ground.
+
+target:
+  package/contents/ui/LogoFrame.qml
+
+find:
+          neutralOnly: false
+
+replace:
+          neutralOnly: true
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_see_through_logo_can_be_read_on_what_stands_behind_it.
+  Line-neutral.

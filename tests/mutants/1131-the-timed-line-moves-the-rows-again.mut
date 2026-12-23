@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The room under the last station comes and goes with the timed line.
+
+history:
+  The line sat in the page's footer, and closing after ten seconds it moved
+  every row under the pointer, so a click landed on the next station's button.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+          footer: Item { height: root._lineRoom }
+
+replace:
+          footer: Item { height: importexportmessage.visible ? root._lineRoom : 0 }
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_the_timed_line_moves_no_station_row.

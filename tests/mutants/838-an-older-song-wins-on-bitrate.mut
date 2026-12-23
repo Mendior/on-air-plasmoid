@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let a higher bitrate decide which song a stream is playing.
+history:
+  Two entries for one stream can disagree just after a track change.
+target:
+  package/contents/ui/SongSearchLogic.js
+find:
+  row.expires > previous.expires
+replace:
+  row.station.bitrate > previous.station.bitrate
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_same_stream_uses_the_latest_report_before_filtering_the_artist.

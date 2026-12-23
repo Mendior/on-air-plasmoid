@@ -47,7 +47,7 @@ Item {
             web.clear()
             saved.clear()
             view.positionViewAtBeginning()
-            waitForRendering(view)
+            waitForRendering(view, 100)
         }
 
         function fill(model, n) {
@@ -205,6 +205,59 @@ Item {
 
         function test_a_station_left_on_for_days() {
             compare(VL.positionAdvanced(0, Number.MAX_SAFE_INTEGER), true);
+        }
+
+        // ── The footer's loading word ──
+        function test_a_stopped_player_that_holds_a_source_is_not_starting() {
+            compare(VL.startingUp(true, false, false), false)
+        }
+
+        function test_somebody_starting_it_is() {
+            compare(VL.startingUp(true, true, false), true, "the player plays")
+            compare(VL.startingUp(true, false, true), true, "a station is awaited")
+        }
+
+        function test_nothing_loading_is_nothing_starting() {
+            compare(VL.startingUp(false, true, true), false)
+        }
+
+        function test_only_a_plain_loading_answer_counts() {
+            compare(VL.startingUp(undefined, true, true), false)
+            compare(VL.startingUp(true, undefined, undefined), false)
+        }
+
+        // The popup's pages stand side by side, and only what shows takes keys.
+        function test_a_page_takes_keys_only_while_it_shows_data() {
+            return [
+                { tag: "the current one at rest", x: 400, contentX: 400, current: true, live: true },
+                { tag: "its neighbour off screen", x: 800, contentX: 400, current: false, live: false },
+                { tag: "two pages away", x: 0, contentX: 800, current: false, live: false },
+                { tag: "sliding out, half in sight", x: 0, contentX: 200, current: false, live: true },
+                { tag: "sliding in, two pixels in sight", x: 800, contentX: 402, current: false, live: true },
+                { tag: "off the edge by a rounding", x: 800, contentX: 400.6, current: false, live: false },
+                { tag: "current before the view got there", x: 1600, contentX: 0, current: true, live: true },
+                { tag: "before the popup has a width", x: 0, contentX: 0, current: false, width: 0, live: false }
+            ];
+        }
+        function test_a_page_takes_keys_only_while_it_shows(data) {
+            var page = { x: data.x, width: data.width === undefined ? 400 : data.width };
+            var swipe = { currentItem: data.current ? page : null, contentItem: { contentX: data.contentX } };
+            compare(VL.pageLive(page, swipe), data.live);
+        }
+
+        // The words under the tabs. Every letter is as wide as the font is large here.
+        function test_labels_shrink_until_their_longest_word_fits() {
+            for (const row of [
+                { why: "room for all", labels: ["Timers", "My Music"], room: 100, size: 10 },
+                { why: "the longest word just fits", labels: ["Timers", "My Music"], room: 60, size: 10 },
+                { why: "a word too long", labels: ["Wiedergabe läuft", "Timer"], room: 90, size: 9 },
+                { why: "a size between two whole pixels", labels: ["Wiedergabe läuft", "Timer"], room: 89, size: 8.25 },
+                { why: "the words count and not the label", labels: ["Meine Musik"], room: 50, size: 10 },
+                { why: "a bar with no width yet", labels: ["Timers"], room: 0, size: 6 },
+                { why: "no tab at all", labels: [], room: 80, size: 10 },
+                { why: "a tab without a name", labels: [""], room: 80, size: 10 }
+            ])
+                compare(VL.labelSize(row.labels, word => word.length * 10, row.room, 10), row.size, row.why);
         }
     }
 }

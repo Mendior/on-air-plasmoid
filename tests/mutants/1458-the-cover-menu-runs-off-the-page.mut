@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The cover's menu hangs from the right edge of the cover however wide its
+  entries are.
+
+history:
+  In Ukrainian its left end stood 100 pixels outside the popup.
+
+target:
+  package/contents/ui/CoverTouch.qml
+
+find:
+  x: Math.max(leftmost, touch.width - width - Kirigami.Units.smallSpacing)
+
+replace:
+  x: touch.width - width - Kirigami.Units.smallSpacing
+
+expect:
+  Killed by tests/qml/tst_covertouch.qml.

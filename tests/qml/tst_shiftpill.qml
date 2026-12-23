@@ -4,6 +4,7 @@
 // two steps beside it: what is shown when, what a press sends, and that the
 // keyboard and a screen reader reach both steps.
 import QtQuick
+import QtQuick.Layouts
 import QtTest
 
 import "../../package/contents/ui"
@@ -44,6 +45,15 @@ FocusScope {
         behindOf: function() { root.asked.n++; return root.behind }
         onLive: root.lives++
         onStep: (ms) => { var s = root.steps.slice(); s.push(ms); root.steps = s }
+    }
+
+    // The row of pills on a popup too narrow for the words
+    RowLayout {
+        id: narrowRow
+        width: 200
+        visible: false
+        ShiftPill { id: narrowPill; shifted: true; stepReady: true }
+        Rectangle { id: bitratePill; implicitWidth: 60; implicitHeight: 20 }
     }
 
     TestCase {
@@ -163,6 +173,27 @@ FocusScope {
             compare(part("shiftForward").Accessible.name, "Forward 30 seconds");
             compare(part("shiftBack").Accessible.role, Accessible.Button);
             compare(part("shiftForward").Accessible.role, Accessible.Button);
+        }
+
+        function test_the_words_give_way_in_a_narrow_popup_and_nothing_else_does() {
+            narrowRow.visible = true;
+            waitForRendering(root, 200);
+            wait(30);
+            var label = findChild(narrowPill, "shiftPillLabel");
+            var body = findChild(narrowPill, "shiftPillBody");
+            var forward = findChild(narrowPill, "shiftForward");
+            compare(bitratePill.x + bitratePill.width <= narrowRow.width, true, "the next pill ends at " + (bitratePill.x + bitratePill.width));
+            compare(forward.x + forward.width <= narrowPill.width, true);
+            compare(forward.width, forward.implicitWidth);
+            compare(label.truncated, true);
+            compare(label.x >= 0 && label.x + label.width <= body.width, true, "the words stay on their pill");
+            // With the room it asks for, nothing is cut
+            narrowRow.width = Math.ceil(narrowRow.implicitWidth);
+            waitForRendering(root, 200);
+            wait(30);
+            compare(label.truncated, false);
+            compare(body.width, body.implicitWidth);
+            narrowRow.visible = false;
         }
 
         function test_the_label_counts_on_while_the_page_is_open() {

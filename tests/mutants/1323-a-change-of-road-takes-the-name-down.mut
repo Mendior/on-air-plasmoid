@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Letting go of the stream for the tap wipes the song name, although the
+  station is the same.
+
+history:
+  The shipped shape until 2026.46. A FLAC station's name from the first
+  seconds was gone at the switch to the relay and came back only after the
+  tap's buffer had one, 5 to 6.5 s after Play.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          return root._rerouting || (timeshift.waitingForTap && _icyStreamTarget(timeshift.streamUrl) === root._currentResolvedUrl);
+
+replace:
+          return false;
+
+expect:
+  Killed by tests/test_name_roads.py::test_name_roads, in the case
+  test_the_name_stays_while_the_road_changes, and by tests/test_relay_roads.py.

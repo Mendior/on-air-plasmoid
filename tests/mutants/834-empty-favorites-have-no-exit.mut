@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Hide the favorites switch once the list is filtered.
+history:
+  Without the search bar this is the only way back to all stations.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+                  visible: listPage.simpleView && !listPage.shortNotice && (root.favoritesOnly || root.favoriteNames.length > 0)
+replace:
+                  visible: listPage.simpleView && !listPage.shortNotice && root.favoriteNames.length > 0
+expect:
+  Killed by tests/test_simple_view.py::test_simple_view_can_be_left_as_it_was_entered.

@@ -29,6 +29,10 @@ from directorysources import FEEDS, parse
 DAY = 24 * 3600
 RETRY = 15 * 60
 MAX_BYTES = 32 * 1024 * 1024
+# The Icecast list is 9.4 MB and takes 6 s on a fast line. Silence ends a
+# download; one that is still arriving gets a minute.
+SILENCE_SECONDS = 8
+TOTAL_SECONDS = 60
 FIELDS = {
     "all": "words",
     "name": "aliases",
@@ -39,19 +43,21 @@ FIELDS = {
 
 
 def fetch_feed(source: str) -> bytes:
-    """Fetch one known directory, bounding the transfer and uncompressed body."""
+    """Fetch one known directory, bounding silence, time and uncompressed body."""
     request = urllib.request.Request(
         FEEDS[source],
         headers={
-            "User-Agent": "OnAir/2026.45",
+            "User-Agent": "OnAir/2026.46",
             "Accept-Encoding": "gzip",
         },
     )
-    deadline = time.monotonic() + 25
-    with urllib.request.urlopen(request, timeout=8) as response:
+    deadline = time.monotonic() + TOTAL_SECONDS
+    with urllib.request.urlopen(request, timeout=SILENCE_SECONDS) as response:
         body = bytearray()
+        # read() waits for a full block before the clock is looked at again;
+        # read1 hands over each packet as it comes.
         while len(body) <= MAX_BYTES and time.monotonic() < deadline:
-            chunk = response.read(128 * 1024)
+            chunk = response.read1(128 * 1024)
             if not chunk:
                 break
             body.extend(chunk)

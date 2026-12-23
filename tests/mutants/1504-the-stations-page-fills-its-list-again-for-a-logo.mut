@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The Stations settings page empties its list and fills it again when the popup
+  saves a logo.
+
+history:
+  The page went back to the top, and a click on Remove took a station nobody
+  had aimed at.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+          ViewLogic.keepPlace(mainList, (top, current) =>
+              ReorderLogic.reconcileModel(stationsModel, rows.map(DoorLogic.normalize), top, current));
+
+replace:
+          stationsModel.clear();
+          for (const row of rows) stationsModel.append(DoorLogic.normalize(row));
+
+expect:
+  Killed by
+  tests/qml/tst_stationspage.qml::test_a_logo_the_popup_found_takes_no_click_to_another_station.

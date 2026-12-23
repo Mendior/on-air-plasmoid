@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A level named while a start fades in is written over by the fade.
+
+history:
+  A mute pressed in the first half second of a station did not stay: the fade-in
+  went on to its own target and lifted the mute on the way.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          fadeInAnimation.stop(); fadeOutAnimation.complete(); if (fromStep !== true || vol <= 0) _abortSleepFade();
+
+replace:
+          fadeOutAnimation.complete(); if (fromStep !== true || vol <= 0) _abortSleepFade();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_a_level_named_during_the_fade_in_stands.

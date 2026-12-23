@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An answered logo command no longer sends the next one.
+
+history:
+  A long list goes to sh in several commands, one after another. Stopping
+  after the first leaves every station past it without a saved logo.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  executable.exec(_favQueue[cmd.indexOf(": FAV_SYNC;") === 0 ? 1 : 0].shift());
+
+replace:
+                  _favQueue = [[], []];
+
+expect:
+  Killed by tests/test_favicon_sync.py::test_a_failed_command_does_not_stop_the_rest.
+  Line-neutral.

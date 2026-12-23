@@ -14,10 +14,10 @@ target:
 find:
                   if chunked:
                       _send_parkable(sock, b"0\r\n\r\n")
-                  sock.close()
+                  client = _next_player(chain, sock)
 
 replace:
-                  sock.close()
+                  client = _next_player(chain, sock)
 
 expect:
   Killed by tests/test_relayserve_chains.py::test_http_11_ends_each_flac_body_with_a_complete_chunk.

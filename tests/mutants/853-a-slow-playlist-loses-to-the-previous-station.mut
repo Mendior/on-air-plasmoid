@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the old connection open while the next station resolves its playlist.
+history:
+  A connection deadline could replay the previous station before the
+  selected playlist answered and discard the new station's reply.
+target:
+  package/contents/ui/main.qml
+find:
+          connectWatchdog.stop();
+          relayRescue.stop();
+          if (playMusic.mediaStatus === MediaPlayer.LoadingMedia) playMusic.source = "";
+replace:
+          connectWatchdog.stop();
+          relayRescue.stop();
+          if (playMusic.mediaStatus === MediaPlayer.NoMedia) playMusic.source = "";
+expect:
+  Killed by tests/test_connect_watchdog.py::test_connect_watchdog.
+  Line-neutral.

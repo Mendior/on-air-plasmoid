@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An empty search field goes to the directory as a word pressed Enter on.
+
+history:
+  A search cleared with Escape brought thirty strangers in under the listener's
+  own stations, the directory's most voted.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  return q !== "" && (entered === true || (String(q).match(CJK) || []).length >= 2);
+
+replace:
+  return entered === true || (String(q).match(CJK) || []).length >= 2;
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml and by
+  tests/test_short_search.py::test_a_short_word_says_how_to_search_the_web.

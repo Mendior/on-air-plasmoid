@@ -36,6 +36,31 @@ function bareplay(hasAudition, lastPlay, count, pausedFile) {
     return { "what": "station", "index": i };
 }
 
+// The station a bare Play means once the widget has been started anew. A row
+// number would name another station as soon as the list is edited, so the
+// row's own name and address are kept.
+function keptStation(row) {
+    return JSON.stringify({ "name": row.name, "hostname": row.hostname });
+}
+
+// Its row in the list as it is now: the same name and address, else the same
+// address (renamed since), else the same name (moved to a new address), else
+// the first row, which is where a widget that remembers nothing starts.
+function keptRow(kept, rows) {
+    var was;
+    try { was = JSON.parse(kept) || {}; } catch (e) { return 0; }
+    var byName = -1, byHost = -1;
+    for (var i = 0; i < rows.count; i++) {
+        var row = rows.get(i);
+        var named = !!row.name && row.name === was.name;
+        var housed = !!row.hostname && row.hostname === was.hostname;
+        if (named && housed) return i;
+        if (housed && byHost < 0) byHost = i;
+        if (named && byName < 0) byName = i;
+    }
+    return byHost >= 0 ? byHost : Math.max(0, byName);
+}
+
 // Can Play do anything? The desk's media controls light their button on
 // this, and the Playing tab's own button asks the same question.
 //
@@ -255,6 +280,14 @@ function ownLevel(pendingPct, overridePct, defaultPct) {
     return Number.isFinite(pct) ? Math.max(0, Math.min(1, pct / 100)) : 0;
 }
 
+// The level a gesture asks for, 0..1. A dozen wheel notches taken from 0.6
+// end at 1.4e-17 and not at zero: silent to the ear, yet not muted, so the
+// next start comes on at full level. What would be saved as 0 % is zero.
+function gestureLevel(v) {
+    var level = Math.max(0, Math.min(1, v));
+    return Math.round(level * 100) === 0 ? 0 : level;
+}
+
 // The level one notch of the wheel asks for, 0..1.
 //
 // shown: what the output plays right now. fadeFrom: the level the sleep
@@ -271,7 +304,8 @@ function ownLevel(pendingPct, overridePct, defaultPct) {
 // notch counts from the level the fade started at, and a second notch of the
 // same burst from the one before it, which is still pending for a second.
 // What is heard does not change: the fade writes its own level again on its
-// next frame, as it did before.
+// next frame, as it did before. A notch down to zero is a mute, and a mute
+// does end the fade (main.qml).
 //
 // Where a device plays alone the output here is not touched by what starts
 // there. The wake-up alarm told a device 40 % while the output stood at last
@@ -666,9 +700,10 @@ function keptAt(kept, positionMs) {
 
 // Is a tap on a row the transport's own toggle? same: the row is what the
 // player holds. playing: it sounds. pausedFile: a pause keeps it.
-// alarmFiring: the tap is the wake-up starting its episode.
+// alarmFiring: the tap is the wake-up starting its episode, which is a start
+// whatever the player is doing with that episode.
 function rowTap(same, playing, pausedFile, alarmFiring) {
-    return same === true && (playing === true || (pausedFile === true && alarmFiring !== true));
+    return same === true && alarmFiring !== true && (playing === true || pausedFile === true);
 }
 
 // What one entry of the panel icon's right-click menu shows.
@@ -731,4 +766,65 @@ function panelAction(kind, f) {
 function volumeName(road, casting, localAlong) {
     if (road === "sink") return "system";
     return (road === "player" && casting === true && localAlong !== true) ? "device" : "own";
+}
+
+// Settings' Apply rewrote the station list (main.qml). The station on the air
+// stays on when its row came through the write: the same address, still
+// active. An audition is no row of the list and stays whatever was written.
+// Anything else stops as it did: a file, the wake-up tone, and a station that
+// was removed, hidden or given a new address.
+//
+// p.saved    the list as written, the configuration's JSON
+// p.address  the configured address of the station that plays, is parked or
+//            cast, or was played last; "" for a file or an episode
+// p.name     its name, "" once stopped
+// p.was      the row at p.index before the write, if there was one
+// p.index    the number of its row before the write, -1 for none
+// p.pending  the address a start is still looking up, "" for none
+// p.sole     the name of the one station that had the address before the
+//            write, "" when several shared it
+// p.preview  an audition is on
+// p.tone     the player holds the wake-up tone
+// p.popup    the write is the popup's own star or trash, which has decided
+//            for itself what plays on
+//
+// Answers { keeps, row }: row is the station's place among the new list's
+// active rows, -1 when there is no mark to move.
+function stationAfterSave(p) {
+    if (p.popup) return { "keeps": false, "row": -1 };
+    if (p.preview) return { "keeps": true, "row": -1 };
+    const rows = [];
+    try {
+        // Read as the reload reads it: a bad entry ends the list there.
+        for (const saved of JSON.parse(p.saved))
+            if (saved.active) rows.push(saved);
+    } catch (e) {}
+    // A picked row is marked at once, but the player holds the previous
+    // address until the lookup ends. The picked one is the one on.
+    const address = p.pending || p.address;
+    const marked = p.was && p.was.hostname === address ? p.was.name : "";
+    const name = p.pending ? marked || p.name : p.name || marked;
+    const there = [];
+    for (let i = 0; i < rows.length; i++)
+        if (rows[i].hostname === address) there.push(i);
+    const named = there.filter(i => rows[i].name === name);
+    let row = -1;
+    if (p.tone || !address) row = -1;
+    // Its own name at the address; of two such rows, the one in its old place.
+    else if (named.length > 0) row = named.indexOf(p.index) >= 0 ? p.index : named[0];
+    // Renamed. Only an address that one row had, and one row has, says so.
+    else if (there.length === 1 && p.sole !== "") row = there[0];
+    return { "keeps": row >= 0, "row": row };
+}
+
+// What a settings page's audition takes down before it is heard: "pause",
+// "untick", "local" or "none". Off a cast it is the listener's own Pause,
+// which mediaKey answers with "none" where nothing plays or is on its way.
+// A Pause would stop a device too, so beside one only this computer goes
+// quiet: the "also play here" tick comes off, or a file of one's own is
+// paused.
+function auditionRoad(casting, localAlong, playing, wantsPlaying) {
+    if (casting !== true) return "pause";
+    if (localAlong === true) return (playing === true || wantsPlaying === true) ? "untick" : "none";
+    return playing === true ? "local" : "none";
 }

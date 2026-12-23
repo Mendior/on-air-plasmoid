@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The logo book keeps every failure across a network outage, so the logos
+  that failed while offline stay missing for ten more minutes.
+
+history:
+  A network that drops makes every uncached logo fail at once. None of them
+  is dead, and the network coming back is the moment to ask again.
+
+target:
+  package/contents/ui/LogoBook.qml
+
+find:
+      onOnlineChanged: if (online) failures = ({})
+
+replace:
+      onOnlineChanged: {}
+
+expect:
+  Killed by tests/qml/tst_logobook.qml::test_the_network_coming_back_lets_every_logo_be_asked.

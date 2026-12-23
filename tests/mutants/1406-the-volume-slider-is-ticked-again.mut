@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The Default volume slider is underlined with 101 ticks.
+
+history:
+  The desktop style draws a tick for every step, and 101 of them under the
+  volume made a dotted line that marked nothing.
+
+target:
+  package/contents/ui/config/configAppearance.qml
+
+find:
+                  // A tick for every step says nothing. Same way as on the seek bar.
+                  Component.onCompleted: if (background && "activeControl" in background) background["activeControl"] = ""
+
+replace:
+                  // A tick for every step says nothing. Same way as on the seek bar.
+                  Component.onCompleted: if (background && "activeControl" in background) background["activeControl"] = "ticks"
+
+expect:
+  Killed by tests/test_settings_pages.py::test_no_settings_slider_is_underlined_with_ticks.

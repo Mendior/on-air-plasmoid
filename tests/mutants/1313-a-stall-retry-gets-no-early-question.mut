@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A restart on the same address counts as the old connection, so after a stall
+  retry the name stays blank until the poll's next tick.
+
+history:
+  The stall watchdog stops the player and plays the same source again, which
+  raises no sourceChanged. The stop wipes the song line, so a question tied to
+  the source alone leaves it empty for up to a whole poll step.
+
+target:
+  package/contents/ui/NamePoll.qml
+
+find:
+          function onPlaybackStateChanged() { if (names.player.playbackState === MediaPlayer.StoppedState) names._source = TitlePollLogic.fresh(Date.now()) }
+
+replace:
+          function onPlaybackStateChanged() { }
+
+expect:
+  Killed by tests/test_name_roads.py::test_name_roads, in the case
+  test_a_restart_of_the_same_address_asks_again.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The view that holds the popup's pages is a Tab stop of its own.
+
+history:
+  The view is a focus scope. Tab landed on it and it handed the keys to the
+  button they had last left from, so from the second turn round the popup the
+  page's last button was the only one Tab could reach.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+          id: swipeView; activeFocusOnTab: false
+
+replace:
+          id: swipeView
+
+expect:
+  Killed by tests/test_popup_tab_ring.py::test_only_what_is_on_screen_takes_keys.
+  Line-neutral.

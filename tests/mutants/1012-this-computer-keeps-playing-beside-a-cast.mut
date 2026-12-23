@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave this computer's share of a cast playing under the audition.
+history:
+  A cast with local play on has two outputs; only the one on this computer
+  can be heard with the audition, and the cast must go on.
+target:
+  package/contents/ui/TransportLogic.js
+find:
+  if (localAlong === true) return (playing === true || wantsPlaying === true) ? "untick" : "none";
+replace:
+  if (localAlong === true) return "none";
+expect:
+  Killed by tests/qml/tst_transportlogic.qml::test_an_audition_beside_a_cast_takes_only_this_computers_share.

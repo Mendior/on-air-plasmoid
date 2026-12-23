@@ -651,4 +651,70 @@ TestCase {
         verify(CL.carried(s));
         compare(Object.keys(s.on), ["d399"]);
     }
+
+    // ── the row the devices were given, after a save ─────────────────────
+    readonly property string u1: "http://one.example/live"
+    readonly property string u2: "http://two.example/live"
+    readonly property string u3: "http://three.example/live"
+
+    // A row as [name, address, shown, the address a heal moved it from].
+    function saved(list) {
+        return JSON.stringify(list.map(function (r) {
+            return { "name": r[0], "hostname": r[1], "active": r[2] !== false, "prev": r[3] || "" };
+        }));
+    }
+    // The list as it was, the way the widget maps it: address to name, "" when shared.
+    function was(list) {
+        var names = Object.create(null);
+        list.forEach(function (r) { names[r[1]] = names[r[1]] === undefined ? r[0] : ""; });
+        return names;
+    }
+
+    function test_a_row_that_is_still_there_is_followed_data() {
+        var two = [["A", u1], ["B", u2]];
+        return [
+            { tag: "untouched", before: two, after: two, name: "A", at: u1 },
+            { tag: "hidden", before: two, after: [["A", u1, false], ["B", u2]], name: "A", at: u1 },
+            { tag: "renamed", before: two, after: [["A again", u1], ["B", u2]], name: "A again", at: u1 },
+            { tag: "a new address typed in", before: two, after: [["A", u3], ["B", u2]], name: "A", at: u3 },
+            { tag: "the other one's address", before: two, after: [["A", u2], ["B", u2]], name: "A", at: u2 },
+            { tag: "healed onto an address a row of that name holds", before: [["A", u1], ["A", u2]],
+              after: [["A", u2, true, u1], ["A", u2]], name: "A", at: u2 }
+        ];
+    }
+    function test_a_row_that_is_still_there_is_followed(data) {
+        compare(CL.carriedRow({ "address": u1, "name": "A" }, was(data.before), saved(data.after)),
+                { "gone": false, "station": { "address": data.at, "name": data.name } });
+    }
+
+    function test_a_deleted_row_is_gone_data() {
+        return [
+            { tag: "deleted", before: [["A", u1], ["B", u2]], after: [["B", u2]] },
+            { tag: "the list emptied", before: [["A", u1]], after: [] },
+            { tag: "its name on a second row", before: [["A", u1], ["A", u2]], after: [["A", u2]] },
+            { tag: "its name on a shared address", before: [["A", u1], ["A", u2], ["C", u2]], after: [["A", u2], ["C", u2]] },
+            { tag: "a new row takes another name and address", before: [["A", u1], ["B", u2]],
+              after: [["New", u3], ["B", u2]] }
+        ];
+    }
+    function test_a_deleted_row_is_gone(data) {
+        const given = { "address": u1, "name": "A" };
+        compare(CL.carriedRow(given, was(data.before), saved(data.after)), { "gone": true, "station": given });
+    }
+
+    // Two programmes on one address: only the name tells them apart.
+    function test_the_other_row_on_the_address_is_not_the_one_given() {
+        const before = was([["A", u1], ["B", u1]]), given = { "address": u1, "name": "B" };
+        compare(CL.carriedRow(given, before, saved([["B", u1]])).gone, false);
+        compare(CL.carriedRow(given, before, saved([["A", u1]])).gone, true);
+    }
+
+    function test_what_was_never_on_the_list_is_left_to_play() {
+        const before = was([["A", u1]]), after = saved([]);
+        compare(CL.carriedRow(null, before, after), null);
+        compare(CL.carriedRow({ "address": u3, "name": "Found" }, before, after), null);
+        compare(CL.carriedRow({ "address": "", "name": "A" }, before, after), null);
+        compare(CL.carriedRow({ "address": u1, "name": "A" }, before, "[{"), null);
+        compare(CL.carriedRow({ "address": u1, "name": "A" }, before, "{}"), null);
+    }
 }

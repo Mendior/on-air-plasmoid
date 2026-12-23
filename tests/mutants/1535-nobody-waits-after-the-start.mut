@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The launcher answers and no watch goes out: the media keys are dead until
+  the bridge is started again.
+
+history:
+  The answer of the inotifywait probe used to send the first watch out.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  } else mprisCmdReader.watchNow();   // the launcher has made the pipe to wait on
+
+replace:
+                  }
+
+expect:
+  Killed by tests/test_invariants.py::
+  test_the_widget_waits_for_keys_from_the_start_and_takes_its_watch_along.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The measured rates are not handed to the recording engine.
+
+history:
+  The pause buffer already knows what a station writes a minute; unsaid,
+  the disk check guesses CD sound for a 96 kHz stream.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          cfg: Plasmoid.configuration; doors: kinHunt; rates: timeshift._rateKiB
+
+replace:
+          cfg: Plasmoid.configuration; doors: kinHunt
+
+expect:
+  Killed by tests/test_invariants.py::test_a_recordings_disk_check_hears_the_measured_rates.
+  Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A check box in the settings stays as wide as its text.
+
+history:
+  In German one long line put every control of the page past the edge of the
+  window.
+
+target:
+  package/contents/ui/config/FittingForm.qml
+
+find:
+              if (item instanceof QQC2.CheckBox || item instanceof QQC2.Label) item.Layout.fillWidth = true
+
+replace:
+              if (item instanceof QQC2.Label) item.Layout.fillWidth = true
+
+expect:
+  Killed by tests/qml/tst_settingswidth.qml.

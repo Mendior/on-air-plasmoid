@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A scheduled station that failed on its own address is treated as a door.
+
+history:
+  With no other address to hand over to, the failure went without a word
+  and the station was asked again on every tick of the schedule.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              var recDoorFailed = recWasScheduled && _recViaDoor
+
+replace:
+              var recDoorFailed = recWasScheduled
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_the_stream_out_of_a_list_is_no_door
+  and test_the_saved_address_failing_too_keeps_the_usual_wait_and_word.
+  Line-neutral.

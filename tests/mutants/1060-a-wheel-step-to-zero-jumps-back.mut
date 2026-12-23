@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The settings' answer puts the old level back over a gesture that is still waiting to be saved.
+
+history:
+  A wheel step to zero within a second of the one before it saves that level as the
+  default, and the widget's answer to the write set the output back to it: the radio
+  stood at 5 % with the mute gone.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (!isPlaying() && _pendingUserVolumePct < 0) {
+
+replace:
+              if (!isPlaying()) {
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_a_step_to_zero_stays.

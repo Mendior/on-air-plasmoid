@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A download that played after all is still passed by for the rest of the
+  session.
+
+history:
+  An audio stack that hiccups lands on the same road as a broken file, and the
+  listener's tap shows which it was.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+          if (_anyBroken && String(source) === _podPlayingUrl)
+
+replace:
+          if (false)
+
+expect:
+  Killed by tests/test_up_next.py::test_up_next.

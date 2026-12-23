@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station row's tray takes no notice of what stands on it.
+
+history:
+  A see-through white logo on the light theme's tray read 1.3 to 1 and a
+  black one on the dark theme's 2.4.
+
+target:
+  package/contents/ui/MediaListItem.qml
+
+find:
+  : logoInk.plate !== "" ? logoInk.plate
+
+replace:
+  : false ? logoInk.plate
+
+expect:
+  Killed by tests/test_list_logos.py::test_a_see_through_logo_the_colour_of_the_theme_reads_in_the_list.
+  Line-neutral.

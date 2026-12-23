@@ -6,7 +6,9 @@
 // Looks at a live stream's position every few seconds, and hands a stream
 // whose position stands to the road every other death takes.
 //
-// StandLogic.js says what is watched and when standing is a verdict. Here
+// StandLogic.js says what is watched, when standing is a verdict and how
+// often to look: every five seconds, and four times a second while an error
+// the player reported is fresh. Here
 // are the timer, which runs while a live stream plays and at no other time,
 // what is remembered between two looks, and the question asked before the
 // stream is handed over: a station whose order went unheard through a night
@@ -22,18 +24,40 @@ Item {
     // main.qml: isPlaying(), _tsPaused, _casting, _podPlayingKey,
     // _previewUrl, _alarmRings(), _orderLapsed() and _streamDied().
     property var app
-    // The timeshift engine: relay, relayUrl, shifted and disarm().
+    // The timeshift engine: relay, relayUrl, standIn, shifted and disarm().
     property var engine
     // The MediaPlayer: source, position, mediaStatus and errorOccurred.
     property var player
+    property var kind
 
-    readonly property bool watching: !!app && !!engine && !!player && StandLogic.watched({
-        playing: app.isPlaying(), source: String(player.source), relayUrl: engine.relayUrl, relay: engine.relay,
+    readonly property bool watchPreview: !!app && app._previewUrl !== "" && !!kind && kind.blockedPreview
+    // A relay that only stands in for the direct player is watched as that
+    // player was: its tap is the station's own stream.
+    readonly property bool standIn: !!engine && engine.standIn === true
+    readonly property bool watchDirect: !!app && !!engine && !!player && StandLogic.watched({
+        playing: app.isPlaying(), source: String(player.source), relayUrl: standIn ? "" : engine.relayUrl,
+        relay: !standIn && engine.relay,
         shifted: engine.shifted, parked: app._tsPaused, casting: app._casting,
-        episode: app._podPlayingKey !== "", audition: app._previewUrl !== "" })
+        episode: app._podPlayingKey !== "", audition: app._previewUrl !== "" && !watchPreview })
+    // A live Ogg relay can run out of frames without an error or EndOfMedia.
+    // Keep watching the current tap even after its writer has exited.
+    readonly property bool watchRelay: !!app && !!engine && !!player && engine.relay
+        && app.tsOnPausableTap === true && !engine.hlsRelay && !engine.shifted && !app._tsPaused
+        && app._wantsPlaying && app.isPlaying() && !app.fadeStopInProgress
+        && !app._casting && app._podPlayingKey === "" && app._previewUrl === ""
+    readonly property bool watching: watchDirect || watchRelay
+    property var _relayMem: null
+    property int _outputCheck: -1
+    onWatchRelayChanged: _relayMem = null
+
     // The timer's own word on whether it runs, for the tests and the bench.
     readonly property alias ticking: beat.running
     property var _mem: null
+    // Has the player reported an error that the position has not outlived?
+    // main.qml's _streamDied asks before it stops the player.
+    readonly property bool erred: !!_mem && _mem.erredAt > 0
+    // How often the timer looks: StandLogic.beatMs, asked after every look and every error.
+    property int _beat: StandLogic.TICK_MS
     // Verdicts since the last ten minutes of unbroken sound.
     property int _strikes: 0
     property int _sourceGeneration: 0
@@ -54,11 +78,34 @@ Item {
 
     // A watch is of one run of sound: what the player did before it began
     // vouches for nothing, and what it does after is another watch's.
-    onWatchingChanged: _mem = watching ? StandLogic.begin(player.position, Date.now()) : null
+    onWatchDirectChanged: _begin()
+    onWatchPreviewChanged: _begin()
+    function _begin() {
+        _mem = watchDirect ? StandLogic.begin(player.position, Date.now()) : null;
+        _beat = StandLogic.TICK_MS;
+    }
 
     // One look at the position.
     // Contract: true when the stream was handed over as dead.
     function _look(nowMs) {
+        if (watchRelay) {
+            // Some connections deliver just a few frames. Waiting for the
+            // usual startup distance would leave these playing silence.
+            _relayMem = StandLogic.relayLook(_relayMem, player.position, nowMs);
+            if (!_relayMem || !_relayMem.slow) return false;
+            // Use the first slow interval for the check. Only its own
+            // timeout may delay a retry, never a previous station's.
+            if (!_relayMem.stalled || (_outputCheck >= 0 && engine.outputTimeout === _outputCheck)) {
+                _outputCheck = engine.probeOutput();
+                return false;
+            }
+            if (app._orderLapsed()) return false;
+            _relayMem = null;
+            console.log("[ARP] live Ogg relay stalled at " + player.position + " ms");
+            const tap = engine.relayUrl;
+            if (engine.relayPlaybackFell(nowMs, player.position, true)) return true;
+            return _handOver(tap);
+        }
         if (!watching) return false;
         var full = player.mediaStatus === MediaPlayer.BufferedMedia || player.mediaStatus === MediaPlayer.BufferingMedia;
         // An alarm that rings: no verdict lengthens the wait for its next,
@@ -66,8 +113,10 @@ Item {
         var waking = app._alarmRings(nowMs) === true;
         var seen = StandLogic.look(_mem, player.position, nowMs, full, _strikes, waking);
         _mem = seen.mem;
+        _beat = StandLogic.beatMs(_mem, nowMs);
         if (seen.forgiven) _strikes = 0;
         if (seen.stoodMs <= 0 || app._orderLapsed()) return false;
+        if (app._previewUrl !== "") return kind.retryStalledPreview(nowMs);
         if (!waking) _strikes++;
         console.log("[ARP] position stood still for " + Math.round(seen.stoodMs / 1000)
                     + " s with a full buffer — the stream is taken for dead");
@@ -76,19 +125,29 @@ Item {
         // its own while that start was still waiting for the station, the
         // engine found nobody playing and the station came back with no
         // buffer at all (bench, a stall of forty seconds).
+        // A stand-in's station is named by its tap until the writer is gone.
+        if (standIn) return _handOver(engine.relayUrl);
         engine.disarm();
+        return _handOver("");
+    }
+
+    // The failed address decides which replacement to try. Keep the tap's
+    // mapping through that decision, then retire only the original tap.
+    function _handOver(tap) {
         app._streamDied();
+        if (tap && engine.relayUrl === tap) engine.disarm();
         return true;
     }
 
     // The player reported an error at nowMs.
     function _erred(nowMs) {
         _mem = StandLogic.erred(_mem, nowMs);
+        _beat = StandLogic.beatMs(_mem, nowMs);
     }
 
     Timer {
         id: beat
-        interval: StandLogic.TICK_MS
+        interval: watch._beat
         repeat: true
         running: watch.watching
         onTriggered: watch._look(Date.now())
@@ -97,7 +156,10 @@ Item {
     Connections {
         target: watch.player
         ignoreUnknownSignals: true
-        function onSourceChanged() { watch._sourceGeneration++; }
+        function onSourceChanged() {
+            watch._sourceGeneration++;
+            watch._relayMem = null;
+        }
         function onMediaStatusChanged() {
             if (watch.player.mediaStatus === MediaPlayer.BufferedMedia
                     && /^https:\/\/aud-stream-(?:hitmix|loop|suomipop)\.nm-elemental\.nelonenmedia\.fi\/playlist-256000\.m3u8$/.test(String(watch.player.source)))

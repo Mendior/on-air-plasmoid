@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A hand-back after a second switch-off is asked as of the first, and takes its mark for a newer one.
+
+history:
+  The moment a hand-back is asked as of is kept from one retry to the next.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+  routeGuard.restart(); _heldAsOf = 0;
+
+replace:
+  routeGuard.restart();
+
+expect:
+  Killed by tests/qml/tst_syncengine.qml::test_the_hand_back_takes_its_names_from_a_ring_and_still_knows_a_later_switch_off.

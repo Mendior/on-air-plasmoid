@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Accept the first station in a reply even when its ID is wrong.
+history:
+  An unrelated station could then play and replace a saved address
+  under the authority of the original station's ID.
+target:
+  package/contents/ui/HealLogic.js
+find:
+  if (row.stationuuid.toLowerCase() !== String(profile.uuid).toLowerCase()) return null;
+replace:
+  if (!row.stationuuid) return null;
+expect:
+  Killed by tests/test_heal_lookup.py::test_station_lookup.

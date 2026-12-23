@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The hide button is a toggle again, pressed while the station is shown.
+
+history:
+  The button was checked while the station was visible, so a screen reader
+  read "Hide, pressed", as if the station were already hidden.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+                          text: listItem.active ? i18n("Hide %1", listItem.spokenName)
+
+replace:
+                          checkable: true; checked: listItem.active; text: listItem.active ? i18n("Hide %1", listItem.spokenName)
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_the_row_buttons_name_their_station_and_its_state.

@@ -47,6 +47,22 @@ function captureOverran(nowMs, windowEndMs, graceMs) {
     return nowMs - windowEndMs > grace
 }
 
+// No tick comes this late on a machine that is awake: the seconds of such
+// a gap were spent asleep, and the capture holds nothing from them.
+var SLEPT_AFTER_SEC = 60
+
+// A recording's counter moved on to nowMs, by the clock and not by counting
+// ticks: they stand still while the machine sleeps and come late when it is
+// busy. seconds is what the counter reads and markMs the moment that was
+// exact. Contract: { seconds, markMs, slept }. A clock set back leaves the
+// count where it was and measures from the new time on.
+function countOn(seconds, markMs, nowMs) {
+    if (nowMs < markMs - 1000) return { seconds: seconds, markMs: nowMs, slept: 0 }
+    var passed = Math.max(0, Math.round((nowMs - markMs) / 1000))
+    return { seconds: seconds + passed, markMs: markMs + passed * 1000,
+             slept: passed > SLEPT_AFTER_SEC ? passed : 0 }
+}
+
 // Whether a finished capture with nothing on disk needs no word said. The
 // listener asked for the stop, so nothing on disk is what was asked for;
 // it used to read "Recording failed". The schedule tick's own stop, of a
@@ -142,12 +158,87 @@ function olderFilesLine(quotedPrefix, beforeMs) {
            + " ] 2>/dev/null && rm -f \"$f\"; done; "
 }
 
+// Where a capture writes and how: { ext, args, copy, narrow }. A stream copy
+// is first tried in the container its address ends in: a right ending stays
+// out of Matroska whatever a wrong directory row says. A wrong ending is
+// refused before the first byte (of ten stations tried, AAC behind .mp3 and
+// the like, all ten were), and a `narrow` first go then gets another: `again`
+// takes Matroska, or encodes when MP3 was asked for.
+function capturePlan(url, label, format, again) {
+    var ending = StreamLogic.streamFormat(url, true)
+    var ext = "mka", args = "-c copy"
+    if (format === "wav") {
+        ext = "wav"
+        args = "-c:a pcm_s16le"
+    } else if (format === "mp3") {
+        ext = "mp3"
+        // Left as it is where anything calls it MP3, or nothing says what it
+        // is: encoding MP3 again only loses quality.
+        var named = StreamLogic.namedCodec(label)
+        if (again || !(ending === "mp3" || named === "mp3" || (named === "" && ending === "unknown")))
+            args = "-c:a libmp3lame -q:a 0"
+    } else if (!again && /^(mp3|aac|ogg|opus|flac)$/.test(ending)) {
+        ext = ending
+        // The Opus muxer takes Vorbis and FLAC as well; its filter does not.
+        if (ending === "opus") args += " -bsf:a opus_metadata"
+    }
+    var copy = args.indexOf("-c copy") === 0
+    return { ext: ext, args: args, copy: copy, narrow: copy && ext !== "mka" }
+}
+
+// The command that joins a FLAC recording into one stream with a length
+// (flacfinish.py), or "" for a file that cannot hold one. A station that
+// starts an Ogg stream for every song leaves them all in the file.
+function finishCommand(helper, file) {
+    if (!/\.(flac|ogg|oga)$/i.test(file)) return ""
+    return ": REC_FINISH; nice -n 10 python3 " + PodcastLogic.shQuote(helper) + " " + PodcastLogic.shQuote(file)
+}
+
+// Whether a capture ended with nothing because its container would not take
+// the stream: ffmpeg then says it could not write the header. Whatever else
+// leaves no file (a dead station, a lapsed certificate) says no such thing,
+// and another container cures none of it.
+function refusedContainer(answer, errors) {
+    return String(answer || "").indexOf("__REC_EMPTY__") !== -1
+           && /Could not write header|incorrect codec parameters|[Bb]itstream filter/.test(String(errors || ""))
+}
+
+// Whether what is coming is FLAC, by any sign the widget has of it. The kind
+// a start read off the stream's own bytes (KindLogic) is believed first,
+// then the saved row's codec. A lossy codec the row or the ending names
+// outranks the word "flac" in an address.
+function isLossless(url, label, kind) {
+    if (kind) return kind === "flac" || kind === "ogg-flac"
+    if (/flac/i.test(label || "")) return true
+    if (/aac|mp3|mpeg|opus|vorbis/i.test(label || "")
+        || /^(aac|mp3|opus)$/.test(StreamLogic.streamFormat(url, true))) return false
+    return /flac/i.test(url)
+}
+
+// What the free-space check asks for, KiB per minute written. Compressed
+// radio and an MP3 encode run about 2 MiB, CD sound 7 as FLAC and 10 as WAV.
+// FLAC asks what the pause buffer measured off this station (measuredKiB),
+// and 8 MiB a minute without that. A 192 kHz stream writes four times CD
+// sound, and which of the two is coming is not known before the first byte.
+// Asking for the larger would turn an hour that takes 0.4 GiB away from a
+// disk with 2 GiB free, while a disk that does fill up keeps what was
+// recorded until then.
+function needKiBPerMinute(ext, lossless, measuredKiB) {
+    if (ext === "wav") return 10240
+    if (ext !== "flac" && (!lossless || ext === "mp3")) return 2048
+    return measuredKiB > 0 ? Math.ceil(measuredKiB) : 8192
+}
+
 // An HLS playlist describes the audio segments. A station list does not
 // identify a single programme to capture. Both config syntaxes are line based.
 function canRecordUrl(url) {
-    var s = (url || "").toString();
-    return /^https?:\/\/[\x20-\x7e\u0080-\uffff]*$/i.test(s)
-           && StreamLogic.streamFormat(s) !== "playlist";
+    return canRecordStation(url) && StreamLogic.streamFormat((url || "").toString()) !== "playlist";
+}
+
+// What the recorder may be asked for: a .pls or .m3u too, which it opens
+// first and records the stream inside, as the player does.
+function canRecordStation(url) {
+    return /^https?:\/\/[\x20-\x7e\u0080-\uffff]*$/i.test((url || "").toString());
 }
 
 // The address is staged in an owner-only file; it must never appear on
@@ -178,45 +269,106 @@ function vorbisPacketStream() {
            + " -c:a copy -f ogg -page_duration 20000 -flush_packets 1 pipe:1";
 }
 
+// FFmpeg plays the first quality a master playlist lists and downloads the
+// rest beside it. hlsvariant.py names the best one instead and becomes the
+// reader in the same process, so a Stop still finds it on fd 3. Without
+// Python the reader takes the list as it is.
+function _bestQuality() {
+    var helper = decodeURIComponent(Qt.resolvedUrl("hlsvariant.py").toString().substring(7));
+    var choose = 'command -v python3 >/dev/null 2>&1 && exec python3 -I "$0" "$@"; exec "$@"';
+    return "sh -c " + PodcastLogic.shQuote(choose) + " " + PodcastLogic.shQuote(helper) + " ";
+}
+
+// At the playing clock a reader asks for a segment just as the one before
+// runs out. RDS sends a new list only every nine seconds, and FFmpeg 8 makes
+// up for a wait at a twentieth of a second per second: the reader fell off
+// the end of the list and half of a recording was missing. It may take what
+// a list holds and catch up at once. Past thirty seconds the clock holds it
+// again, or a finished list would come down whole. FFmpeg before 8 lacks the
+// second word and makes up for a wait on its own.
+var READ_AHEAD = "-readrate_initial_burst 30 -readrate_catchup 100"
+
+// Sets $ahead for the reader below.
+function readAheadCheck() {
+    return `ahead=; if ffmpeg ${READ_AHEAD} -version >/dev/null 2>&1; then ahead="${READ_AHEAD}"; fi; `;
+}
+
 // The HLS demuxer needs the original address to resolve relative media
-// URLs. Only its local concat descriptor comes from stdin. Feed packets
-// at playback rate even if a station delivers several segments at once.
+// URLs. Only its local concat descriptor comes from stdin.
 function captureInput(hls, configPath, curlOnly) {
     var cfg = PodcastLogic.shQuote(configPath);
     var ffmpeg = "ffmpeg -hide_banner -nostdin -loglevel error";
     if (hls)
-        return ffmpeg
-               + " -re -f concat -safe 0 -protocol_whitelist pipe,http,https,tcp,tls,crypto"
+        return _bestQuality() + ffmpeg
+               + " -re $ahead"
+               + " -f concat -safe 0 -protocol_whitelist pipe,http,https,tcp,tls,crypto"
                + " -i pipe:0 -map 0:a:0 < " + cfg + " 2>/dev/null";
     var curl = "curl -sS -L --http0.9 -K " + cfg + " -A 'VLC/3.0.20 LibVLC/3.0.20'"
                + " --retry 20 --retry-delay 2 --speed-limit 1 --speed-time 30 --fail";
     return curlOnly ? curl : `${curl} | ${ffmpeg} -i pipe:0`;
 }
 
+// The reader holds this recording's config on fd 3. A stale PID alone
+// must never be enough to signal a process.
+function stopReaderCommand(pidFile, cfg, force) {
+    var q = PodcastLogic.shQuote;
+    return `reader=$(cat ${q(pidFile)} 2>/dev/null); [ -n "$reader" ]`
+           + ` && [ "/proc/$reader/fd/3" -ef ${q(cfg)} ] && kill -${force ? "KILL" : "TERM"} "$reader" 2>/dev/null`;
+}
+
 // Keep the network reader and the recording's muxer on opposite sides of
 // a pipe. Stop can then cancel even a blocked HLS segment request while
 // the local muxer receives EOF and finishes its file without a signal.
-function pipedRecordingCommand(cfg, pidFile, stopFile, token, seconds, wallSec, output, vorbis) {
+function recordedInputCommand(pidFile, stopFile, token, wallSec, input) {
     var q = PodcastLogic.shQuote;
     var pid = q(pidFile);
     // Publish the reader itself and check for a Stop that arrived before
     // its pid. No station addresses or output names enter this inner shell.
     var start = 'echo $$ > "$1"; [ "$(cat "$2" 2>/dev/null)" != "$3" ] || exit 0; shift 3; exec "$@"';
+    return ` timeout --foreground --signal=TERM --kill-after=1 ${wallSec} sh -c ${q(start)}`
+           + ` onair ${pid} ${q(stopFile)} ${q(token)} ${input}`;
+}
+
+// A programme's front door is asked for one byte before the capture is
+// trusted to it. The door answers in a second or two or not at all; the
+// capture's own retries and waits are minutes, out of the programme. The
+// reader is published and held to the stop mark like the capture's, so
+// Stop ends it too, and it is let go as soon as the byte is in. cfg is the
+// recording's own address file, ask the curl config naming the door.
+var DOOR_ASK_SEC = 8
+function doorAskCommand(pidFile, stopFile, token, cfg, ask) {
+    var curl = "curl -N -sS -L --http0.9 -K " + PodcastLogic.shQuote(ask)
+               + " -A 'VLC/3.0.20 LibVLC/3.0.20' --fail --connect-timeout 5"
+    return "[ \"$(" + recordedInputCommand(pidFile, stopFile, token, DOOR_ASK_SEC, curl)
+           + " 2>/dev/null | { head -c 1 | wc -c; " + stopReaderCommand(pidFile, cfg) + "; })\" -gt 0 ] 2>/dev/null"
+}
+
+// Whether a front door has failed its programme: nothing came of the go, or
+// only its first seconds. The saved address then takes over at once. A stop,
+// a missing tool or a full disk says nothing about the door.
+var DOOR_MIN_SEC = 5
+function doorFailed(answer, stopAsked, ok, failedFast, heardSec) {
+    if (stopAsked || ok || /__NO_FFMPEG__|__NO_CURL__|__REC_NOSPACE__|__REC_KEPT__/.test(String(answer || "")))
+        return false
+    return !!failedFast || (_counts(heardSec) && heardSec < DOOR_MIN_SEC)
+}
+
+function pipedRecordingCommand(cfg, pidFile, stopFile, token, seconds, wallSec, output, vorbis) {
+    var q = PodcastLogic.shQuote;
     // TheRadio.CC can join the live clock several seconds into the first
     // Ogg page. FFmpeg checks -t before its bitstream filters. Copy the
     // corrected packets to the local muxer and apply the limit there.
     var input = vorbis ? `${captureInput(false, cfg, true)} | ${vorbisPacketStream()}`
                        : `${captureInput(true, cfg)} -t ${seconds} -c:a copy -f nut -flush_packets 1 pipe:1`;
-    var source = "timeout --foreground --signal=TERM --kill-after=1 " + wallSec + " sh -c " + q(start)
-                 + " onair " + pid + " " + q(stopFile) + " " + q(token) + " " + input;
+    var source = recordedInputCommand(pidFile, stopFile, token, wallSec, input);
     // The capped Vorbis muxer finishes while curl is still receiving radio.
     // Close that reader even after a successful capture or a silent upstream
     // could hold the recording open. The muxer owns this branch's status.
-    var stopReader = `read -r p < ${pid} && [ "/proc/$p/fd/3" -ef ${q(cfg)} ] && kill -KILL "$p" 2>/dev/null`;
+    var stopReader = stopReaderCommand(pidFile, cfg, true);
     var sink = "ffmpeg -hide_banner -nostdin -loglevel error -f " + (vorbis ? "ogg" : "nut") + " -probesize 2048 -analyzeduration 1"
                + " -i pipe:0 " + (vorbis ? `-t ${seconds} ` : "") + output + "; rc=$?; "
                + (vorbis ? stopReader : `if [ "$rc" -ne 0 ]; then ${stopReader}; fi`) + "; exit \"$rc\"";
-    return (vorbis ? "bash -c " : "bash -o pipefail -c ") + q(`${source} | { ${sink}; }`);
+    return (vorbis ? "bash -c " : "bash -o pipefail -c ") + q(`${vorbis ? "" : readAheadCheck()}${source} | { ${sink}; }`);
 }
 
 // The minutes typed into the "Max length" box, read back from the box's own

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  After a restart of the panel the old output gets the widget's own level,
+  the group's level not counted.
+
+history:
+  Until the group is built again the radio plays straight into that speaker.
+  75 % there against a group at 15 % is the loud start the clamp was meant to
+  prevent.
+
+target:
+  package/contents/ui/LevelHold.js
+
+find:
+      if (!(o.pct >= 1)) return ["", mine + back + clamp + "; esac;"];
+
+replace:
+      if (o.pct >= 0) return ["", mine + back + clamp + "; esac;"];
+
+expect:
+  Killed by tests/test_level_hold.py::test_a_restart_turns_the_old_outputs_down_before_the_sweep.
+  Line-neutral.

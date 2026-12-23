@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stopped station leaves the next one without a way back.
+
+history:
+  The word belongs to one start, like the rest of what a stop resets.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          relay = false;
+          forgets = false;
+
+replace:
+          relay = false;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_stand_in_writer_lasts_half_a_day.

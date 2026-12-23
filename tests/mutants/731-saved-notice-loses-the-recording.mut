@@ -8,7 +8,7 @@ history:
 target:
   package/contents/ui/RecordingEngine.qml
 find:
-  if (recTitle !== "") app.notify(recTitle, recText, recIcon, recOk ? recFile : "");
+  if (recTitle !== "") app.notify(recTitle, recText, recIcon, recOk || recKept ? recFile : "");
 replace:
   if (recTitle !== "") app.notify(recTitle, recText, recIcon);
 expect:

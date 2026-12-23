@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The startup sweep turns speakers down and writes none of them down.
+
+history:
+  A restart is the one teardown nobody pressed. Without the note the speakers
+  stay at the product and play that much too quietly in the rebuilt group.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+                  cfg.combineHeld = LevelHold.held(cfg.combineHeld, stdout);   // before the probe can bring the group back
+
+replace:
+                  // nothing filed
+
+expect:
+  Killed by tests/qml/tst_syncengine.qml::test_a_restart_files_what_its_sweep_turned_down.
+  Line-neutral.

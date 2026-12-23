@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Start the capture over after a played-out buffer without owing the listener the direct stream.
+
+history:
+  The same silence by the other door: a listener who had stepped back in the buffer played it
+  out, the relay started over, and its writer found the station away. Nothing tried again.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  if (armRelay(streamUrl, stationName, nowMs)) directOwed = true;   // the player is at its end here too
+
+replace:
+  armRelay(streamUrl, stationName, nowMs);
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_station_gone_as_the_buffer_file_ran_out_is_tried_directly). Line-neutral.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A download that fails to play is not noted, so nothing keeps it from
+  starting again.
+
+history:
+  The gone check prunes a file that is missing. A file that is there and
+  broken stays in the ledger, unplayed, and the next in line.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  if (deadFile !== "") podcastEngine.markBroken(deadKey, deadFeed);
+
+replace:
+                  if (false) podcastEngine.markBroken(deadKey, deadFeed);
+
+expect:
+  Killed by tests/test_up_next.py::test_up_next.

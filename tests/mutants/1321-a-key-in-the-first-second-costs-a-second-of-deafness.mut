@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A real write within a second of arming counts as a failed watch, and the
+  file goes unwatched for a second.
+
+history:
+  The backoff is for a watch that fails at once. Told apart by time alone, two
+  keys close together left the third waiting up to a second.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              const hasty = data["exit code"] !== 0 && Date.now() - watchArmedAt < 1000;
+
+replace:
+              const hasty = Date.now() - watchArmedAt < 1000;
+
+expect:
+  Killed by tests/test_media_keys.py::test_media_keys, in the case
+  test_every_key_is_obeyed_at_once.

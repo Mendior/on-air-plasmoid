@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The trash asks in words that have no translation.
+
+history:
+  Four buttons asked in three wordings, and two of them were on screen in English
+  beside the others.
+
+target:
+  package/contents/ui/ConfirmButton.qml
+
+find:
+  tooltipText: armed ? i18n("Click again to confirm removal") : restingTip
+
+replace:
+  tooltipText: armed ? i18n("Click again to remove") : restingTip
+
+expect:
+  Killed by tests/test_confirm_delete.py, in test_the_question_is_the_same_everywhere.

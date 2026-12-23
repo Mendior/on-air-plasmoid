@@ -6,7 +6,7 @@
 // takes no focus by itself either (focusPolicy 0, measured), so Tab went
 // past the whole row and nothing in it could be reached without a mouse.
 // This hosts the row the way FullRepresentation.qml wires it, with the real
-// CircleButton, inside a popup that closes on Escape like the menu does.
+// ConfirmButton, inside a popup that closes on Escape like the menu does.
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
@@ -29,6 +29,7 @@ FocusScope {
     property string _btConnectingMac: ""
     property string _btPairingMac: ""
     property var forgot: []
+    function i18n(s) { return s }
     property var linked: []
     function btForget(mac) { forgot = forgot.concat([mac]) }
     function btConnect(mac, name) { linked = linked.concat(["+" + mac]) }
@@ -85,26 +86,19 @@ FocusScope {
                         }
                     }
 
-                    Ui.CircleButton {
+                    Ui.ConfirmButton {
                         id: btForgetBtn
-                        property bool armed: false
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 1.8
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
                         Layout.alignment: Qt.AlignVCenter
-                        iconName: armed ? "dialog-warning" : "user-trash"
-                        opacity: (btRowHover.hovered || armed || activeFocus || btRowDelegate.activeFocus) ? 0.75 : 0.0
+                        iconName: "user-trash"
+                        opacity: armed ? 1.0 : ((btRowHover.hovered || activeFocus || btRowDelegate.activeFocus) ? 0.75 : 0.0)
                         visible: (opacity > 0.0 || activeFocus || btRowDelegate.activeFocus) && root._btConnectingMac === ""
                                  && root._btPairingMac === ""
-                        onVisibleChanged: if (!visible) armed = false
                         Behavior on opacity {
                             NumberAnimation { duration: Kirigami.Units.shortDuration }
                         }
-                        onClicked: {
-                            if (!armed) { armed = visible; btForgetDisarm.restart(); return }
-                            armed = false
-                            root.btForget(btRow.mac)
-                        }
-                        Timer { id: btForgetDisarm; interval: 3000; onTriggered: btForgetBtn.armed = false }
+                        onConfirmed: root.btForget(btRow.mac)
                     }
                 }
             }
@@ -145,6 +139,8 @@ FocusScope {
         }
 
         function row(i) { return rows.itemAt(i) }
+        // Two presses closer together than a double click count as one
+        function pause() { wait(Qt.styleHints.mouseDoubleClickInterval + 50) }
         function at() {
             var f = root.Window.activeFocusItem
             if (f === above) return "above"
@@ -234,6 +230,7 @@ FocusScope {
             keyClick(Qt.Key_Return)
             compare(btn.armed, true)
             compare(root.forgot.length, 0)
+            pause()
             keyClick(Qt.Key_Return)
             compare(JSON.stringify(root.forgot), JSON.stringify([flip]))
             compare(btn.armed, false)
@@ -244,6 +241,7 @@ FocusScope {
             var btn = tabToForget(1)
             keyClick(Qt.Key_Space)
             compare(btn.armed, true)
+            pause()
             keyClick(Qt.Key_Enter)
             compare(JSON.stringify(root.forgot), JSON.stringify([buds]))
         }
@@ -271,6 +269,7 @@ FocusScope {
             castMenu.open()
             tryCompare(castMenu, "opened", true)
             btn.forceActiveFocus()
+            pause()
             keyClick(Qt.Key_Return)
             compare(root.forgot.length, 0)
             compare(btn.armed, true)
@@ -285,6 +284,7 @@ FocusScope {
             verify(btn.activeFocus)
             keyClick(Qt.Key_Return)
             compare(btn.armed, false)
+            pause()
             keyClick(Qt.Key_Return)
             compare(root.forgot.length, 0)
             root._btConnectingMac = ""
@@ -301,6 +301,7 @@ FocusScope {
             compare(btn.armed, false)
             root._btPairingMac = ""
             tryCompare(btn, "visible", true)
+            pause()
             keyClick(Qt.Key_Return)
             compare(root.forgot.length, 0, "one press after the pause forgot the speaker")
         }
@@ -312,6 +313,7 @@ FocusScope {
             var second = tabToForget(1)
             compare(second.armed, false)
             keyClick(Qt.Key_Return)
+            pause()
             keyClick(Qt.Key_Return)
             compare(JSON.stringify(root.forgot), JSON.stringify([buds]))
         }
@@ -322,6 +324,7 @@ FocusScope {
             verify(btn.activeFocus)
             verify(btn.visible)
             keyClick(Qt.Key_Return)
+            pause()
             keyClick(Qt.Key_Return)
             compare(JSON.stringify(root.forgot), JSON.stringify([buds]))
         }
@@ -366,6 +369,7 @@ FocusScope {
             mouseClick(r.forget, 10, 10)
             compare(r.forget.armed, true)
             compare(root.forgot.length, 0)
+            pause()
             mouseClick(r.forget, 10, 10)
             compare(JSON.stringify(root.forgot), JSON.stringify([flip]))
             compare(root.linked.length, 0, "a click on Forget ticked the speaker too")
@@ -388,6 +392,7 @@ FocusScope {
             compare(btn.width, Kirigami.Units.gridUnit * 1.8)
             verify(row(11).width <= castMenu.availableWidth, "the row grew out of the menu")
             keyClick(Qt.Key_Return)
+            pause()
             keyClick(Qt.Key_Return)
             compare(JSON.stringify(root.forgot), JSON.stringify(["AA:BB:CC:00:01:21"]))
         }

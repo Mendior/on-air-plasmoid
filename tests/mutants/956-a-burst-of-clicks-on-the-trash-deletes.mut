@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The double-click time is counted from the question, not from the last click.
+
+history:
+  A burst of clicks is one gesture. Timed from the arming click alone, the
+  fourth tap of a fast run lands after the interval and deletes, though no
+  click in it was a double-click time away from the one before.
+
+target:
+  package/contents/ui/ConfirmButton.qml
+
+find:
+          _lastPressAt = at
+          if (!armed) {
+              armed = visible
+
+replace:
+          if (!armed) {
+              _lastPressAt = at
+              armed = visible
+
+expect:
+  Killed by tests/qml/tst_confirmbutton.qml::test_a_burst_of_clicks_never_answers.

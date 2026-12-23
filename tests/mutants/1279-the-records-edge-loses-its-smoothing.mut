@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The mask keeps every covered pixel whole, edge pixels included.
+
+history:
+  MultiEffect's default mask threshold turns the circle's soft edge into a
+  hard one, however many pixels the mask has.
+
+target:
+  package/contents/ui/VinylLabel.qml
+
+find:
+          maskThresholdMin: 0.5
+          maskSpreadAtMin: 1.0
+
+replace:
+          maskThresholdMin: 0.0
+          maskSpreadAtMin: 0.0
+
+expect:
+  Killed by tests/test_playing_logo.py::test_the_records_mask_is_as_sharp_as_the_screen.
+  Line-neutral.

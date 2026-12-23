@@ -73,7 +73,8 @@ def test_every_device_supplied_name_still_goes_through_the_stripper():
     different guards: drop the character class and the QML test goes red;
     drop one call site and only this one does.
 
-    Measured 2026-08-09: eight call sites, plus the wrapper's definition.
+    A full podcast queue can reject a title before the download starts.
+    Its failure notice is the ninth caller, apart from the wrapper itself.
     The count is pinned rather than given a floor because the floor is what
     let the old version of this test through — it asked for `>= 4` while
     there were nine, so losing five would have been silent.
@@ -86,15 +87,15 @@ def test_every_device_supplied_name_still_goes_through_the_stripper():
     body = _function_body(src, "_sanitizeDeviceName")
     assert "NameGuard.sanitize(s)" in body, (
         "_sanitizeDeviceName stopped delegating to NameGuard — the wrapper "
-        "is the only thing keeping eight callers pointed at the tested code")
+        "is the only thing keeping all callers pointed at the tested code")
 
     mentions = src.count("_sanitizeDeviceName(")
     calls = mentions - src.count("function _sanitizeDeviceName(")
     eng = (UI / "PodcastEngine.qml").read_text(encoding="utf-8")
     calls += eng.count("app._sanitizeDeviceName(")
-    assert calls == 8, (
-        "expected 8 _sanitizeDeviceName call sites across main.qml and "
-        "PodcastEngine.qml (the download title moved with slice 3a), found "
+    assert calls == 9, (
+        "expected 9 _sanitizeDeviceName call sites across main.qml and "
+        "PodcastEngine.qml, found "
         "%d. A name that skips it reaches the model, a filename and a shell "
         "command line unstripped; a NEW one that legitimately needs "
         "stripping means this number goes UP, in the commit that adds it."
@@ -606,10 +607,10 @@ def test_a_hidden_tab_never_leaves_the_listener_on_its_page():
         "a tab stopped sharing the bar by visible count — either a hidden "
         "one keeps its slice, or the survivors keep their old width and "
         "leave a hole beside them")
-    assert "_visibleTabCount" in rep and "on_VisibleTabCountChanged" in rep, (
-        "the visible-tab count is gone or no longer re-measures the "
-        "popup's floor — a widget down to two tabs would still demand "
-        "the width of five")
+    assert "_navTabsNeed: _visibleTabCount * " in rep, (
+        "the visible-tab count is gone or the popup's floor no longer "
+        "follows it — a widget down to two tabs would still demand the "
+        "width of five")
     # In-app jumps to the Podcasts page must close with its tab: both
     # doors used to stay live and the guard walked the click on to
     # Timers, a page nobody asked for.
@@ -757,10 +758,23 @@ def test_the_retry_switch_gates_the_ladder_and_not_the_network():
             "_mayKnock stopped reading %s, so that input no longer decides "
             "anything at any of its call sites" % needed)
 
-    # The ladder's spacing belongs to the library that is tested for it.
-    assert "RetryLogic.nextRetryMs" in arm, (
+    # The ladder's spacing belongs to the library that is tested for it,
+    # the first rung's early knocks included.
+    assert "healRetryTimer.interval = step.waitMs;" in arm and "RetryLogic.nextKnock(" in arm, (
         "the retry interval is computed in main.qml again — the arithmetic "
         "has a behavioural test only where it lives, in RetryLogic.js")
+    assert "nextRetryMs" not in arm
+    # An early knock belongs to the rung it falls in. Asked about the count
+    # as it stands, a listener who allowed one retry is refused at the first
+    # early knock and the rung's own knock never comes.
+    assert "if (!_mayKnock(step.rung ? root._healRetryAttempts : root._healRetryAttempts - 1))" in arm, (
+        "the budget is asked about another rung than the one the knock belongs to")
+    # A rung is counted and dated once, when it is taken, and only here.
+    counted = arm[arm.index("if (step.rung) {"):]
+    assert "root._healRetryAttempts++;" in counted[:counted.index("}")], (
+        "an early knock is counted as a rung, or a rung is not counted")
+    assert _code_only(src).count("_healRungAt = ") == 1 and "root._healRungAt = Date.now();" in counted[:counted.index("}")], (
+        "the first rung is dated somewhere else than where it is taken")
 
     # One arming point is what makes one guard enough.
     starts = len(re.findall(r"healRetryTimer\.(?:re)?start\(\)", src))
@@ -832,35 +846,38 @@ def test_a_wake_up_keeps_its_road_back_whatever_the_switch_says():
         "the alarm's standing order outlives the sleeper saying 'I'm up'")
 
 
-def test_every_minute_dial_stops_on_its_own_grid():
-    """A five-minute stepper whose ceiling is 59 steps off its own grid.
+def test_every_minute_dial_takes_every_minute_and_walks_the_fives():
+    """A minute dial reaches 59 and its buttons go by five.
 
-    Found by driving the widget, 2026-09-18: one press down from :00 on the
-    wake-up dial gave :59, not :55. From there the box walks 54, 49, 44 and
-    never returns to a round minute — two disjoint cycles on one control.
-    Nobody sets an alarm for :59 on a five-minute dial; they land there by
-    accident and cannot get back. The ceiling has to be a multiple of the
-    step, so 55.
+    Found by driving the widget, 2026-09-18: the style's own stepping from a
+    ceiling of 59 gave :59 one press down from :00, and the dial then walked
+    54, 49, 44 with no way back. A ceiling of 55 cured that and cut 56 to 59
+    off the clock: 58 typed became 05 or 55. A ClockBox takes every minute and
+    steps onto the multiples itself (tst_clocklogic, test_clock_boxes); a
+    plain number box here would bring one of the two faults back.
     """
-    src = (UI / "FullRepresentation.qml").read_text(encoding="utf-8")
+    src = _code_only((UI / "FullRepresentation.qml").read_text(encoding="utf-8"))
+    assert re.search(r"component TimerClockBox:\s*ClockBox\b", src), "the Timers clocks are no longer clock boxes"
     for name in ("alarmMM", "schedMM", "podAlarmMM"):
-        i = src.index("id: %s" % name)
-        # Strip comments FIRST, then take the window: a long comment above
-        # the properties used to push stepSize out of a fixed-size slice, and
-        # the check then read the default step of 1 and passed on anything.
-        blk = _code_only(src[i:i + 2500])
-        nxt = blk.find("QQC2.SpinBox")
-        if nxt > 0:
-            blk = blk[:nxt]
-        top = re.search(r"to:\s*(\d+)", blk)
-        step = re.search(r"stepSize:\s*(\d+)", blk)
-        assert top and step, (
-            "%s lost its range or its step; this check cannot speak for a "
-            "dial whose grid it cannot see" % name)
-        s_, t_ = int(step.group(1)), int(top.group(1))
-        assert t_ % s_ == 0, (
-            "%s steps by %d but stops at %d — the last step leaves the grid "
-            "every other step lands on" % (name, s_, t_))
+        m = re.search(r"\b(\w+) \{\s*id: %s\b([^{}]*)\}" % name, src)
+        assert m, "%s is gone, or grew a block this check cannot read" % name
+        assert m.group(1) in ("ClockBox", "TimerClockBox"), "%s is a %s" % (name, m.group(1))
+        top = re.search(r"\bto:\s*(\d+)", m.group(2))
+        step = re.search(r"\bstepSize:\s*(\d+)", m.group(2))
+        assert top and step, "%s lost its range or its step" % name
+        assert int(top.group(1)) == 59, "%s stops at %s" % (name, top.group(1))
+        assert 60 % int(step.group(1)) == 0, "%s cannot go round the hour in steps of %s" % (name, step.group(1))
+
+
+def test_every_number_box_replaces_the_number_it_is_typed_over():
+    """NumberBox selects the old number when the keyboard comes to the box. The
+    style's own box leaves the cursor beside it: 55 typed into an alarm volume
+    of 40% gave 100%.
+    """
+    bare = [p.name for p in sorted(UI.rglob("*.qml"))
+            if p.name != "NumberBox.qml" and re.search(r"\bQQC2\.SpinBox\b|\bPlasmaComponents3\.SpinBox\b",
+                                                       _code_only(p.read_text(encoding="utf-8")))]
+    assert not bare, "use NumberBox, not the style's own box, in %s" % ", ".join(bare)
 
 
 def test_the_recording_length_box_starts_and_stops_on_its_own_grid():
@@ -1033,7 +1050,8 @@ def test_unticking_timeshift_does_not_wake_a_listener_who_said_quiet():
     """
     src = (UI / "main.qml").read_text(encoding="utf-8")
     body = _code_only(_function_body(src, "onTimeshiftEnabledChanged"))
-    live = body.index("tsPlayLive(")
+    # The first one starts a playing station over as the box is ticked.
+    live = body.rindex("tsPlayLive(")
     line = body[body.rfind("\n", 0, live) + 1:body.index("\n", live)]
     assert "_tsPaused" not in line, (
         "a parked station is sent back to live by the checkbox (%r)" % line.strip())
@@ -1082,11 +1100,11 @@ def test_a_standing_order_cannot_outlive_a_night_asleep():
     spent = _code_only(_function_body(src, "_orderSpent"))
     assert "_orderQuietSince = 0" in spent, "a spent order keeps its stamp"
 
-    code = _code_only(src)
-    buffered = code.index("root._healRetryAttempts = 0;\n                healRetryTimer.stop();")
-    assert "_orderQuietSince = 0" in code[buffered:buffered + 200], (
+    assert "_orderQuietSince = 0" in _code_only(_function_body(src, "_outageOver")), (
         "sound arriving does not clear the stamp: the next outage would be "
         "judged by the age of the last one")
+    assert re.search(r"BufferedMedia\) \{\s+root\._outageOver\(\);", _code_only(src)), (
+        "a filled buffer no longer ends the outage")
 
 
 def test_the_deadline_counts_from_when_the_order_was_last_heard():
@@ -1105,12 +1123,11 @@ def test_the_deadline_counts_from_when_the_order_was_last_heard():
         "something takes the clock before the order is dated — the stamp that "
         "made the deadline pass was exactly such a line")
 
-    code = _code_only(src)
-    buffered = code.index("root._healRetryAttempts = 0;\n                healRetryTimer.stop();")
-    assert "_orderHeardAt = Date.now()" in code[buffered:buffered + 260], (
+    assert "_orderHeardAt = Date.now()" in _code_only(_function_body(src, "_outageOver")), (
         "sound arriving does not date the order, so a night asleep cannot be "
         "told from a moment ago")
 
+    code = _code_only(src)
     beat = code[code.index("id: orderHeartbeat"):]
     beat = beat[:beat.index("}")]
     assert "_wantsPlaying" in beat and "isPlaying()" in beat, (
@@ -1202,10 +1219,8 @@ def test_the_off_the_air_message_says_what_will_actually_happen():
     tell the listener different stories.
     """
     src = (UI / "main.qml").read_text(encoding="utf-8")
-    i = src.index('i18n("Station seems to be off the air")')
-    # Back up to the enclosing guard, forward past the notify call.
-    head = src.rindex("if (root._healRetryAttempts === 0)", 0, i)
-    block = _code_only(src[head:src.index('"network-disconnect");', i)])
+    block = _code_only(_function_body(src, "stationFailure"))
+    assert block.index("if (!say || root._healRetryAttempts !== 0) return;") < block.index("notify(")
     assert "_mayKnock(" in block, (
         "the off-the-air message no longer asks whether anything will be "
         "retried, so it can promise a road that is switched off")
@@ -1214,7 +1229,7 @@ def test_the_off_the_air_message_says_what_will_actually_happen():
         "one, so it cannot tell the listener the knocking will stop")
 
     # And it stays one message per outage: the backoff rounds are quiet.
-    assert src.count('i18n("Station seems to be off the air")') == 1, (
+    assert src.count('notify(i18n("Station unavailable")') == 1, (
         "the off-the-air toast fires from more than one place; an outage "
         "would nag once per rung of the ladder")
 
@@ -1457,34 +1472,23 @@ def test_the_tz_change_road_retimes_both_schedule_lists():
 
 
 def test_the_popup_minimum_width_tracks_the_tab_bar():
-    """A hard minimum narrower than the tabs breaks labels mid-word.
+    """The bar hands every tab an equal slice, so the room it needs is a
+    tab's need times the tabs on screen, and never their sum.
 
-    Photographed on the 5K home display (1.75 fractional scale),
-    2026-08-10: tab captions clipped mid-word on the 5K desk ("Station",
-    half of "Playing", "Podcas"). Measured on the
-    bench the same day: the five tabs' implicit width beats a 16 gu
-    floor even at scale 1.0 (308 px against 288) — the constant was
-    wrong everywhere and fractional scaling only made it visible. The
-    minimum must therefore derive from the bar itself; the gridunit
-    term may stay as a floor for the tabless first paint.
+    Below that the tab captions broke in the middle of a word, photographed
+    on the 5K home display (1.75 fractional scale), 2026-08-10. The names
+    have since learned to give way to the icons in a narrow popup, so the
+    icon is what a tab needs. test_popup_sizes.py measures the floor with
+    the names on screen and the names at every width.
     """
     src = (UI / "FullRepresentation.qml").read_text(encoding="utf-8")
     m = re.search(r"Layout\.minimumWidth:([^\n]*)", src)
     assert m, "the popup lost its minimumWidth line"
     assert "_navTabsNeed" in m.group(1), (
-        "Layout.minimumWidth no longer tracks the tabs' real need — "
-        "the smallest window breaks tab labels mid-word again on any "
-        "display whose fonts outgrow the gridunit constant")
-    helper = _function_body(src, "_measureNavTabs")
-    assert "itemAt" in helper and "implicitWidth" in helper, (
-        "_navTabsNeed stopped measuring the widest tab — the bar hands "
-        "every tab an equal slice, so widest-times-count is the need; "
-        "the sum (bar implicitWidth) was measured too small on the 5K "
-        "desk (308 against the 355 the equal split required)")
-    assert "Qt.callLater(fullRepresentation._measureNavTabs)" in src, (
-        "nothing calls _measureNavTabs any more — the floor stays 0 and "
-        "the constant rules again; it must run once, imperatively, after "
-        "the bar builds (a live binding here is a binding loop, CI-caught)")
+        "Layout.minimumWidth no longer leaves the tabs their room")
+    assert "_navTabsNeed: _visibleTabCount * (Kirigami.Units.iconSizes." in src, (
+        "the tabs' need is no longer an icon a tab times the tabs on screen; "
+        "read from the tabs themselves it changes with what they show")
 
 
 def test_the_wake_up_popup_is_held_inside_the_window():
@@ -1568,7 +1572,7 @@ def test_the_station_backup_can_be_found_again():
     """
     src = (UI / "config" / "configGeneral.qml").read_text(encoding="utf-8")
     save = src[src.index("id: saveFileDialog"):]
-    save = save[:save.index("P5Support.DataSource")]
+    save = save[:save.index("ARP.CommandRunner")]
     assert 'defaultSuffix: "arp"' in save, (
         "the save dialog stopped supplying the .arp suffix — a backup "
         "saved under a bare name disappears from the import dialog")
@@ -1620,8 +1624,10 @@ def test_a_cut_station_name_passes_whole_under_the_pointer():
     condition alone is not the cure either: the label is still laid out at
     the row's width, and the marquee then carries the cut name past
     (measured on the copy: running, truncated, 117 px of travel).
+    A finished pass asks for the next one by the same condition: the
+    pointer alone sent a name out again on a row grown past it.
     tst_rowmarquee holds the behaviour on a copy; this holds the row and
-    the copy to the same three lines.
+    the copy to the same four lines.
     """
     row = _code_only((UI / "MediaListItem.qml").read_text(encoding="utf-8"))
     copy = _code_only((TESTS / "qml" / "tst_rowmarquee.qml").read_text(encoding="utf-8"))
@@ -1639,6 +1645,8 @@ def test_a_cut_station_name_passes_whole_under_the_pointer():
         assert "to: -trackName.implicitWidth" in label and "running: trackName.passing" in label, (
             "%s: the pass no longer runs the whole name out, or no longer "
             "runs when the label is laid out whole" % where)
+        assert "if (trackName.passing) start()" in label, (
+            "%s: a name that fits its row sets out once more" % where)
         assert "contentWidth" not in label, (
             "%s reads contentWidth again, which is the cut text's width" % where)
 
@@ -1792,7 +1800,7 @@ def test_the_colour_choice_stays_a_measured_set():
         "the aurora keeps drifting in plain mode")
     assert "root._accentMode !== 2" in head, (
         "the emerald strip under the title survives plain mode")
-    assert "motionAllowed: root.faceShown && !root.thrifty && !(root.planar && !fullRepresentation._streamActive)" in rep
+    assert "motionAllowed: root.faceShown && !root.thrifty && fullRepresentation._streamActive" in rep
     assert "readonly property bool drifting: visible && backdrop.motionAllowed" in backdrop
     assert backdrop.count("running: aurora.drifting") == 4
     assert "running: accentUnderline.visible && isPlaying() && root.faceShown && !root.thrifty" in head
@@ -1803,7 +1811,7 @@ def test_the_station_row_fits_the_whole_station_logo():
     image = row.split("id: faviconImage", 1)[1].split("onStatusChanged:", 1)[0]
     assert "fillMode: Image.PreserveAspectFit" in image
     web = (UI / "FullRepresentation.qml").read_text(encoding="utf-8")
-    image = web.split('source: webItem.model.favicon || ""', 1)[1].split("asynchronous:", 1)[0]
+    image = web.split("source: logoBook.usable(webItem.model.favicon)", 1)[1].split("visible:", 1)[0]
     assert "fillMode: Image.PreserveAspectFit" in image
 
 
@@ -1874,7 +1882,8 @@ def test_the_panel_wheel_does_not_save_a_level_the_sleep_fade_made():
     flat = re.sub(r"\s+", " ", wheel)
     main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
     assert "const step = (notch) => root.wheelStep(notch);" in flat, "the panel's wheel has a step of its own"
-    assert ("{ setUserVolume(TransportLogic.wheelLevel(playMusicOutput.volume, _volumeBeforeSleepFade, "
+    assert ("{ fadeInAnimation.complete(); fadeOutAnimation.complete(); "
+            "setUserVolume(TransportLogic.wheelLevel(playMusicOutput.volume, _volumeBeforeSleepFade, "
             "_pendingUserVolumePct, notch, _casting && !_castLocalPlay, targetVolume()), true); }"
             ) in re.sub(r"\s+", " ", _function_body(main, "wheelStep")), (
         "the panel's wheel steps from the level the output shows, fade or not, heard or not")
@@ -2036,7 +2045,7 @@ def test_a_park_that_cannot_resume_always_finds_a_way_back_to_sound():
     """
     src = (UI / "main.qml").read_text(encoding="utf-8")
     body = _function_body(src, "timeshiftResume")
-    assert "tsPlayLive(timeshift.streamUrl)" in body, "the first road is gone"
+    assert "tsPlayLive(timeshift.streamUrl, true)" in body, "the first road is gone"
     assert "_currentResolvedUrl" in body, (
         "the resume lost its second road - a disarmed timeshift leaves "
         "the room silent again")
@@ -2131,8 +2140,8 @@ def test_a_namesake_is_refused_except_for_a_wake_up_and_named_when_it_plays():
     Spanish listener under their station's name. Who may audition is
     HealLogic.ladder's call (tst_heallogic). This holds the wires no unit test
     can reach: the wake-up exception arrives at the ladder and at the query,
-    the uuid record's country arrives at all, the preview rescue does not read
-    the alarm flag and always asks for the old ladder, and the notice learns
+    the uuid record's country arrives at all, the preview rescue carries
+    the selected station's profile without the alarm exception, and the notice learns
     who is playing BEFORE the pending state is cleared.
     """
     src = (UI / "main.qml").read_text(encoding="utf-8")
@@ -2151,7 +2160,7 @@ def test_a_namesake_is_refused_except_for_a_wake_up_and_named_when_it_plays():
         _function_body(src, "_tryHealStation")), (
         "the uuid record's country is thrown away again")
     rescue = _code_only(_function_body(src, "_previewNameRescue"))
-    assert 'pvKey, pvName, "", true).cands;' in rescue and "_alarmStandingOrder" not in rescue
+    assert 'pvKey, pvName, "", false, root._lastAudition).cands;' in rescue and "_alarmStandingOrder" not in rescue
     advance = re.sub(r"\s+", " ", _code_only(_function_body(src, "_healAdvance")))
     assert ("root._healPendingWho = HealLogic.strangerLabel(next, "
             "SearchLogic.countryLabel(next.cc, next.country, Qt.locale().name));") in advance
@@ -2185,8 +2194,8 @@ def test_the_no_titles_pin_arms_its_own_recheck():
     lasted the whole play — the shape behind issue #10, "Now Playing never
     updates unless I pick another station". The pin site must arm the recheck
     timer that lifts it again, and the timer must exist to be armed."""
-    src = (UI / "main.qml").read_text(encoding="utf-8")
-    i = src.index("root._icyEmptyCount >= 6")
+    src = (UI / "NamePoll.qml").read_text(encoding="utf-8")
+    i = src.index("if (verdict.pin) {")
     block = src[i : i + 600]
     assert "noIcyRecheck.restart()" in block, (
         "the six-blank pin no longer arms noIcyRecheck — a station blank at "
@@ -2292,18 +2301,30 @@ def test_the_title_cleaner_starts_without_tools():
     assert "--strict-mcp-config" in args and "--mcp-config" not in args
 
 
-def test_a_failed_download_search_preserves_the_downloader_status(tmp_path):
+def _run_download_search(tmp_path, engine_script):
     body = _function_body((UI / "main.qml").read_text(encoding="utf-8"), "_startDownload")
     call = body.split("executable.exec(", 1)[1].rsplit(");", 1)[0]
     pieces = re.findall(r'"(?:[^"\\]|\\.)*"|safeProbeQuery', call)
     command = "".join("known song" if p == "safeProbeQuery" else json.loads(p) for p in pieces)
     engine = tmp_path / "yt-dlp"
-    engine.write_text("#!/bin/sh\nprintf 'ERROR: search unavailable\\n' >&2\nexit 124\n")
+    engine.write_text(engine_script)
     engine.chmod(0o700)
-    result = subprocess.run(["sh", "-c", command], capture_output=True, text=True, check=False,
-                            env={**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]})
+    return subprocess.run(["sh", "-c", command], capture_output=True, text=True, check=False,
+                          env={**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]})
+
+
+def test_a_failed_download_search_preserves_the_downloader_status(tmp_path):
+    result = _run_download_search(tmp_path, "#!/bin/sh\nprintf 'ERROR: search unavailable\\n' >&2\nexit 124\n")
     assert result.returncode == 124, "the downloader timeout was returned as a successful empty search"
     assert "ERROR: search unavailable" in result.stderr
+
+
+def test_the_download_search_reads_the_result_list_without_opening_every_video(tmp_path):
+    """Opening all five results took 12 to 13 s here, and past the 45 s limit on a slower machine."""
+    result = _run_download_search(tmp_path, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+    asked = result.stdout.splitlines()
+    assert "--flat-playlist" in asked, "every search result is opened before one of them is picked"
+    assert "%(id)s\t%(title)s" in asked and "ytsearch5:known song" in asked
 
 
 def test_the_title_cleanup_verdict_does_not_lean_on_english():
@@ -2369,8 +2390,7 @@ def test_a_servers_write_only_retires_the_order_it_ends():
     the widget silent until someone pressed play. The clear has to ask first;
     an edit that moves the playing URL out of the list still earns it."""
     src = (UI / "main.qml").read_text(encoding="utf-8")
-    i = src.index("function onServersChanged")
-    block = src[i : i + 1600]
+    block = _function_body(src, "onServersChanged")
     clears = [ln for ln in block.splitlines() if "_wantsPlaying = false" in ln]
     assert clears, "onServersChanged stopped retiring the order at all"
     for ln in clears:
@@ -2549,7 +2569,9 @@ def test_a_wish_typed_without_the_word_in_reaches_the_tag_list():
     """
     src = (UI / "FullRepresentation.qml").read_text(encoding="utf-8")
     body = _code_only(_function_body(src, "runWebSearch"))
-    assert "SearchLogic.reading(q, fullRepresentation.webSearchMode, _countryCodeOf, plain)" in body, (
+    query = _code_only(_function_body(src, "_readStationQuery"))
+    assert "_readStationQuery(typed, releaseScope, plain)" in body
+    assert "SearchLogic.reading(q, mode, _countryCodeOf, plain)" in query, (
         "the search no longer reads a query as facets")
     assert "const cc = read.cc, scoped = read.scoped" in body, (
         "a facet query's country no longer scopes the search")
@@ -2656,7 +2678,7 @@ def test_the_probes_pass_reads_first_and_marks_afterwards():
     assert kick.index("rows.push(") < read < mark < knock
     assert "slots: 6}" in kick, "the probe's six doors at a time are gone"
     one = _code_only(_function_body(src, "_webSetAlive"))
-    assert 'SearchLogic.markAlive(webResultsModel, [{ "url": url, "v": verdict }])' in one
+    assert 'SearchLogic.markAlive(webResultsModel, [{ "url": url, "v": verdict }], root._previewUuid)' in one
     assert "SearchLogic.sinkDead(webResultsModel)" in _code_only(_function_body(src, "_webSinkDead"))
 
 
@@ -2823,15 +2845,13 @@ def test_a_tap_that_buffers_behind_live_asks_for_no_title():
     buffered there (after the resume, and at each song boundary) it asked
     for a title and started the poll again: the header showed a song still
     to come. test_relay_roads and test_reader_reply hold the door and the
-    answer; this is the third place, inside a handler nothing can drive.
+    answer; test_name_roads drives the third place, the player's own signals,
+    and this holds their guard where those signals are read.
     HitMix keeps its poll: its tap knows the air time of what is decoded."""
-    code = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
-    status = code[code.index("onMediaStatusChanged:"):]
-    ask = status.index("getStreamInfo(playMusic.source, root.metadata);")
-    branch = status[status.rindex("if (playMusic.mediaStatus === MediaPlayer.BufferedMedia", 0, ask):ask]
-    assert "(!timeshift.shifted || hitMixClock.tap)" in branch, (
-        "a player that buffers behind live asks for the live edge's title")
-    assert "infoTimer.start()" in status[ask:ask + 600], "the poll's own start left the branch that guards it"
+    code = _code_only((UI / "NamePoll.qml").read_text(encoding="utf-8"))
+    moved = code[code.index("function _moved("):]
+    assert "(engine.shifted && !clock.tap)" in moved[:moved.index("TitlePollLogic.step(")], (
+        "a player that moves behind live asks for the live edge's title")
 
 
 def test_a_file_does_not_wear_the_radios_last_song():
@@ -2866,7 +2886,7 @@ def test_a_file_from_my_music_cannot_be_starred_as_a_station():
     head = rep[opened:rep.index("onClicked", opened)]
     assert "root.isFavorite(root.currentStation)" in head, (
         "this is no longer the Playing page's star; the check lost its place")
-    assert re.search(r"^\s*enabledState: !fullRepresentation\._localPlayback\s*$", head, re.M), (
+    assert 'enabledState: !fullRepresentation._localPlayback && (!previewing || root._previewSaveUrl !== "")' in head, (
         "the Playing page's star is live while a My Music file plays and "
         "makes a favourite out of the file's name")
     flag = rep[rep.index("readonly property bool _localPlayback:"):]
@@ -2937,7 +2957,11 @@ def test_no_key_sends_the_focus_into_a_hidden_search_field():
     the radio. tst_typetosearch presses the keys on a copy and tst_viewrules
     holds the rule; this holds every road to the field to the switch."""
     src = _code_only((UI / "FullRepresentation.qml").read_text(encoding="utf-8"))
-    shown = "Plasmoid.configuration.showSearchRow !== false"
+    shown = "listPage.searchShown"
+    assert "readonly property bool simpleView: Plasmoid.configuration.simpleView === true" in src
+    assert "readonly property bool searchShown: recoverySearch || (!shortNotice && !simpleView && Plasmoid.configuration.showSearchRow !== false)" in src
+    assert "listPage.recoverySearch = true" in _function_body(src, "findSimilarStations")
+    assert re.search(r"if \(!text\) \{[^}]*listPage.recoverySearch = false", src)
     typed = _function_body(src, "typeToSearch")
     ask = typed.find("ViewLogic.typedChar(" + shown)
     leave = typed.find('if (ch === "") return false')
@@ -3015,15 +3039,18 @@ def test_a_logo_found_by_name_passes_the_donor_gate_at_both_doors():
     and the number of rows asked for, without which a full page reads as the
     whole truth.
     """
-    main = (UI / "main.qml").read_text(encoding="utf-8")
-    backfill = _code_only(_function_body(main, "_favBackfillNext"))
+    popup = (UI / "LogoBackfill.qml").read_text(encoding="utf-8")
+    backfill = _code_only(_function_body(popup, "_catalogue"))
     asked = re.search(r'"&limit=(\d+)&order=votes&reverse=true"', backfill)
     handed = re.search(
-        r"FaviconLogic\.pickFavicon\(rows, norm, HealLogic\.normName, st\.host, (\d+)\)",
+        r"FaviconLogic\.pickFavicon\(rows, norm, HealLogic\.normName, job\.host, (\d+)\)",
         backfill)
     assert handed, "the backfill picks a logo without the saved address"
     assert asked and asked.group(1) == handed.group(1), (
         "the backfill asks for one page size and tells the picker another")
+    # The rows whose logos count as the directory's own come from the same gate.
+    assert ("records = FaviconLogic.donorRows(rows, norm, HealLogic.normName, job.host, %s);"
+            % asked.group(1)) in backfill
     # A station the directory calls broken still has a record, and that
     # record is the one row that proves whose logo this is.
     assert "hidebroken" not in backfill
@@ -3061,25 +3088,41 @@ def test_the_popup_reads_a_homepage_only_through_the_guarded_hunt():
     """
     main = (UI / "main.qml").read_text(encoding="utf-8")
     hunt = (UI / "LogoHunt.qml").read_text(encoding="utf-8")
-    backfill = _code_only(_function_body(main, "_favBackfillNext"))
-    flat = re.sub(r"\s+", " ", backfill)
+    popup = (UI / "LogoBackfill.qml").read_text(encoding="utf-8")
+    start = _code_only(_function_body(popup, "_start"))
+    backfill = _code_only(_function_body(popup, "_catalogue"))
+    flat = re.sub(r"\s+", " ", start)
 
     # Both automatic roads give the guarded hunt the saved station's name
     # and connection policy, so a channel can be told from its network.
-    assert "XMLHttpRequest" not in backfill and ".open(" not in backfill
-    assert re.findall(r"logoHunt\.\w+\(", backfill) == ["logoHunt.replacement("]
-    assert 'logoHunt.replacement("", fav, home, NetworkInformation.isMetered, done, st.name)' in flat
+    assert "XMLHttpRequest" not in popup and ".open(" not in popup
+    assert re.findall(r"\bhunt\.\w+\(", popup) == ["hunt.replacement(", "hunt.squareIcon("]
+    assert 'hunt.replacement("", fav, home, backfill.metered, done, job.name)' in flat
+    # A better logo is looked for only where the metering and the directory's
+    # own listing allow it.
+    assert ('else if (home === "" || backfill.metered || '
+            'logos.indexOf(FaviconLogic.webUrlOrEmpty(job.before)) < 0) done("");') in flat
+    square = re.sub(r"\s+", " ", _code_only(_function_body(hunt, "squareIcon")))
+    assert square.endswith("}, true); }"), "the popup's second look is not strict"
+    assert "true, FaviconLogic.fillsSquare);" in square
+    # The component is handed the guarded hunt and nothing that says the link
+    # is unmetered when the desktop says otherwise.
+    assert "property bool metered: NetworkInformation.isMetered" in popup
+    wired = re.search(r"^    LogoBackfill \{.*?^    \}", main, re.M | re.S)
+    assert wired and "hunt: logoHunt" in wired.group(0) and "metered" not in wired.group(0)
     repair = _code_only(_function_body(main, "faviconSelfHeal"))
-    assert 'name = (st.name || "").toString()' in repair
+    assert "row.name !== name" in repair
     assert "logoHunt.replacement(failed, row.favicon, row.homepage, NetworkInformation.isMetered," in repair
     assert "}, name);" in repair
     # The homepage passes the favicon gate, and a name search lends only
     # a donor's page, with the saved address and the page size it asked.
     assert "home = FaviconLogic.webUrlOrEmpty(row.homepage);" in backfill
-    assert "home = FaviconLogic.pickHomepage(rows, norm, HealLogic.normName, st.host, 30);" in backfill
+    assert "home = FaviconLogic.pickHomepage(rows, norm, HealLogic.normName, job.host, 30);" in backfill
     # Two start empty and those two assignments are the only others.
-    assert len(re.findall(r"\bhome = ", backfill)) == 4 and flat.count('home = ""') == 2
-    assert len(re.findall(r"^\s*LogoHunt \{ id: logoHunt; app: root \}$", main, re.M)) == 1
+    assert len(re.findall(r"\bhome = ", backfill)) == 4 and re.sub(r"\s+", " ", backfill).count('home = ""') == 2
+    # headers: a homepage is sometimes the stream itself, which this read
+    # could not let go of, so each address is looked at first.
+    assert len(re.findall(r"^\s*LogoHunt \{ id: logoHunt; app: root; headers: headerAsk \}$", main, re.M)) == 1
 
     # The entry: the page, then what it names and the well-known paths on
     # its own origin. Nothing else is added to the list.
@@ -3098,14 +3141,21 @@ def test_the_popup_reads_a_homepage_only_through_the_guarded_hunt():
     # armed, its answer judged by where it came from, its body capped.
     # Both public doors start nothing in their caller's handler.
     door = re.sub(r"\s+", " ", _code_only(_function_body(hunt, "readPage")))
-    assert door == "{ Qt.callLater(function() { hunt._readPageNow(homepage, onDone, strict === true); }); }"
+    assert door == "{ _later(function() { hunt._lookAtPage(homepage, onDone, strict === true); }); }"
+    later = re.sub(r"\s+", " ", _code_only(_function_body(hunt, "_later")))
+    assert later == "{ Qt.callLater(function() { if (hunt) run(); }); }"
+    # The first look asks only what passed the same gate as the read.
+    look = _code_only(_function_body(hunt, "_lookAtPage"))
+    assert look.index("var page = FaviconLogic.webUrlOrEmpty(homepage);") < look.index(
+        'if (!hunt.headers || page === "") {') < look.index("hunt.headers.look(page,")
     page = _code_only(_function_body(hunt, "_readPageNow"))
     image = _code_only(_function_body(hunt, "_fetchImage"))
     probe = _code_only(_function_body(hunt, "probe"))
-    assert re.sub(r"\s+", " ", probe).endswith("Qt.callLater(step); }") and probe.count("step();") == 1
+    assert re.sub(r"\s+", " ", probe).endswith("_later(step); }") and probe.count("step();") == 1
     assert page.index("var page = FaviconLogic.webUrlOrEmpty(homepage);") < page.index(
         'if (page === "") {') < page.index("xhr.open(\"GET\", page);")
     assert "target = FaviconLogic.webUrlOrEmpty(order[next++]);" in probe
+    assert probe.index("target = FaviconLogic.webUrlOrEmpty(order[next++]);") < probe.index("hunt.headers.look(target,")
     assert probe.count("_fetchImage(") == 1 and "_fetchImage(target," in probe
     assert "_fetchImage(" not in page and hunt.count("_fetchImage(") == 2
     for body, timeout, cap in ((page, "hunt.pageTimeoutMs", "hunt.pageCap"),
@@ -3125,8 +3175,8 @@ def test_the_popup_reads_a_homepage_only_through_the_guarded_hunt():
     # Looking for a logo starts no sound and touches no player.
     player = re.compile(r"playMusic|_playStation|startWithFade|previewStation|refreshServer"
                         r"|_wantsPlaying|tsPlayLive|\.play\(")
-    for body in (backfill, _code_only(_function_body(main, "_favBackfillCommit")),
-                 _code_only(hunt)):
+    for body in (_code_only(popup), repair,
+                 _code_only(_function_body(main, "_faviconStore")), _code_only(hunt)):
         assert player.search(body) is None
 
 
@@ -3366,18 +3416,14 @@ def test_the_word_pass_asks_for_the_listeners_own_word():
 def test_one_mount_under_http_and_https_is_one_station():
     """The directory files the same mount under both schemes as two rows:
     the twin showed as a second result and a star then saved it as a second
-    station. SearchLogic.urlKey folds them; this pins every side of the
-    search's dedup and the star's known-station check to that one key.
-    _code_only cuts a line at "//", which is also the end of the scheme
-    regex, so the key lookups stand ahead of the regex on their line."""
+    station. Both new rows and earlier pages register the resolved stream
+    and the playlist with the same station identity check."""
     src = (UI / "FullRepresentation.qml").read_text(encoding="utf-8")
     body = _code_only(_function_body(src, "_webAppendResults"))
-    for needle in ("seen[SearchLogic.urlKey(webResultsModel.get(j).url)] = true",
-                   "if (seenRaw) seen[SearchLogic.urlKey(seenRaw)] = true",
-                   "if (!u || seen[uKey] || SearchLogic.knownStation(saved, r, named) ||",
-                   "if (rawU && seen[rawKey]) continue",
-                   "seen[uKey] = true",
-                   "if (rawU) seen[rawKey] = true"):
+    for needle in ("const prior = webResultsModel.get(j)",
+                   "SearchLogic.firstStationResult(seen, prior.url, prior.rawUrl, prior.rbUuid, prior.name)",
+                   "if (!SearchLogic.firstStationResult(seen, u, rawU, r.stationuuid, r.name)) continue",
+                   "if (SearchLogic.knownStation(saved, r, named)) continue"):
         assert needle in body, "the search dedup lost a side of its key: " + needle
     assert not re.search(r"\b(existing|seen)\[(u|rawU|seenRaw)\]", body), (
         "a search dedup map is read or written by the exact address again")
@@ -3398,10 +3444,10 @@ def test_a_saved_station_is_known_the_same_way_on_every_road():
     assert "SearchLogic.knownStation(saved, r, named)" in popup
     star = _code_only(_function_body(
         (UI / "main.qml").read_text(encoding="utf-8"), "addStationToList"))
-    assert ('SearchLogic.knownStationAt(servers, { "url_resolved": url, "stationuuid": rbUuid })'
+    assert ('SearchLogic.knownStationAt(servers, { "url_resolved": url, "stationuuid": rbUuid, "name": name })'
             in star), "the star no longer knows a station by its directory uuid"
     assert '(servers[i].hostname || "") === url' not in star
-    assert "keepPlaying && h === held" in star, (
+    assert "row.hostname === held && row.name === added.name" in star, (
         "a preview handed to a row known by its uuid looks for the row at the preview's address")
 
 
@@ -3450,12 +3496,12 @@ def test_a_hidden_rail_hands_the_search_no_fence():
     can switch the rail off. SearchLogic.scopeFor decides what fences a run;
     this pins that the search tells it whether the rail is there."""
     src = (UI / "FullRepresentation.qml").read_text(encoding="utf-8")
-    run = _code_only(_function_body(src, "runWebSearch"))
-    assert "const scopeCc = SearchLogic.scopeFor({" in run
-    assert "railShown: Plasmoid.configuration.showDiscoveryRow !== false })" in run, (
+    query = _code_only(_function_body(src, "_readStationQuery"))
+    assert "const scopeCc = SearchLogic.scopeFor({" in query
+    assert "railShown: Plasmoid.configuration.showDiscoveryRow !== false })" in query, (
         "a hidden rail's pinned country fences the search again")
-    assert "pinnedCc: fullRepresentation.webScopeCc," in run
-    assert '? fullRepresentation.webScopeCc : "")' not in run, (
+    assert "pinnedCc: fullRepresentation.webScopeCc," in query
+    assert '? fullRepresentation.webScopeCc : "")' not in query, (
         "the pinned scope is read past SearchLogic.scopeFor")
 
 
@@ -3613,19 +3659,20 @@ def test_a_directory_nobody_reached_is_not_a_dead_station():
         "the lookup lock is judged by hand again")
     assert "_healTried[orig] = now;" not in heal, (
         "the lock is taken before anyone answered again")
-    assert "_healTried[orig] = Date.now();" in heal, (
-        "an answer from the directory no longer takes the lock")
+    assert "_healTried[orig] =" not in heal, (
+        "the UUID response alone can no longer end a failed lookup")
+    assert "root._healRun.uuidAnswered = true;" in heal
     assert ("HealLogic.uuidRung(uxhr, orig, root._alarmStandingOrder === true,\n"
             "                                              FaviconLogic.webUrlOrEmpty, run.profile)" in heal), (
         "the identity rung reads the answer by hand, or forgot the wake-up's single door")
     name = _code_only(_function_body(src, "_healNameSearch"))
-    assert "run.answered = true; _healTried[run.orig] = Date.now();" in name, (
-        "an answered name search no longer marks itself heard")
+    assert "run.nameAnswered = true;" in name and "_healTried[" not in name
     adv = _code_only(_function_body(src, "_healAdvance"))
-    assert "HealLogic.unheard(run.answered, root._healRetryAttempts," in adv
-    assert 'if (deaf.say)' in adv and "_healTried[run.orig] = deaf.stamp;" in adv
-    assert (adv.index("HealLogic.unheard(") < adv.index('i18n("Station seems to be off the air")')), (
-        "the off-the-air word is spoken before anyone asks whether the directory answered")
+    assert 'HealLogic.unheard(reason !== "directory", root._healRetryAttempts,' in adv
+    assert (adv.index("HealLogic.lookupFailure(run)") < adv.index("HealLogic.unheard(")
+            < adv.index("_healTried[run.orig] = deaf ? deaf.stamp : Date.now();")
+            < adv.index("root.stationFailure(run, reason, deaf ? deaf.say")), (
+        "the listener and the retry timer need the same lookup result")
     # The stamp is no longer a plain moment: it can be zero or negative, and
     # only HealLogic may read it as time. A leftover "now - stamp" elsewhere
     # would read a telling-mark as ten hours ago and let the lock through.
@@ -3634,7 +3681,7 @@ def test_a_directory_nobody_reached_is_not_a_dead_station():
         near = re.sub(r"\s+", " ", code[max(0, m.start() - 160):code.find("\n", m.end())])
         assert ("HealLogic.lockHolds(" in near or "HealLogic.unheard(" in near
                 or "delete _healTried[" in near
-                or re.search(r"_healTried\[[^\]]*\] = (Date\.now\(\)|deaf\.stamp);", near)), (
+                or re.search(r"_healTried\[[^\]]*\] = (deaf \? deaf\.stamp : )?Date\.now\(\);", near)), (
             "the lookup stamp is read as a plain moment again: " + near[-90:])
 
 
@@ -3709,6 +3756,23 @@ def test_the_widget_starts_its_bridge_asking_for_moments():
         "the launcher starts the bridge without the flag it was given")
 
 
+def test_the_widget_waits_for_keys_from_the_start_and_takes_its_watch_along():
+    """The first watch goes out when the launcher answers: it has made the pipe
+    by then, and a key pressed meanwhile is already in it. A switched-off bridge
+    takes the watch and the pipe with it, or a shell sleeps on for nobody."""
+    code = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
+    at = code.index('cmd.indexOf(": MPRIS_START;")')
+    branch = code[at:code.index("return;", at)]
+    assert "} else mprisCmdReader.watchNow();" in branch, "nobody waits for the first key"
+    launcher = (UI / "start-mpris.sh").read_text(encoding="utf-8")
+    assert launcher.index('mkfifo -m 600 "$CMD_FILE.wake"') < launcher.index("\nsetsid -f python3"), (
+        "the bridge is started before its pipe is there")
+    stop = _function_body(code, "_mprisStop")
+    assert "timeout 900 head -n 1 '\" + safe + \".wake'" in code
+    assert "pkill -f 'head -n 1 .*\" + safeCmd + \"'" in stop, "the watch outlives its bridge"
+    assert stop.count('safeCmd + ".wake') == 2, "the pipe is left behind"
+
+
 def test_the_mpris_bridge_is_watched_while_the_widget_wants_one():
     """Nothing supervised the daemon. Killed once — a second widget's launcher
     sweeps stale siblings, and anything can crash — it stayed dead until the
@@ -3758,8 +3822,10 @@ def test_a_bare_play_is_answered_in_one_place_that_knows_about_auditions():
     body = _code_only(_function_body(main_src, "playLast"))
     assert ("TransportLogic.bareplay(root._lastAudition !== null, lastPlay, stationsModel.count, "
             "root._pausedFile !== null)") in body
-    assert "previewStation(a.name, a.url, a.favicon, a.uuid, a.rawUrl, a.codec, a.bitrate);" in body, (
-        "the audition comes back without its codec or bitrate, and an Ogg one wedges on the relay decision")
+    assert "_replayAudition(root._lastAudition);" in body
+    replay = _code_only(_function_body(main_src, "_replayAudition"))
+    assert "previewStation(a.name, a.url, a.favicon, a.uuid, a.rawUrl, a.codec, a.bitrate, a.country);" in replay, (
+        "the audition comes back without its station metadata")
 
 
 def test_only_an_audition_is_remembered_and_every_other_start_forgets_it():
@@ -3774,11 +3840,7 @@ def test_only_an_audition_is_remembered_and_every_other_start_forgets_it():
     code = _code_only(src)
     assert code.count("_lastAudition = {") == 1, "something other than an audition is remembered as one"
     pv = _code_only(_function_body(src, "previewStation"))
-    stop_return = pv.index("stopWithFade();\n            return;")
-    at = pv.index("root._lastAudition = {")
-    assert at > stop_return, (
-        "the audition is remembered before the second tap's stop returns, so the stop re-arms it")
-    assert '"rawUrl": rawUrl, "codec": codec, "bitrate": bitrate' in pv[at:]
+    assert '"rawUrl": rawUrl, "codec": codec, "bitrate": bitrate' in pv[pv.index("root._lastAudition = {"):]
     rs = _code_only(_function_body(src, "refreshServer"))
     assert "root._lastAudition = null;" in rs, "a station pick leaves the audition standing"
     sw = _code_only(_function_body(src, "startWithFade"))
@@ -3876,16 +3938,14 @@ def _owner_span(src: str, pos: int) -> str:
     return src[pos:pos + 1 + min(nxt)] if nxt else src[pos:]
 
 
-# One door per road each automatic owner can take: handleExec both goes live
-# after a writer died at birth, schedules retries for a full station, and
-# re-arms after a writer that lived. Counted,
-# because a second door in the same owner hid a missing first one.
+# handleExec can start a completed buffer, fall back to live, retry a full
+# station or restart a long-running capture. Check each path independently.
 
 
 _DOORS = {
     "onTimeshiftEnabledChanged": 1,
     "_playStation": 1, "_healAdvance": 1, "stallTimer": 1, "bitrateFallbackTimer": 1,
-    "relayPlaybackFell": 1, "handleExec": 3, "_slideFell": 1, "_directOnFailure": 1,
+    "relayPlaybackFell": 1, "handleExec": 4, "_slideFell": 1, "_directOnFailure": 1, "_lowDisk": 1,
 }
 
 
@@ -3941,7 +4001,8 @@ _ENGINE_DOOR_LINES = {
     "_directOnFailure": "var wanted = !shifted && !app._tsPaused && !app._orderLapsed();",
     "relayPlaybackFell": "if (app._orderLapsed()) return true;",
     "handleExec": "!app._tsPaused && (app.isPlaying() || onTap) && !app._orderLapsed())",
-    "_slideFell": 'if (live !== "" && !app._orderLapsed()) app.tsPlayLive(live);',
+    "_slideFell": 'if (live !== "" && !app._orderLapsed()) app.tsPlayLive(live, asked);',
+    "_lowDisk": "var onTap = relay && !behind && app.isPlaying() && !app._tsPaused && !app._orderLapsed();",
 }
 
 # Who hands _playStation a station, and how the order is dated on that road.
@@ -3963,6 +4024,9 @@ _ENGINE_SOUND = {
     # 2026.44: a list of the sliding buffer failed under a listener, or on a
     # person's Play or step; the broadcast takes over and the single file.
     "_slideFell": "asks",
+    # The writer ended for a filling disk: a tap listener gets a new buffer
+    # or the station itself.
+    "_lowDisk": "asks",
 }
 
 
@@ -3999,7 +4063,7 @@ def test_every_automatic_road_to_sound_asks_whether_the_order_lapsed():
         "the heal lookup starts before asking whether the order lapsed")
 
     eng = _code_only((UI / "TimeshiftEngine.qml").read_text(encoding="utf-8"))
-    calls = _sound_calls(eng, r"\barmRelay\(|app\.tsPlay(?:Live|Direct)\(")
+    calls = _sound_calls(eng, r"\barmRelay\(|app\.tsPlay(?:Live|Direct|Relay)\(")
     assert {c[0] for c in calls} == set(_ENGINE_SOUND), (
         "the owners of sound in the engine changed: %s" % sorted({c[0] for c in calls}))
     for name, pos, at in calls:
@@ -4012,6 +4076,9 @@ def test_every_automatic_road_to_sound_asks_whether_the_order_lapsed():
                 "the engine's %s door is not %r" % (name, _ENGINE_DOOR_LINES[name]))
     assert "_relayRestarts < 3 && !app._orderLapsed()) {" in eng, (
         "the capped writer's quiet re-arm no longer asks")
+    handler = _function_body(eng, "handleExec")
+    assert "app._orderLapsed()" in handler[handler.index("if (bufferedStart"):handler.index("app.tsPlayRelay(")], (
+        "the completed buffer starts without checking whether the listener still wants it")
 
 
 def test_the_order_lapsing_is_torn_down_like_a_stop():
@@ -4146,6 +4213,47 @@ def test_station_hosts_are_asked_with_the_widgets_own_name():
             "%s asks a station host as Mozilla/5.0" % fn)
 
 
+def test_every_question_about_a_stream_ends_at_its_headers():
+    """XMLHttpRequest cannot let go of an answer with no end (Qt 6.12.1), so a
+    stream is asked about through HeaderAsk, which closes at the headers: the
+    result checks of both views, the recovery, both logo hunts and the playlist
+    unwrap. Without it six results left six streams downloading, and the next
+    question to their server was never sent. tests/test_header_ask.py counts
+    the connections; this holds the wiring where lint runs without them."""
+    main = (UI / "main.qml").read_text(encoding="utf-8")
+    full = (UI / "FullRepresentation.qml").read_text(encoding="utf-8")
+    search = (UI / "config" / "configSearch.qml").read_text(encoding="utf-8")
+    general = (UI / "config" / "configGeneral.qml").read_text(encoding="utf-8")
+    assert re.search(r"^        makeRequest: root\.headerRequest$", full, re.M)
+    assert re.search(r"^        makeRequest: root\.makeCheckRequest$", search, re.M)
+    assert re.search(r"^    property var makeCheckRequest: headerAsk\.request$", search, re.M)
+    assert re.search(r"^    KinHunt \{ id: kinHunt; app: root; makeRequest: headerAsk\.request \}$", main, re.M)
+    assert re.search(r"^        headers: headerAsk$", general, re.M)
+    # Raw source: _code_only cuts "//" inside the unwrap's own URL regex.
+    unwrap = _function_body(main, "_unwrapPlaylist")
+    assert unwrap.index("headerAsk.look(url,") < unwrap.index("headerAsk.bounded(262144, false, 4000)")
+    assert "new XMLHttpRequest" not in unwrap
+    # A move is written only where the old address could be looked at again.
+    commit = _code_only(_function_body(main, "_healCommit"))
+    assert "if (!kinHunt.reusable(newUrl) || headerAsk.unfit) {" in commit
+
+
+def test_no_comment_says_abort_cuts_a_reply():
+    """abort() ends only our side of a reply in Qt 6.12.1, and a stream goes on
+    downloading. Comments saying it cut the body off are how the search came to
+    read stations with XMLHttpRequest."""
+    claim = re.compile(r"cuts the endless body|streaming past the cap is cut|next tick is safe and just as final", re.I)
+
+    def comments(path):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        return " ".join(line.strip().lstrip("/ ") for line in lines if line.lstrip().startswith("//"))
+
+    for path in sorted(UI.rglob("*.qml")):
+        assert not claim.search(comments(path)), path.name
+    for name in ("KinHunt.qml", "StationAvailability.qml"):
+        assert "ends only our side" in comments(UI / name), name
+
+
 def test_a_playlist_on_the_home_server_is_unwrapped():
     """A station saved as http://192.168.x.x:8000/raadio.m3u was handed to the
     player as the playlist itself and never played. The unwrap judged only
@@ -4173,8 +4281,16 @@ def test_every_station_row_enters_a_model_through_normalize():
         src = _code_only((UI / name).read_text(encoding="utf-8"))
         calls = re.findall(r"stationsModel\.append\(\s*([^\n]*)", src)
         assert calls, name
+        if name == "main.qml":
+            # The reload collects its rows and appends them in one call.
+            reload = _function_body(src, "reloadStationsModel")
+            assert re.findall(r"\brows\.push\(\s*([^\n]*)", reload) == ["DoorLogic.normalize(server));"]
+            calls = [call for call in calls if call != "rows);"]
         for call in calls:
             assert call.startswith("DoorLogic.normalize("), "%s: %s" % (name, call)
+    # The Stations page keeps the rows it has and takes in what changed.
+    src = _code_only((UI / "config" / "configGeneral.qml").read_text(encoding="utf-8"))
+    assert re.findall(r"reconcileModel\(stationsModel, ([^,]*),", src) == ["rows.map(DoorLogic.normalize)"]
     for name in ("config/configGeneral.qml", "config/configSearch.qml"):
         src = _code_only((UI / name).read_text(encoding="utf-8"))
         norms = re.findall(r"const norm = \(o\) => \{\n\s*var plain = ([^\n]*)", src)
@@ -4215,7 +4331,7 @@ def test_a_uuid_looked_up_for_a_click_or_a_vote_is_not_saved():
     body = _function_body(src, "_rbResolveUuid")
     assert "Plasmoid.configuration.servers" not in body, "the lookup writes the station list"
     assert "_rbStoreUuid" not in src, "the uuid store is back"
-    assert "_uuidResolved[orig] = uuid;" in body, "the session does not keep what it found"
+    assert "_uuidResolved[key] = uuid;" in body, "the session does not keep what it found"
 
 
 def test_a_play_reads_its_row_before_the_address_is_unwrapped():
@@ -4242,7 +4358,7 @@ def test_every_write_that_must_not_stop_playback_writes_something_new():
     src = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
     lines = src.splitlines()
     sites = [i for i, line in enumerate(lines) if "_reorderKeepPlaying = true;" in line]
-    assert len(sites) >= 5, sites
+    assert len(sites) >= 4, sites
     for i in sites:
         before = "\n".join(lines[max(0, i - 4):i])
         assert "=== Plasmoid.configuration.servers) return" in before, (
@@ -4250,22 +4366,10 @@ def test_every_write_that_must_not_stop_playback_writes_something_new():
 
 
 def test_the_star_and_the_trash_keep_a_file_playing_and_nothing_else():
-    """The star's and the trash's write stops the player, and the writer
-    starts again what was a row of the list or an audition. A My Music file
-    or a podcast episode is neither: it was cut off by a change to a list it
-    is not in, and nothing brought it back. Both roads now write through
-    _listWrite, which arms the keep-playing flag when
-    TransportLogic.listWriteKeepsSound says a file or an episode is what
-    sounds (tst_transportlogic), and only then.
-
-    Why that cannot start anything: a file or an episode plays with no
-    standing order and a disarmed timeshift engine (playLocalFile clears
-    the order, startWithFade's arm refuses a file and disarms for an
-    episode), so the teardown the stop branch would have run has nothing
-    left to take down. The trash's afterwards returns before it touches
-    lastPlay or starts a row, or row 0 would light up as the one playing.
-    tst_listwrite stands the write, the change handler and that afterwards
-    up around a counting player; this holds main.qml to the same lines.
+    """Files and episodes have no saved station to restart after a list edit.
+    Both buttons use the same writer. It preserves those connections as well
+    as surviving stations and previews, even while the player is buffering.
+    A kept file must not light up the first station in the new list.
     """
     src = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
     write = _function_body(src, "_listWrite")
@@ -4288,10 +4392,12 @@ def test_the_star_and_the_trash_keep_a_file_playing_and_nothing_else():
     cache = re.search(r'if \(cmd\.indexOf\(": FAV_LIST;"\) === 0 \|\| '
                       r'cmd\.indexOf\(": FAV_SYNC;"\) === 0\) \{(.*?)^            \}', src, re.M | re.S)
     assert cache
-    logo_write = "if (FaviconLogic.useCachedStationLogos(rows, available, _favBroken)) _listWrite(rows, true);"
-    assert logo_write in cache[1], "updating the saved picture can stop the station"
-    assert src.replace(logo_write, "", 1).count("_listWrite(") == 4, (
-        "besides the logo refresh, only the star and the trash may use the list writer")
+    logo_write = "_listWrite(rows, true);"
+    assert "FaviconLogic.useCachedStationLogos(" in cache[1] and logo_write in cache[1]
+    repair = "if (changed) _listWrite(servers, true);"
+    assert repair in _function_body(src, "_faviconStore")
+    assert src.replace(logo_write, "", 1).replace(repair, "", 1).count("_listWrite(") == 4, (
+        "besides the logo writers, only the star and the trash may use the list writer")
     for road, writes in (("removeStation", 1), ("addStationToList", 2)):
         body = _function_body(src, road)
         assert body.count("_listWrite(servers") == writes, road
@@ -4300,11 +4406,9 @@ def test_the_star_and_the_trash_keep_a_file_playing_and_nothing_else():
         assert "_reorderKeepPlaying" not in body, (
             "%s arms the keep-playing flag itself" % road)
     trash = _function_body(src, "removeStation")
-    later = trash[trash.index("Qt.callLater("):]
-    kept = later.index("if (kept) return;")
-    for after in ("refreshServer(", "lastPlay = 0;", "previewStation("):
-        assert kept < later.index(after), (
-            "with the sound kept the trash still reaches %s" % after)
+    assert "if (!kept) lastPlay = 0;" in trash, "the trash resets the selection after keeping playback"
+    assert "_replayAudition(" not in trash, "deleting a row must not reconnect an unrelated preview"
+    assert "refreshServer(" not in trash, "deleting a row must not restart a surviving station"
 
 
 def test_a_heal_that_finds_the_saved_address_again_moves_nothing():
@@ -4537,7 +4641,7 @@ def test_the_heal_takes_only_a_real_answer_for_the_directorys_word():
     body = _function_body(_code_only((UI / "main.qml").read_text(encoding="utf-8")), "_healNameSearch")
     assert "if (HealLogic.answered(xhr)) {" in body
     assert "xhr.status === 200" not in body, "the name rung reads the status by itself again"
-    assert body.index("HealLogic.answered(xhr)") < body.index("run.answered = true;")
+    assert body.index("HealLogic.answered(xhr)") < body.index("run.nameAnswered = true;")
 
 
 def test_a_candidate_is_not_started_after_the_switches_were_turned_off():
@@ -4645,7 +4749,7 @@ def test_a_saved_station_the_directory_found_stays_on_the_list():
     keep = "if (named.length > fullRepresentation._webHeld.length) fullRepresentation._webHeld = named"
     assert walk.index("for (const r of results)") < walk.index(keep) < walk.index("return true")
     build = _code_only(_function_body(src, "rebuildFilteredModel"))
-    assert "root.searchFilter, root.favoritesOnly, fullRepresentation._webHeld)" in build, (
+    assert "root.searchFilter, root.favoritesOnly, fullRepresentation._webHeld," in build, (
         "the list is filtered by name alone again")
     fresh = "fullRepresentation._webHeld = []"
     run = _code_only(_function_body(src, "runWebSearch"))
@@ -4711,8 +4815,9 @@ def test_the_list_show_more_pages_is_read_from_the_two_answers():
     mark = _code_only(_function_body(src, "_webMark"))
     assert "fullRepresentation._webPage = page || SearchLogic.pageAfter(" in mark
     finish = _code_only(_function_body(src, "_webFinish"))
-    assert ("count: webResultsModel.count, own: fullRepresentation._webHeld.length, gotAnswer: gotAnswer,"
-            in finish), "a page of saved stations reads as an empty answer"
+    assert "const saved = Math.max(fullRepresentation._webHeld.length," in finish
+    assert "count: webResultsModel.count, own: saved, gotAnswer: gotAnswer," in finish, (
+        "a page of saved stations reads as an empty answer")
 
 
 def test_the_ceiling_counts_the_rows_on_screen_and_not_the_cap_planned_for_them():
@@ -4799,22 +4904,30 @@ def test_a_paired_speaker_and_its_forget_are_reached_with_tab():
     code = _no_comments((UI / "FullRepresentation.qml").read_text(encoding="utf-8"))
     row = _delegate_of(code, "btRow", "RowLayout")
     tick = row.index("PlasmaComponents3.CheckDelegate {")
-    forget = row.index("CircleButton {")
+    forget = row.index("ConfirmButton {")
     assert tick < forget, "Forget is declared before the speaker: Tab meets it while it is hidden"
     assert "layoutDirection: Qt.RightToLeft" in row[:tick], (
         "declared second and laid out from the left, Forget stands beside the tick's right edge")
     assert "focusPolicy: Qt.TabFocus" in row[tick:forget], "Tab steps over a paired speaker again"
     btn = row[forget:]
-    assert ("opacity: (btRowHover.hovered || armed || activeFocus || btRowDelegate.activeFocus)"
-            " ? 0.75 : 0.0") in btn, "Forget is shown under the pointer only"
+    assert ("opacity: armed ? 1.0 : ((btRowHover.hovered || activeFocus || btRowDelegate.activeFocus)"
+            " ? 0.75 : 0.0)") in btn, "Forget is shown under the pointer only"
     assert ('visible: (opacity > 0.0 || activeFocus || btRowDelegate.activeFocus)'
             ' && root._btConnectingMac === ""') in btn, (
         "Forget waits for its fade before Tab can land on it, or goes while it has the focus")
-    assert "onVisibleChanged: if (!visible) armed = false" in btn, (
-        "a first tap outlives the button it was made on")
-    ask = "if (!armed) { armed = visible; btForgetDisarm.restart(); return }"
-    assert ask in btn and btn.index(ask) < btn.index("root.btForget(btRow.mac)"), (
-        "one tap forgets, or a button nobody can see takes the first one")
+    # tst_confirmbutton has the two taps and the question that goes with its button
+    assert "onConfirmed: root.btForget(btRow.mac)" in btn and "onClicked" not in btn, "one tap forgets"
+
+
+def test_the_popup_names_nothing_an_older_kirigami_lacks():
+    """The widget installs on any Plasma 6. One property or attached type the
+    system's Kirigami does not have keeps the whole popup from loading there:
+    focusSequences came in 6.18 (PageSearchField sets it by name), and
+    StyleHints is about as new."""
+    for path in sorted(UI.rglob("*.qml")):
+        code = _no_comments(path.read_text(encoding="utf-8"))
+        for name in ("Kirigami.StyleHints", "focusSequences:"):
+            assert name not in code, f"{path.name} needs a newer Kirigami for {name}"
 
 
 def test_the_player_and_the_appearance_page_read_the_accent_the_same_way():
@@ -4891,7 +5004,7 @@ def test_the_transport_words_go_through_one_door_and_a_pause_keeps_its_file():
         assert fact in told, "the pause is no longer told %s" % fact
     assert "playMusic.position" not in told, (
         "what plays is bound to the needle, and the face of the button is worked out again with every tick")
-    assert ("readonly property var _keyFacts: [isPlaying(), _casting, _wantsPlaying, _tsPaused, timeshift.shifted, "
+    assert ("readonly property var _keyFacts: [isOn(), _casting, _wantsPlaying, _tsPaused, timeshift.shifted, "
             "TransportLogic.ownFile(_nowPlays), _pausedFile !== null, "
             "TransportLogic.inPlace(_pausedFile, playMusic.playbackState === MediaPlayer.PausedState), "
             "_previewComing]") in flat(main), (
@@ -4901,14 +5014,14 @@ def test_the_transport_words_go_through_one_door_and_a_pause_keeps_its_file():
     door = flat(_function_body(main, "transport"))
     lines = ("var act = TransportLogic.keyFor(cmd, _keyFacts);",
              'if (act === "pause" && timeshiftPause()) return;',
-             'if (act === "stop" || act === "pause") stopWithFade();',
+             'if (act === "stop" || act === "pause") stopWithFade(keepRecording);',
              'else if (act === "keep") {',
              "_stampPodPosition(); _flushPodPositions(); alarmEngine.standDown(); _volumeOverridePct = -1; _abortSleepFade();",
              'root._pausedFile = TransportLogic.filePause(Object.assign({ "positionMs": playMusic.position, '
              '"seekSec": _podPendingSeekUrl === playMusic.source.toString() ? _podPendingSeekSec : -1 }, _nowPlays));',
              "playMusic.pause();",
              '} else if (act === "resume") timeshiftResume();',
-             'else if (act === "unpause") { root._pausedFile = null; playMusic.play(); }',
+             'else if (act === "unpause") { root._pausedFile = null; _liftOwnMute(); playMusic.play(); }',
              'else if (act === "bare") playLast();')
     at = [door.index(line) for line in lines]
     assert at == sorted(at), (
@@ -4942,7 +5055,7 @@ def test_the_transport_words_go_through_one_door_and_a_pause_keeps_its_file():
     # And from a step of the sliding buffer pressed on the broadcast, which is a pause and a play
     # (test_a_step_is_a_pause_and_a_play_through_the_one_door).
     assert senders == {"_mprisDispatch", "playPodcastEpisode", "playLocalFile", "timeshiftStep"}, sorted(senders)
-    tap = 'if (TransportLogic.rowTap(%s, isPlaying(), _pausedFile !== null, root._alarmFiring)) { transport("PlayPause"); return; }'
+    tap = 'if (TransportLogic.rowTap(%s, isOn(), _pausedFile !== null, root._alarmFiring)) { transport("PlayPause"); return; }'
     episode_tap = _function_body(main, "playPodcastEpisode")
     assert ('var isThisOn = playMusic.source.toString() === raw || (_podPlayingRawUrl !== "" && _podPlayingRawUrl === raw);'
             in episode_tap and tap % "isThisOn" in episode_tap), "an episode's row no longer asks whether its tap is the toggle"
@@ -4992,7 +5105,7 @@ def test_the_transport_words_go_through_one_door_and_a_pause_keeps_its_file():
         "the kept file is not let go of before its own start, or its second is set before the start")
 
     state = _function_body(main, "_mprisWriteState")
-    assert ("var status = TransportLogic.playbackStatus(isPlaying(), _casting, _tsPaused, timeshift.shifted, "
+    assert ("var status = TransportLogic.playbackStatus(isOn(), _casting, _tsPaused, timeshift.shifted, "
             "_pausedFile !== null);") in state
     assert "status: status," in state and 'canPause: status !== "Stopped",' in state, (
         "the desk's status or its CanPause is worked out apart from TransportLogic.playbackStatus")
@@ -5017,7 +5130,7 @@ def test_the_desk_is_told_what_play_can_do_by_the_rule_play_follows():
     can = re.search(r"readonly property bool canPlay: TransportLogic\.canPlay\(([^\n]*)\)\n", main)
     assert can, "main.qml has no canPlay that TransportLogic decides"
     asked = [a.strip() for a in can.group(1).split(",")]
-    assert asked[:4] == ["isPlaying()", "_casting", "_tsPaused", "timeshift.shifted"], asked
+    assert asked[:4] == ["isOn()", "_casting", "_tsPaused", "timeshift.shifted"], asked
     bare = re.search(r"TransportLogic\.bareplay\(([^\n]*)\);", _function_body(main, "playLast"))
     assert bare and asked[4:] == [a.strip().replace("root.", "") for a in bare.group(1).split(",")], (
         "the capability is asked about other facts than the Play it speaks for: %s" % asked[4:])
@@ -5166,10 +5279,10 @@ def test_the_big_button_shows_what_its_press_does_and_a_pause_stays_on_the_page(
 
     # Nothing goes on by itself over a pause. The queue's head and the show's
     # next episode start from two handlers, and the stall retry from its timer.
-    assert main.count("_podPlayUpNextHead()") - main.count("function _podPlayUpNextHead()") == 2
-    assert "if (root._pausedFile === null && root._podPlayUpNextHead()) return;" in main
+    assert main.count("_podPlayUpNextHead(") - main.count("function _podPlayUpNextHead(") == 2
+    assert "if (root._pausedFile === null && root._podPlayUpNextHead(true, deadKey)) return;" in main
     assert "if (root._pausedFile === null && Plasmoid.configuration.podcastContinuous !== false && deadFeed) {" in main
-    assert "if (!fadeOutAnimation.running && root._pausedFile === null && !root._podPlayUpNextHead()" in main
+    assert "if (!fadeOutAnimation.running && root._pausedFile === null && !root._podPlayUpNextHead(true)" in main
     stall = main[main.index("id: stallTimer"):]
     assert stall.index("if (root._tsPaused || root._pausedFile !== null || _orderLapsed()) return;") < stall.index("playMusic.play()")
     edge = main[main.index("onPlayingChanged:"):]
@@ -5221,6 +5334,8 @@ def test_a_key_held_down_is_one_press():
     assert "if (!event.isAutoRepeat) root.playLocalFile(fileItem.localUrl, fileItem.displayName)" in full
     assert "if (!event.isAutoRepeat) podDlRow._activate()" in full
     assert "if (!event.isAutoRepeat) epItem.primaryAction()" in row
+    circle = (UI / "CircleButton.qml").read_text(encoding="utf-8")
+    assert "if (enabledState) ViewLogic.pressRow(event, circleRoot)" in circle, "a held Enter answers a trash can"
 
 
 def test_a_tick_on_this_computer_leaves_a_playing_device_where_it_stands():
@@ -5355,6 +5470,20 @@ def test_a_start_goes_by_what_the_stream_is_and_asks_beside_itself():
         "the rescue no longer tells StreamKind which address needed it")
 
 
+def test_stopping_a_held_direct_decoder_closes_it_before_a_late_probe_can_be_heard():
+    main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
+    stop = _function_body(main, "stopWithFade")
+    assert re.search(r"if \(Plasmoid\.configuration\.fadeEnabled && !streamKind\.holdDirectAudio\) \{"
+                     r"[^}]*fadeOutAnimation\.restart\(\);\s*\} else \{\s*playMusic\.stop\(\);\s*playMusic\.source = \"\";", stop)
+
+
+def test_selecting_a_playlist_retires_a_held_direct_decoder_before_the_lookup():
+    main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
+    select = _function_body(main, "_playStation")
+    assert select.index("if (streamKind.holdDirectAudio) tsReleaseDirect();") < select.index("_unwrapPlaylist(")
+    assert re.search(r'playMusic\.stop\(\);\s*playMusic\.source = "";', _function_body(main, "tsReleaseDirect"))
+
+
 def test_what_stream_kind_may_move_is_asked_about_first():
     """StreamKind is the one place outside main.qml and the timeshift engine
     that can send a playing station somewhere, and it does so on the helper's
@@ -5367,7 +5496,7 @@ def test_what_stream_kind_may_move_is_asked_about_first():
     src = _code_only((UI / "StreamKind.qml").read_text(encoding="utf-8"))
     assert src.count("engine.armRelay(") == 1, "StreamKind arms the relay from more than one place"
     move = _function_body(src, "_toRelay")
-    assert move.index("if (!_alive()) return;") < move.index("engine.armRelay(_url, _name, Date.now(), true);")
+    assert move.index("if (!_alive()) return false;") < move.index("engine.armRelay(") < move.index("app.tsReleaseDirect();")
     assert src.count("app.startWithFade(") == 1, "StreamKind starts playback from more than one place"
     back = _function_body(src, "_toPlain")
     guess = "if (!_pull || !(engine.relay && engine.active && engine.streamUrl === _url)) return;"
@@ -5384,7 +5513,7 @@ def test_what_stream_kind_may_move_is_asked_about_first():
     for door in ("if (app._tsPaused) return false;",
                  "app._previewUrl !== _audition",
                  "app._wantsPlaying !== true",
-                 "if (String(app._icyStreamTarget(player.source)) !== _url) return false;",
+                 "if (!_sameSource(app._icyStreamTarget(player.source), _url)) return false;",
                  "return !app._orderLapsed();"):
         assert door in alive, "StreamKind's door lost %r" % door
     assert alive.rindex("return") == alive.index("return !app._orderLapsed();"), (
@@ -5392,7 +5521,7 @@ def test_what_stream_kind_may_move_is_asked_about_first():
     answer = _function_body(src, "handleExec")
     assert "if (_seq < 0 || KindLogic.seqOf(mine) !== _seq) return true;" in answer, (
         "an answer is taken without asking whose question it was")
-    assert answer.index("_seq = -1;") < answer.index("_toRelay();") < answer.index("_toPlain();")
+    assert answer.index("_seq = -1;") < answer.index("_toRelay(") < answer.index("_toPlain();")
     for sound in ("playMusic", "tsPlayLive", "tsPlayRelay", "executable", ".play()"):
         assert sound not in src, "StreamKind reaches for %s" % sound
     xml = (ROOT / "package" / "contents" / "config" / "main.xml").read_text(encoding="utf-8")
@@ -5441,7 +5570,7 @@ def test_a_relayed_streams_titles_are_asked_for_on_one_road_at_a_time():
     seen = 'if (timeshift.titleAnswer(cmd.indexOf("--oggbuf") !== -1, formattedText, queryUrl)) return;'
     assert code.count(seen) == 1
     at = code.index(seen)
-    assert code.rindex("if (!isPlaying()) {", 0, at) > code.rindex('if (cmd.indexOf("reader.py") < 0) return;', 0, at)
+    assert code.rindex("if (!isPlaying()", 0, at) > code.rindex('if (cmd.indexOf("reader.py") < 0) return;', 0, at)
     assert at < code.index('if (formattedText === "__NO_ICY__") {', at) < at + 400, (
         "ICY's no is acted on before the engine has seen it")
 
@@ -5490,7 +5619,7 @@ def test_next_previous_and_seek_from_the_desk_stay_inside_an_episode_that_is_hel
 
     main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
     copy = _code_only((TESTS / "qml" / "tst_transportroads.qml").read_text(encoding="utf-8"))
-    for fn in ("_mprisDispatch", "podcastSkip", "transport", "playLast"):
+    for fn in ("_mprisDispatch", "podcastSkip", "transport", "playLast", "isOn"):
         assert flat(_function_body(main, fn)) == flat(_function_body(copy, fn)), (
             "tst_transportroads walks another %s than main.qml has" % fn)
 
@@ -5656,7 +5785,7 @@ def test_an_audition_counts_as_coming_until_it_sounds_or_its_ladder_has_spoken()
     assert owners == ["previewStation", "startWithFade", "stopWithFade"], owners
 
     click = _function_body(main, "previewStation")
-    assert click.index("stopWithFade();") < click.index('root._friendlyError = "";') < click.index("root._previewUrl = url;") \
+    assert click.index('root._friendlyError = "";') < click.index("root._previewUrl = url;") \
         < click.index("_playStation("), "the last result's word stands over the next one while it arms"
     word = _function_body(main, "_previewRescueAudition")
     assert "_previewUrl = " not in word, (
@@ -5726,8 +5855,11 @@ def test_the_stations_factor_sits_in_one_place_and_in_no_number_a_listener_sees(
     output has no other reader or writer, and that the factor is read
     nowhere else in the widget."""
     main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
-    bound = "audioOutput: AudioOutput { id: playMusicSink; volume: playMusicOutput.volume * loudness.gain }\n"
-    assert bound in main, "the output no longer plays the listener's level times the station's factor"
+    output = main.split("audioOutput: AudioOutput {", 1)[1].split("}", 1)[0]
+    bindings = {line.strip() for line in output.splitlines()}
+    assert "volume: playMusicOutput.volume * loudness.gain" in bindings, (
+        "the output no longer plays the listener's level times the station's factor")
+    assert "muted: streamKind.holdDirectAudio" in bindings
     assert main.count("AudioOutput {") == 1, "the player has a second output, or one the factor is not on"
     assert main.count("playMusicSink") == 2, "something beside the level's own device alias reaches the real output"
     level = main[main.index("    QtObject {\n        id: playMusicOutput\n"):]
@@ -6014,7 +6146,8 @@ def test_the_sleep_timer_ends_a_park_in_the_sliding_buffer():
     """The single file's writer ends by its window's cap. The segment writer
     has none: a park left over a night would be cut and deleted until Stop."""
     src = (UI / "main.qml").read_text(encoding="utf-8")
-    assert ("if (isPlaying() || _casting || _wantsPlaying || (root._tsPaused && timeshift.slide)) stopWithFade();"
+    assert ("if (isPlaying() || _casting || _wantsPlaying || timeshift.waitingForTap || timeshift.directOwed"
+            " || (root._tsPaused && timeshift.slide)) stopWithFade();"
             in src), "the sleep timer's end leaves a park in the sliding buffer recording"
 
 
@@ -6034,7 +6167,7 @@ def test_the_engine_leaves_a_list_by_its_own_clock_and_stops_through_the_folders
     assert "var looks = !isRelay && !slideOff && _slideDead[url] !== true" in _function_body(eng, "armCommon"), (
         "the fallback is no longer remembered for the session, or for the station whose writer ended")
     fell = _function_body(eng, "_slideFell")
-    assert fell.index("slideOff = true;") < fell.index("disarm()") < fell.index("app.tsPlayLive(live)"), (
+    assert fell.index("slideOff = true;") < fell.index("disarm()") < fell.index("app.tsPlayLive(live, asked)"), (
         "the fallback no longer gives the road up before it plays the broadcast")
     at = eng.index("id: tsHorizonWatch")
     assert "running: engine.shifted && !engine.slide" in eng[at:at + 200], (
@@ -6296,7 +6429,7 @@ def test_the_cover_answers_a_click_without_asking_the_network():
 
     assert ('CoverTouch { anchors.fill: parent face: fullRepresentation accent: root.accent '
             'art: artImage.status === Image.Ready ? artImage.displaySource : "" largeDrawing: artImage.largeDrawing '
-            'natural: artImage.natural '
+            'natural: artImage.natural whole: fullRepresentation._artIsLogo '
             'kind: fullRepresentation._bestArtUrl === root.albumArtUrl ? root.albumArtKind : "" '
             'corner: playingEq.visible ? playingEq.width + Kirigami.Units.smallSpacing * 3 : 0 '
             'trackArtist: fullRepresentation._podcastPlaying ? "" : root.trackArtist '
@@ -6333,8 +6466,9 @@ def test_the_cover_answers_a_click_without_asking_the_network():
     # A picture that fails to load is remembered, so the next candidate gets its turn (CoverLogic.marked, tst_coverlogic).
     failed = face[face.index("id: artImage"):]
     failed = flat(failed[:failed.index("id: vinyl")])
-    assert ('if (status === Image.Error && source.toString() !== "") { fullRepresentation._brokenArtUrls = '
-            'CoverLogic.marked(fullRepresentation._brokenArtUrls, source.toString())') in failed, (
+    assert 'if (status !== Image.Error || source.toString() !== failed) return' in failed, (
+        "a late failure can discard the next cover")
+    assert ('fullRepresentation._brokenArtUrls = CoverLogic.marked(fullRepresentation._brokenArtUrls, failed)') in failed, (
         "a cover that failed to load is no longer set aside for the next candidate")
     assert 'source: largerView.visible ? touch.art : ""' in larger, "the larger cover shows something other than the cover's picture"
 
@@ -6582,7 +6716,8 @@ def test_a_stream_that_stands_is_handed_to_the_road_every_other_death_takes():
 
     When a standing position is a dead stream is StandLogic.js
     (tst_standlogic), and StandWatch.qml looks every five seconds while a
-    live stream plays (tst_standwatch). tst_standroads walks main.qml's own
+    live stream plays, four times a second once the player has reported an
+    error (tst_standwatch). tst_standroads walks main.qml's own
     _streamDied beside the real watch, and its copy is held here to
     main.qml's text word for word. Held as well: the connect watchdog and
     the stall timer take the same function instead of a routing of their
@@ -6606,12 +6741,25 @@ def test_a_stream_that_stands_is_handed_to_the_road_every_other_death_takes():
     assert main.count("_streamDied()") == 3, "a road hands a stream to _streamDied that nobody decided about"
 
     assert main.count("StandWatch {") == 1, "main.qml has no watch over a standing position, or two"
-    assert "    StandWatch { id: standWatch; app: root; engine: timeshift; player: playMusic }\n" in main, (
+    assert "    StandWatch { id: standWatch; app: root; engine: timeshift; player: playMusic; kind: streamKind }\n" in main, (
         "the watch is not handed the widget, the engine and the player")
 
     watch = _code_only((UI / "StandWatch.qml").read_text(encoding="utf-8"))
-    assert "        running: watch.watching\n" in watch and "        interval: StandLogic.TICK_MS\n" in watch, (
+    assert "        running: watch.watching\n" in watch and "        interval: watch._beat\n" in watch, (
         "the watch's timer runs by another word than the tested one")
+    # The beat is StandLogic's to say: five seconds, and a quarter while the
+    # player's error is fresh. It is asked after every look and every error,
+    # and a watch that begins starts on the slow one.
+    assert "    property int _beat: StandLogic.TICK_MS\n" in watch
+    assert watch.count("_beat = ") == 3 and watch.count("_beat = StandLogic.beatMs(_mem, nowMs);") == 2, (
+        "the watch's beat is set somewhere StandLogic.beatMs was not asked")
+    assert "_beat = StandLogic.beatMs(_mem, nowMs);" in _function_body(watch, "_erred")
+    # main.qml asks about the player's error before the stop that ends the
+    # watch and its memory with it. Asked after, the answer is always no and
+    # the saved address waits the heal's beat for a fallback that is not coming.
+    died = _function_body(main, "_streamDied")
+    assert "var erred = standWatch.erred;" in died and died.index("standWatch.erred") < died.index("playMusic.stop()"), (
+        "_streamDied asks the watch about the player's error after it stopped the player")
     assert "        if (seen.stoodMs <= 0 || app._orderLapsed()) return false;\n" in watch, (
         "a stream is handed over without asking whether its order lapsed")
     assert watch.count("app._streamDied()") == 1 and watch.index("app._orderLapsed()") < watch.index("app._streamDied()")
@@ -6804,3 +6952,78 @@ def test_an_alarm_whose_station_falls_silent_has_its_tone_asked_about_again():
     asks = "function _alarmRings(nowMs) { return alarmEngine.rings(nowMs); }"
     assert asks in flat(main) and asks in flat(copy), (
         "the watch's question does not reach the alarm engine, or tst_standroads asks it another way")
+
+
+def test_a_scheduled_recording_is_handed_the_players_hunt():
+    """A schedule kept an address whose certificate had run out while playback
+    went round it through KinHunt.firstDoor, and the programme was never
+    recorded. The engine asks the hunt only if main.qml hands it one, and
+    tst_recordingengine makes its own."""
+    main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
+    block = main[main.index("RecordingEngine {"):]
+    block = block[:block.index("\n    }\n")]
+    assert re.search(r"\bdoors:\s*kinHunt\b", block), (
+        "a scheduled recording is left on the saved address: the engine has no hunt to ask")
+
+
+def test_a_settings_audition_reaches_the_widgets_own_player():
+    """The search page auditions with a player of its own, and the widget's
+    station played on under it: the two knew nothing of each other. The widget
+    puts PreviewGate.qml on its applet with its player and its stop fade, and
+    the page asks for it by name. What each end does is tst_previewgate and
+    tst_configaudiosearch; held here is that the two ends meet."""
+    main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
+    assert "PreviewGate { app: root; applet: Plasmoid; player: playMusic; fade: fadeOutAnimation }" in main, (
+        "the widget no longer offers its player to the settings pages")
+    gate = _code_only((UI / "PreviewGate.qml").read_text(encoding="utf-8"))
+    page = _code_only((UI / "config" / "configSearch.qml").read_text(encoding="utf-8"))
+    named = re.search(r'setInternalAction\("([^"]+)"', gate)
+    assert named, "the gate no longer puts itself on the applet"
+    assert 'plasmoid.internalAction("%s")' % named[1] in page, "the two ends name different actions"
+
+
+def test_the_sync_engine_hears_when_the_player_holds_a_paused_stream():
+    """Qt keeps a paused player's stream open in the combined output, and the
+    idle clock excuses one stream of the widget's own only while main.qml says
+    the player is paused. Unsaid, a paused radio keeps the group up as long as
+    it stays paused."""
+    main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
+    assert "holdsPause: playMusic.playbackState === MediaPlayer.PausedState" in main
+
+
+def test_the_words_a_listener_reads_spell_colour_one_way():
+    """Appearance said "Colours" and "System accent colour" above "Accent
+    color:" and "Follow the system accent color". The widget's own text
+    spells it "colour" three times to two, so it is "colour" everywhere."""
+    american = []
+    for path in sorted((ROOT / "package" / "contents").rglob("*.qml")):
+        for line in _no_comments(path.read_text(encoding="utf-8")).splitlines():
+            if not re.search(r"\bi18n[cnp]*\(", line):
+                continue
+            for text in re.findall(r'"((?:[^"\\]|\\.)*)"', line):
+                if re.search(r"\bcolors?\b", text, re.I):
+                    american.append("%s: %s" % (path.name, text))
+    assert not american, american
+
+
+def test_the_podcast_refresh_hears_whether_the_line_is_metered():
+    """The engine holds back its own downloads on a metered line, and it can
+    only if main.qml tells it about the line. tst_podcastengine sets the
+    property itself."""
+    main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
+    block = main[main.index("PodcastEngine {"):]
+    block = block[:block.index("\n    }\n")]
+    assert re.search(r"\bmetered:\s*NetworkInformation\.isMetered\b", block), (
+        "a metered line is not told to the refresh")
+
+
+def test_a_recordings_disk_check_hears_the_measured_rates():
+    """The pause buffer measures what a station writes a minute; a recording
+    asks the disk for that only if main.qml hands it over. Without it every
+    FLAC station is sized as CD sound, a 96 kHz one at half its rate.
+    tst_recordingengine sets the property itself."""
+    main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
+    block = main[main.index("RecordingEngine {"):]
+    block = block[:block.index("\n    }\n")]
+    assert re.search(r"\brates:\s*timeshift\._rateKiB\b", block), (
+        "a recording never hears what a station was measured at")

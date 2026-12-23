@@ -12,10 +12,10 @@ target:
   package/contents/ui/FullRepresentation.qml
 
 find:
-        running: root.faceShown && isPlaying() && !fullRepresentation._localPlayback && !root._casting
+        running: root.faceShown && isPlaying() && !root._casting
 
 replace:
-        running: root.faceShown && fullRepresentation._streamActive && !fullRepresentation._localPlayback && !root._casting
+        running: root.faceShown && fullRepresentation._streamActive && !root._casting
 
 expect:
   Killed by tests/test_stream_footer.py::test_loaded_live_stream_in_the_open_footer.

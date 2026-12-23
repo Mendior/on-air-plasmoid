@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A clock set back leaves the counter's mark in the future, and it stands
+  still until the clock has caught up.
+
+history:
+  The counter is moved by the clock, and a clock can be set back an hour under
+  a running recording.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+      if (nowMs < markMs - 1000) return { seconds: seconds, markMs: nowMs, slept: 0 }
+
+replace:
+      if (false) return { seconds: seconds, markMs: nowMs, slept: 0 }
+
+expect:
+  Killed by
+  tests/qml/tst_recordingengine.qml::test_a_clock_set_back_leaves_the_counter_where_it_was
+  and
+  tests/qml/tst_reclogic.qml::test_a_clock_set_back_never_takes_the_counter_back.

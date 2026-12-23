@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Draw the last column underneath the scroll bar.
+history:
+  On stations without a recording button the age is the last thing in the row.
+target:
+  package/contents/ui/LiveSongSearch.qml
+find:
+  width: Math.max(0, ListView.view.width - songBar.implicitWidth)
+replace:
+  width: ListView.view.width
+expect:
+  Killed by tests/qml/tst_songsearchlogic.qml::test_the_scrollbar_does_not_cover_the_broadcast_time.

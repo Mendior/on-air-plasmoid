@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep the live HLS writer at the playback position.
+history:
+  Slow segment requests on VOV1 and CRI left audible gaps even though
+  the server already had several segments ready.
+target:
+  package/contents/ui/TimeshiftLogic.js
+find:
+  + (hls ? RecLogic.readAheadCheck() : "")
+replace:
+  + ""
+expect:
+  Killed by tests/test_hls_capture.py::test_hls_buffer_reads_ahead_when_supported.
+  Line-neutral.

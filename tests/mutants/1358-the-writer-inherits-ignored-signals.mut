@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The writer starts with SIGPIPE ignored, as Python left it.
+
+history:
+  A writer into a closed pipe would report a failed write instead of ending as it does from a shell.
+
+target:
+  package/contents/ui/hlsvariant.py
+
+find:
+  for number in (signal.SIGPIPE, signal.SIGXFSZ):
+
+replace:
+  for number in ():
+
+expect:
+  Killed by tests/test_hlsvariant.py::test_the_writer_finds_its_signals_as_a_shell_leaves_them.

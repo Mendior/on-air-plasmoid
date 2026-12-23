@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A directory codec that disagrees sends a stream copy to Matroska.
+
+history:
+  Of 972 combinations of stream, ending, row and setting, 45 had a right
+  ending and a wrong row, and every one was saved as .mka.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+      } else if (!again && /^(mp3|aac|ogg|opus|flac)$/.test(ending)) {
+
+replace:
+      } else if (!again && !label && /^(mp3|aac|ogg|opus|flac)$/.test(ending)) {
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_the_first_go_trusts_the_ending and
+  tests/test_recording_containers.py::test_a_recording_is_named_for_what_is_in_it.
+  Line-neutral.

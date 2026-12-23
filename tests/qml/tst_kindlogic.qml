@@ -74,6 +74,21 @@ TestCase {
         compare(KL.roadBefore("http://x.example/" + new Array(4000).join("a") + ".ogg", ""), "relay")
     }
 
+    // These are on the relay only because what they send is known; without the
+    // pause buffer their button stays a Stop.
+    function test_only_the_known_kind_puts_a_station_on_the_relay() {
+        for (const url of [bare, "https://radio.example.net/ogg", "http://x.example/live.mp3"])
+            verify(KL.relayedForSongs(url, "ogg", ""), url)
+        // On the relay whatever is known of them.
+        for (const url of ["http://x.example/live.ogg", "http://x.example/live.opus?sid=1",
+                           "https://ogg.theradio.cc/", "https://streams.radiomast.io/ref-64k-ogg-vorbis-stereo"])
+            verify(!KL.relayedForSongs(url, "ogg", ""), url)
+        verify(!KL.relayedForSongs(bare, "ogg", "vorbis"), "an audition labelled Ogg had the relay before")
+        for (const kind of ["ogg-flac", "flac", "other", ""])
+            verify(!KL.relayedForSongs(bare, kind, ""), kind)
+        verify(!KL.relayedForSongs("", "ogg", ""), "no address is not on the relay at all")
+    }
+
     function test_theradiocc_vorbis_keeps_playing_from_the_first_start() {
         const origin = "https://ogg.theradio.cc";
         for (const address of [origin, origin + "/"]) {
@@ -91,6 +106,22 @@ TestCase {
             const first = KL.plan(other, "", "", "");
             verify(!first.relay && !first.ask, other);
         }
+    }
+
+    function test_radiomast_vorbis_plays_past_the_initial_packets() {
+        const base = "https://streams.radiomast.io/ref-";
+        const url = base + "64k-ogg-vorbis-stereo";
+        for (const label of ["", "ogg"]) {
+            const first = KL.plan(url, "", "", label);
+            verify(first.relay && first.ask && first.pull);
+        }
+        const saved = KL.plan(url, "ogg", "", "");
+        verify(saved.relay && !saved.ask);
+        for (const kind of ["flac", "other"])
+            verify(!KL.plan(url, kind, "", "ogg").relay);
+        for (const other of [base + "128k-mp3-stereo", base + "64k-ogg-opus-stereo",
+                             url + "-preview", url.replace(".io/", ".io.example/")])
+            verify(!KL.plan(other, "", "", "").relay, other);
     }
 
     function test_a_hint_is_a_flac_ending_or_a_label_on_an_ending_that_says_nothing() {
@@ -337,10 +368,14 @@ TestCase {
         }
     }
 
-    function test_vorbis_and_opus_keep_the_road_they_had() {
-        // Known or not, never asked about once known, never taken off it.
-        compare(KL.plan(bare, "ogg", "", "ogg"), none)
+    function test_vorbis_and_opus_take_the_relay_once_known() {
+        // Every song on such a station is a new Ogg stream with its own clock
+        // from zero. Played plainly, a bare address went silent at each song:
+        // 178 of 600 seconds on one station, none through the relay.
+        compare(KL.plan(bare, "ogg", "", "ogg"), relayed)
+        compare(KL.plan(bare, "ogg", "", ""), relayed)
         compare(KL.plan(bare, "ogg", "OGG", "ogg"), relayed)
+        compare(KL.plan("http://x.example/live.mp3", "ogg", "MP3", "mp3"), relayed)
         compare(KL.plan("http://x.example/live.flac", "ogg", "", ""), relayed)
         // An Ogg ending is the relay as ever, and nothing is asked, because
         // no answer would change it.
@@ -359,7 +394,7 @@ TestCase {
         // may take plain FLAC or no Ogg at all back off it.
         compare(KL.plan("http://x.example/live.oga", "", "OGG", "ogg"), { relay: true, ask: true, pull: true })
         // Once known, never asked again.
-        compare(KL.plan("http://x.example/live.oga", "ogg", "", "ogg"), none)
+        compare(KL.plan("http://x.example/live.oga", "ogg", "", "ogg"), relayed)
         compare(KL.plan("http://x.example/live.oga", "ogg-flac", "", ""), relayed)
     }
 

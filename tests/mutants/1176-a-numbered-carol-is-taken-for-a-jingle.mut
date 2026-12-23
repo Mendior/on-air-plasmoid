@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A numbered "JINGLE BELLS" is read as a station jingle.
+history:
+  The cart-number rule alone would have dropped the carol from a Christmas
+  station that numbers its titles.
+target:
+  package/contents/ui/TrackLogic.js
+find:
+  var _CART_WORD = /(?:^|[^A-Za-z])(?:SWEEPERS?|JINGLES?(?![ _]BELL)|SPOTS?|PROMOS?)(?![A-Za-z])/;
+replace:
+  var _CART_WORD = /(?:^|[^A-Za-z])(?:SWEEPERS?|JINGLES?|SPOTS?|PROMOS?)(?![A-Za-z])/;
+expect:
+  Killed by tests/qml/tst_tracklogic.qml::test_a_song_that_shares_a_word_with_station_filler_is_history.

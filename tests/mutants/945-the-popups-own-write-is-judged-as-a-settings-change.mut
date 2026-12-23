@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The star and the trash writes take the settings page's road.
+
+history:
+  Those writes decide for themselves what plays on and restart it where they
+  must. Judged again here, the player was left running under them.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          _popupWrite = true;
+
+replace:
+          _popupWrite = false;
+
+expect:
+  Killed by tests/test_settings_apply.py::test_apply_keeps_the_station_on_the_air.
+  Line-neutral.

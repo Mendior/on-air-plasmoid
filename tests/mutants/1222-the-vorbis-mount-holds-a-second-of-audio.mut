@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let the Vorbis mount's writer use one-second pages.
+
+history:
+  TheRadio.CC goes through its own FFmpeg line, which held its first second back too.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+          writer += ` -c copy ${vorbis ? "-page_duration 20000 " : ""}-flush_packets 1 -t ${windowSec} -y `;
+
+replace:
+          writer += ` -c copy -flush_packets 1 -t ${windowSec} -y `;
+
+expect:
+  Killed by tests/test_intense_clock.py::test_the_first_half_second_of_vorbis_or_opus_is_in_the_buffer_as_it_arrives.
+  Line-neutral.

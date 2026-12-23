@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A title poll imports python-requests although nothing about the station
+  needs it.
+
+history:
+  Every poll started a python3 that spent 195 ms of processor time, most of
+  it on importing requests, every five seconds for as long as a station
+  played. The short road takes 28 ms.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+              status, answered, chunks = icyhttp.get(url, headers, _tls_context)
+
+replace:
+              raise icyhttp.NeedsRequests
+
+expect:
+  Killed by tests/test_reader_http.py::test_a_poll_loads_neither_requests_nor_urllib3.
+  Line-neutral.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An HLS station forgets what was heard with the pause buffer on as well.
+
+history:
+  The minutes in the settings are a promise.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  forgets = isRelay === true && cfg.timeshiftEnabled !== true && StreamLogic.streamFormat(url, true) === "hls";
+
+replace:
+  forgets = isRelay === true && StreamLogic.streamFormat(url, true) === "hls";
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_stand_in_writer_lasts_half_a_day.

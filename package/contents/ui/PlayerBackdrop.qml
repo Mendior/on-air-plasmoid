@@ -13,6 +13,8 @@ Item {
     required property color accent
     required property color accentTeal
     required property string artwork
+    // What the cover found out about a picture whose address does not say.
+    property bool largeDrawing: false
 
     function cssRgba(c, a) {
         return "rgba(" + Math.round(c.r * 255) + "," + Math.round(c.g * 255)
@@ -100,31 +102,39 @@ Item {
         }
     }
 
-    Image {
-        id: backdropImage
+    // The blur samples a margin around its source, so the picture is cut to
+    // the window one level further in.
+    Item {
+        id: backdropPicture
         anchors.fill: parent
-        // With the blur setting off the texture is pure waste — don't
-        // even fetch it. (Not gated on the view: page swipes must fade
-        // the ready image, not reload it.)
-        source: backdrop.artwork
-        fillMode: Image.PreserveAspectCrop
-        // The source can be a catalog-controlled station favicon, and the
-        // catalog is publicly writable — a pixel-flood image (30000×30000)
-        // would otherwise decode full-res into plasmashell and exhaust
-        // memory. It only feeds a blurred backdrop; 512² is plenty.
-        sourceSize.width: 512
-        sourceSize.height: 512
-        asynchronous: true
         visible: false
+        // The cover's own component, so Qt is asked for the picture the same
+        // way and both hold one decoded copy. Asked for at another size it was
+        // fetched twice. Its source size still bounds the read: the address can
+        // be a favicon from a catalog anyone may write to. Nothing is fetched
+        // while the blur is off, and a page swipe fades what is already read.
+        CoverImage {
+            id: backdropImage
+            anchors.fill: parent
+            source: backdrop.artwork
+            prepared: true
+            preparedDrawing: backdrop.largeDrawing
+        }
     }
 
+    // Dark text needs a pale surface. Darkened under a light theme, a cover
+    // took the Playing page's small text down to 1.3:1.
+    readonly property bool lightTheme: Kirigami.Theme.backgroundColor.hslLightness >= 0.5
+
     MultiEffect {
-        anchors.fill: parent
-        source: backdropImage
+        // The picture, not the page: a child hears of the page's new size before
+        // the children above it do, and the blur kept the picture's old shape.
+        anchors.fill: backdropPicture
+        source: backdropPicture
         blurEnabled: true
         blur: 1.0
         blurMax: 64
-        brightness: -0.25
+        brightness: backdrop.lightTheme ? 0.75 : -0.25
         saturation: 0.2
         opacity: backdropImage.status === Image.Ready
                  && backdrop.artwork !== "" && backdrop.playingPage ? 0.55 : 0.0

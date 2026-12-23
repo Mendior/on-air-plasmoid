@@ -13,7 +13,7 @@ target:
   package/contents/ui/main.qml
 
 find:
-      StandWatch { id: standWatch; app: root; engine: timeshift; player: playMusic }
+      StandWatch { id: standWatch; app: root; engine: timeshift; player: playMusic; kind: streamKind }
 
 replace:
       Item { id: standWatch }

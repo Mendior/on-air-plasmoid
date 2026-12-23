@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The box goes back to its time but goes on showing the number it refused.
+
+history:
+  Qt's displayText repeats the field, so letting the field follow it again before the
+  time is written left 25 on the dial while the alarm was about to be set for two.
+
+target:
+  package/contents/ui/ClockBox.qml
+
+find:
+          field.text = textFromValue(time)
+
+replace:
+          // the field keeps what was typed
+
+expect:
+  Killed by tests/test_clock_boxes.py.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A mute or a level named in the sleep timer's last half minute is written over by its fade.
+
+history:
+  M in the last thirty seconds silenced the radio for one frame, and the fade
+  brought it back at its own level.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          fadeInAnimation.stop(); fadeOutAnimation.complete(); if (fromStep !== true || vol <= 0) _abortSleepFade();
+
+replace:
+          fadeInAnimation.stop(); fadeOutAnimation.complete();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_a_level_named_during_the_sleep_fade_stands.

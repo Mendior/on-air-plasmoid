@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The time left stays beside the sleep timer's title however long the two
+  are.
+
+history:
+  In the narrowest popup the title was written over by the time left in six
+  languages. In Finnish it had 3 pixels of the 96 it needs.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  readonly property bool apart: sleepTitle.implicitWidth + sleepLeft.implicitWidth > width - Kirigami.Units.gridUnit * 3
+
+replace:
+  readonly property bool apart: false
+
+expect:
+  Killed by
+  tests/test_popup_sizes.py::test_the_timers_of_a_new_listener_stay_in_the_popup.

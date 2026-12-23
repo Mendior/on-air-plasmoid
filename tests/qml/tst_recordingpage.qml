@@ -131,4 +131,10 @@ TestCase {
         keyClick(Qt.Key_Return)
         compare(page.cfg_recordMaxMinutes, 1440)
     }
+
+
+    function test_the_box_is_named_for_a_screen_reader() {
+        open(180)
+        compare(box.Accessible.name, "Max length")
+    }
 }

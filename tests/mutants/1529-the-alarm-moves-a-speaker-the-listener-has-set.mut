@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The alarm raises and lowers a speaker wherever it stands.
+
+history:
+  A level set by hand since the evening is the listener's, and the alarm has no
+  business with it.
+
+target:
+  package/contents/ui/LevelHold.js
+
+find:
+  [ \"$(lvl \"$s\")\" = \"$at\" ] || return;"
+          + " pactl set-sink-volume \"$s\" $(printf
+
+replace:
+  :;"
+          + " pactl set-sink-volume \"$s\" $(printf
+
+expect:
+  Killed by
+  tests/test_level_hold.py::test_the_alarm_keeps_a_level_the_listener_set.

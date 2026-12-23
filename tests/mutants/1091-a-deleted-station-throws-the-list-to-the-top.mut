@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Empty the station list and fill it again after every change.
+
+history:
+  A deleted, starred or hidden station sent the list back to the top, so the
+  trash button of another station came up under the pointer.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+    if (same) {
+
+replace:
+    if (same && false) {
+
+expect:
+  Killed by tests/test_list_keeps_place.py::test_a_change_keeps_the_list_where_it_was.

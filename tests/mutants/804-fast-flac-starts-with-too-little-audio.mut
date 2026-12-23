@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A fast FLAC starts with only a second and a half of audio in reserve.
+
+history:
+  A 1.5 s interruption in delivery produced 0.44 s of silence on a
+  3.57 Mbit/s broadcast in Qt. A 2.5 s lead covered the interruption.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+              return FLAC_AUDIO_SEC - length / rate
+
+replace:
+              return max(0.0, LEAD_SEC - length / rate)
+
+expect:
+  Killed by tests/test_relayserve.py::test_a_fast_flac_stream_waits_for_playable_seconds.

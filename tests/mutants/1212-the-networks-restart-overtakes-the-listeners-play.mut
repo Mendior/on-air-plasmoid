@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave the network's restart waiting when the listener presses Play.
+
+history:
+  The network came back and the listener pressed Play inside the three seconds the restart
+  waits. The restart ran over the press while the playlist was still being unwrapped, and
+  started the station as muted as it had been left.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  healRetryTimer.stop();
+                  netResumeTimer.stop();
+                  root._healRetryAttempts = 0;
+
+replace:
+                  healRetryTimer.stop();
+                  root._healRetryAttempts = 0;
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_the_listeners_play_is_not_overtaken_by_the_networks_restart).

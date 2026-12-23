@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The answer for a list read for a recording called off starts the one asked
+  for after it.
+
+history:
+  REC, Stop, REC on another station: the slower first list answers into the
+  second recording's place and the capture runs on the station just left.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              if (!_recOpening || gen !== _recGen) return;
+
+replace:
+              if (!_recOpening) return;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_late_answer_for_a_recording_called_off_starts_nothing.

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Turning off local audio releases the suspend request while a receiver plays.
+history:
+  Starting status checks only after local sound stops costs the listener
+  the old request. PowerDevil took five seconds to apply its replacement.
+target:
+  package/contents/ui/main.qml
+find:
+  enabled: sleepControl.supported && sleepControl.preventSleep
+replace:
+  enabled: sleepControl.supported && sleepControl.preventSleep && !sleepControl.playing
+expect:
+  Killed by tests/test_playback_sleep.py::test_playback_sleep_uses_the_listener_and_confirmed_receivers.

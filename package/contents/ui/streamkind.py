@@ -31,11 +31,12 @@ listener's token. This helper removes the file once it has read it.
 import http.client
 import os
 import signal
-import ssl
 import sys
 import time
 import urllib.parse
 import urllib.request
+
+import stationtls
 
 # A first Ogg page with its codec header is under 100 bytes; an ID3 tag or an
 # error page shows itself in the first four.
@@ -183,7 +184,7 @@ def open_stream(url: str, seconds: float) -> http.client.HTTPResponse:
     host, not the dates. Raises OSError or http.client.HTTPException when the
     station cannot be read.
     """
-    ctx = ssl.create_default_context()
+    ctx = stationtls.context()
     ctx.verify_flags |= _NO_CHECK_TIME
     opener = urllib.request.build_opener(
         urllib.request.HTTPSHandler(context=ctx), _WebOnly()

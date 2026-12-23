@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Show the initial connection message again on each retry.
+history:
+  The footer was stuck on Connecting across two attempts to open the
+  same dead stream, even after the first connection had timed out.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+  return root._wantsPlaying && root._orderQuietSince > 0
+replace:
+  return root._wantsPlaying && false
+expect:
+  Killed by tests/test_connect_watchdog.py::test_connect_watchdog.
+  Line-neutral.

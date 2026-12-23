@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The episode-hits list keeps its content's height while hidden, so every hit
+  gets a row before the listener has asked for the episodes pane.
+
+history:
+  The same hidden-list trap as the downloads: 1000 hits in the model meant
+  1001 rows built over a pane nobody had opened.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                  Layout.fillHeight: true; implicitHeight: 0 // hidden like the downloads
+
+replace:
+                  Layout.fillHeight: true // hidden like the downloads
+
+expect:
+  Killed by tests/test_popup_list_rows.py::test_a_long_list_builds_rows_for_its_window.
+  Line-neutral.

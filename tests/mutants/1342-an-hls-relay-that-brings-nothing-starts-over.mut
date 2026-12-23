@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An HLS relay that brings nothing back goes through a start again.
+
+history:
+  A station that answered nobody got one writer after another, and a listener could be left with silence.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                      if ((waitingForTap || directOwed || hlsRelay || away) && _directOnFailure()) {
+
+replace:
+                      if ((waitingForTap || directOwed || away) && _directOnFailure()) {
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_an_hls_relay_that_brings_nothing_goes_direct.

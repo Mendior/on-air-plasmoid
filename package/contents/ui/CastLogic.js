@@ -254,6 +254,35 @@ function picture(episodeArt, albumArt, logo) {
     return "";
 }
 
+// The station the devices were given, found again after a save of the list.
+// station: { address, name } as they got it. before: the address to name map
+// of the list as it was, "" where several rows shared the address. saved: the
+// new list as written.
+// Contract: null when the station was never on that list or the new one
+// cannot be read; { gone: true, station } when its row was deleted; otherwise
+// { gone: false, station } with the row's address and name as they are now.
+// A row that is hidden, renamed or given a new address is still there. One
+// given a new name and a new address at once cannot be told from a deletion
+// with a new row beside it, and counts as gone.
+function carriedRow(station, before, saved) {
+    var at = station ? station.address : "";
+    if (!at || !before || before[at] === undefined) return null;
+    var rows;
+    try { rows = JSON.parse(saved); } catch (e) { return null; }
+    if (!Array.isArray(rows)) return null;
+    var here = rows.filter(function (r) { return r && r.hostname === at; });
+    var row = here.find(function (r) { return r.name === station.name; })
+        // Renamed: the address had one row, and has one.
+        || (here.length === 1 && before[at] !== "" ? here[0] : null)
+        // Moved: a heal leaves the old address in prev, a typed one is new to this name.
+        || rows.find(function (r) {
+            return !!r && r.name === station.name
+                && (r.prev === at || (before[r.hostname] !== r.name && before[r.hostname] !== ""));
+        });
+    if (!row) return { "gone": true, "station": station };
+    return { "gone": false, "station": { "address": row.hostname, "name": row.name } };
+}
+
 // The record as a new object of the same content; whatever is no record,
 // or holds something that is none, reads as empty there.
 function _copy(session) {

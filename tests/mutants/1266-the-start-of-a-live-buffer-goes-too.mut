@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The start of the file is taken off the disk with the rest.
+
+history:
+  The loudness reading and the broadcast's clock open the buffer from its
+  start while the station plays.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+  KEPT_START = 8 * 1024 * 1024
+
+replace:
+  KEPT_START = 0
+
+expect:
+  Killed by
+  tests/test_relayserve.py::test_a_station_nobody_can_wind_back_leaves_the_disk_as_it_is_heard.

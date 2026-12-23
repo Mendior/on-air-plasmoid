@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave the web results to move when a row joins the list above them.
+
+history:
+  With only web results in view, starring one added a saved row above and
+  moved every result down by a row.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+    var from = view.count > 0 && foot && view.contentY >= foot.y ? foot.y - view.contentY : NaN
+
+replace:
+    var from = NaN
+
+expect:
+  Killed by tests/test_list_keeps_place.py::test_a_change_keeps_the_list_where_it_was.

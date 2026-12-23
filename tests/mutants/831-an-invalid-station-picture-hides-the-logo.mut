@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stream that advertises a web page as its cover hides the station logo.
+history:
+  Changing the source inside the status binding left the picture in the
+  error state even after the logo loaded.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+                                      Qt.callLater(skipFailedCover, source.toString())
+replace:
+                                      skipFailedCover(source.toString())
+expect:
+  Killed by tests/test_cover_larger_fetch.py::test_a_failed_station_picture_yields_to_its_logo_without_a_binding_loop.

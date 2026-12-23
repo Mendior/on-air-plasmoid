@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The words of the behind-live pill never give way.
+
+history:
+  In a narrow popup the next pills and the step forward stood outside the page.
+
+target:
+  package/contents/ui/ShiftPill.qml
+
+find:
+          Layout.minimumWidth: Kirigami.Units.gridUnit * 4
+
+replace:
+          Layout.minimumWidth: implicitWidth
+
+expect:
+  Killed by tests/qml/tst_shiftpill.qml.

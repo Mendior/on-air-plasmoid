@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A Vorbis or Opus station at an address without an Ogg ending is played
+  straight from the station, even after its kind is known.
+
+history:
+  Each song on such a station is a new Ogg stream, and some stations start
+  its clock at zero. The player keeps to the old clock and stays silent
+  until the new one has caught up. Measured on 2026-12-22 over ten minutes:
+  Nightwave Plaza was silent for 178 seconds and TheRadio.CC for 79. Through
+  the relay, which cuts the songs apart, Nightwave Plaza was silent for none.
+
+target:
+  package/contents/ui/KindLogic.js
+
+find:
+      if (known === "ogg-flac" || known === "ogg" || (!known && TimeshiftLogic.radioParadiseTitleUrl(url)))
+
+replace:
+      if (known === "ogg-flac" || (!known && TimeshiftLogic.radioParadiseTitleUrl(url)))
+
+expect:
+  Killed by tests/qml/tst_kindlogic.qml::test_vorbis_and_opus_take_the_relay_once_known.
+  Line-neutral.

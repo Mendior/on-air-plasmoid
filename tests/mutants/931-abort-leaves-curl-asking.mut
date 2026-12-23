@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  abort() forgets the question but leaves curl running.
+history:
+  A caller that gives up must take the connection down with it.
+target:
+  package/contents/ui/HeaderAsk.qml
+find:
+          delete asker._waiting[job.cmd]
+          asker.disconnectSource(job.cmd)
+replace:
+          delete asker._waiting[job.cmd]
+expect:
+  Killed by tests/test_header_ask.py::test_abort_ends_the_question_once_and_closes_the_connection.

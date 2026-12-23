@@ -14,7 +14,7 @@ target:
   package/contents/ui/StandLogic.js
 
 find:
-  late = nowMs - m.tickAt > 2 * TICK_MS || nowMs < m.tickAt;
+  late = gap > 2 * TICK_MS || gap < 0;
 
 replace:
   late = false;

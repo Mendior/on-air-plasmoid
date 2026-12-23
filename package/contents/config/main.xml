@@ -18,7 +18,7 @@
       {"active":true,"hostname":"http://stream-uk1.radioparadise.com/aac-320","name":"Radio Paradise (320k)","uuid":"9617a958-0601-11e8-ae97-52543be04c81"},
       {"active":true,"hostname":"https://icecast.walmradio.com:8443/classic","name":"Classic Vinyl HD","uuid":"d1a54d2e-623e-4970-ab11-35f7b56c5ec3"},
       {"active":true,"hostname":"https://icecast.walmradio.com:8443/jazz","name":"Adroit Jazz Underground","uuid":"d963c52c-25a4-4813-ac29-eabed22fe5b6"},
-      {"active":true,"hostname":"https://icecast.walmradio.com:8443/christmas","name":"Christmas Vinyl HD","uuid":"b7da048a-bc9b-4493-afd8-172ff13c80e1"},
+      {"active":true,"hostname":"https://icecast.walmradio.com:8443/christmas","name":"Christmas Vinyl HD","uuid":"6675d9a2-382f-46c3-a894-ada62e688ddc"},
       {"active":true,"hostname":"https://icecast.walmradio.com:8443/walm","name":"WALM HD","uuid":"378a5ae3-5c52-4843-a6e8-90f0a627c70d"},
       {"active":true,"hostname":"https://ice5.somafm.com/beatblender-128-mp3","name":"SomaFM Beat Blender","uuid":"960eb232-0601-11e8-ae97-52543be04c81"},
       {"active":true,"hostname":"https://playerservices.streamtheworld.com/api/livestream-redirect/SAM03AAC226_SC.mp3","name":"#1980s Zoom","uuid":"5ba5ce07-cb82-46ef-874a-7c9613bf2abf"},
@@ -40,6 +40,10 @@
         </entry>
         <entry name="lastplay" type="bool">
             <default>true</default>
+        </entry>
+        <entry name="lastStation" type="String">
+            <label>The station played last (JSON: name and hostname)</label>
+            <default></default>
         </entry>
         <entry name="icon" type="String">
             <label>Main Icon</label>
@@ -147,6 +151,10 @@
             <label>Recent successful web searches, newest first (JSON array)</label>
             <default>[]</default>
         </entry>
+        <entry name="searchGenres" type="String">
+            <label>Genre chips from the directory's last answer (JSON array)</label>
+            <default>[]</default>
+        </entry>
         <entry name="syncEarSetAt" type="Double">
             <label>When the listener last moved the fine-tune slider (ms since epoch); its ten-minute window must survive a panel restart</label>
             <default>0</default>
@@ -183,9 +191,17 @@
             <label>Combined output master level the room was left at — the next enable's ramp ends here instead of at full passthrough. 0 means never set: the first enable then inherits the level the machine was already playing at, which is the whole point of not blasting a fresh install</label>
             <default>0</default>
         </entry>
+        <entry name="combineHeld" type="String">
+            <label>Speakers turned down when the combined output went away, so the room stayed as loud: which, from what and to what. Given back at the next switch on</label>
+            <default></default>
+        </entry>
         <entry name="combineWanted" type="bool">
             <label>The sync switch as the user left it — a login rebuilds the group instead of silently dropping it</label>
             <default>false</default>
+        </entry>
+        <entry name="stationFailures" type="String">
+            <label>Local dates of failed station checks by station digest</label>
+            <default>{}</default>
         </entry>
         <entry name="autoHeal" type="bool">
             <label>When a saved station's stream dies, look up its current address on radio-browser.info and follow it</label>
@@ -275,6 +291,10 @@
             <label>Report an anonymous listening click to radio-browser.info when a station starts playing — opt-in: anything leaving the machine is the user's call</label>
             <default>false</default>
         </entry>
+        <entry name="preventSleep" type="bool">
+            <label>Prevent automatic sleep during audio playback</label>
+            <default>false</default>
+        </entry>
         <entry name="downloadDir" type="String">
             <label>Download directory (empty = ~/Music/OnAir)</label>
             <default></default>
@@ -288,7 +308,7 @@
             <default>0</default>
         </entry>
         <entry name="followSystemAccent" type="bool">
-            <label>Use the system accent color instead of the built-in emerald theme</label>
+            <label>Use the system accent colour instead of the built-in emerald theme</label>
             <default>false</default>
         </entry>
         <entry name="pin" type="bool">
@@ -306,6 +326,10 @@
         <entry name="windowHeight" type="Int">
             <label>Height of the player's own window as the listener left it, in pixels (0 = the size the popup opens at)</label>
             <default>0</default>
+        </entry>
+        <entry name="simpleView" type="bool">
+            <label>Show Stations and Playing without changing the saved layout</label>
+            <default>false</default>
         </entry>
         <entry name="showMusicTab" type="bool">
             <label>Show the My Music tab</label>

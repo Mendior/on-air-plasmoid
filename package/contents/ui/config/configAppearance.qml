@@ -14,8 +14,10 @@ import org.kde.plasma.plasmoid
 import org.kde.kcmutils as KCM
 import org.kde.iconthemes as KIconThemes
 import Qt.labs.platform as Labs
+import ".." as OnAir
 import "../ColorLogic.js" as ColorLogic
 import "../PathLogic.js" as PathLogic
+import "../PodcastLogic.js" as PodcastLogic
 
 KCM.SimpleKCM {
     id: root
@@ -28,6 +30,7 @@ KCM.SimpleKCM {
     property alias cfg_albumArtEnabled: albumArtCheck.checked
     property alias cfg_blurBackdrop: blurCheck.checked
     property alias cfg_mprisEnabled: mprisCheck.checked
+    property alias cfg_preventSleep: preventSleepCheck.checked
     property alias cfg_autoBitrate: autoBitrateCheck.checked
     property alias cfg_autoHeal: autoHealCheck.checked
     property alias cfg_reportClicks: reportClicksCheck.checked
@@ -47,6 +50,7 @@ KCM.SimpleKCM {
     property alias cfg_saveOnBattery: batteryCheck.checked
     property alias cfg_aiHelperEnabled: aiCheck.checked
     property alias cfg_downloadDir: dirField.text
+    property alias cfg_simpleView: simpleViewCheck.checked
     property alias cfg_showMusicTab: musicTabCheck.checked
     property alias cfg_showPodcastsTab: podcastsTabCheck.checked
     property alias cfg_showTimersTab: timersTabCheck.checked
@@ -83,8 +87,49 @@ KCM.SimpleKCM {
         }
     }
 
+    // A folder that cannot be made or written to is said under the field right
+    // away, not by the first recording that fails. Asked once the typing
+    // pauses, because "/h" and "/ho" on the way to a home folder cannot be
+    // written either.
+    property bool folderRefused: false
+    property string _folderAsked: ""
+    property int _folderSeq: 0
+    function _checkFolder() {
+        const home = PathLogic.localPath(Labs.StandardPaths.writableLocation(Labs.StandardPaths.HomeLocation).toString())
+        _folderAsked = PathLogic.folderCheckCommand(PathLogic.absoluteDir(dirField.text, home),
+                                                    PodcastLogic.shQuote, ++_folderSeq)
+        // An empty field means the default folder, which is not asked about.
+        if (_folderAsked === "") folderRefused = false
+        else folderShell.connectSource(_folderAsked)
+    }
+    Timer {
+        id: folderPause
+        interval: 400
+        onTriggered: root._checkFolder()
+    }
+    OnAir.CommandRunner {
+        id: folderShell
+        onNewData: (source, data) => {
+            disconnectSource(source)
+            if (source === root._folderAsked) root.folderRefused = data["exit code"] === 1
+        }
+    }
 
-    Kirigami.FormLayout {
+
+    FittingForm {
+        QQC2.CheckBox {
+            id: simpleViewCheck
+            Kirigami.FormData.label: i18n("Layout:")
+            text: i18n("Simple view")
+        }
+        QQC2.Label {
+            text: i18n("Show only Stations and Playing. Turn this off to restore your usual layout.")
+            font: Kirigami.Theme.smallFont
+            opacity: 0.7
+            wrapMode: Text.WordWrap
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+        }
+
         Item {
             Kirigami.FormData.label: i18n("Colours")
             Kirigami.FormData.isSection: true
@@ -104,37 +149,35 @@ KCM.SimpleKCM {
         Item {
             Kirigami.FormData.label: i18n("Tabs")
             Kirigami.FormData.isSection: true
+            visible: !simpleViewCheck.checked
         }
 
-        // Asked for on GitHub: someone who only listens to their own
-        // stations wants that space back. Stations and Playing stay —
-        // they are the widget. Switching a tab off hides the page, never
-        // its contents: alarms still ring, downloads still arrive.
-        // Every tab can go now, including these two — a listener who only
-        // wants podcasts should not have to look at a stations page, and
-        // one who lives in the list does not need a Playing page. The one
-        // rule the switches cannot break lives in main.qml: the LAST
-        // remaining tab stays on screen whatever the config says, because
-        // a widget with nothing on it has no way back.
+        // The individual choices belong to the regular layout. Hide them
+        // while the player uses its two fixed tabs, keeping their values.
         QQC2.CheckBox {
             id: stationsTabCheck
+            visible: !simpleViewCheck.checked
             Kirigami.FormData.label: i18n("Show:")
             text: i18n("Stations")
         }
         QQC2.CheckBox {
             id: playingTabCheck
+            visible: !simpleViewCheck.checked
             text: i18n("Playing")
         }
         QQC2.CheckBox {
             id: musicTabCheck
+            visible: !simpleViewCheck.checked
             text: i18n("My Music")
         }
         QQC2.CheckBox {
             id: podcastsTabCheck
+            visible: !simpleViewCheck.checked
             text: i18n("Podcasts")
         }
         QQC2.CheckBox {
             id: timersTabCheck
+            visible: !simpleViewCheck.checked
             text: i18n("Timers")
         }
 
@@ -151,24 +194,29 @@ KCM.SimpleKCM {
         // widget changes unless they ask.
         QQC2.CheckBox {
             id: searchRowCheck
+            visible: !simpleViewCheck.checked
             Kirigami.FormData.label: i18n("Show:")
             text: i18n("Search field")
         }
         QQC2.CheckBox {
             id: discoveryRowCheck
+            visible: !simpleViewCheck.checked
             text: i18n("Discovery row (Trending, country, genres)")
         }
         QQC2.CheckBox {
             id: extraDirectoryCheck
+            visible: !simpleViewCheck.checked
             text: i18n("Show additional station directories")
             checked: true
         }
         QQC2.CheckBox {
             id: liveSongCheck
+            visible: !simpleViewCheck.checked
             text: i18n("Search for a song on the radio")
         }
         QQC2.CheckBox {
             id: reorderCheck
+            visible: !simpleViewCheck.checked
             text: i18n("Reorder and remove controls on each row")
         }
         QQC2.CheckBox {
@@ -193,6 +241,7 @@ KCM.SimpleKCM {
         }
         QQC2.CheckBox {
             id: rememberTabCheck
+            visible: !simpleViewCheck.checked
             Kirigami.FormData.label: i18n("On opening:")
             text: i18n("Return to the tab I was last on")
         }
@@ -204,6 +253,7 @@ KCM.SimpleKCM {
 
         QQC2.Button {
             Kirigami.FormData.label: i18n("Everything back:")
+            visible: !simpleViewCheck.checked
             icon.name: "edit-undo"
             text: i18n("Show all of it again")
             // The way out of a widget somebody switched down to nothing —
@@ -227,12 +277,15 @@ KCM.SimpleKCM {
             Kirigami.FormData.isSection: true
         }
 
-        RowLayout {
+        Flow {
             Kirigami.FormData.label: i18n("Panel icon:")
+            Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
 
             QQC2.Button {
                 id: iconButton
+                // The icon may be a picture from the disk, and then its whole path stands here
+                width: Math.min(implicitWidth, parent.width)
                 icon.name: root.cfg_icon
                 text: root.cfg_icon
                 onClicked: iconPicker.open()
@@ -288,8 +341,9 @@ KCM.SimpleKCM {
             enabled: panelTrackCheck.checked
             spacing: Kirigami.Units.smallSpacing
 
-            QQC2.SpinBox {
+            OnAir.NumberBox {
                 id: panelTextWidthSpin
+                Accessible.name: i18n("Maximum text width")
                 from: 4
                 to: 40
             }
@@ -313,11 +367,14 @@ KCM.SimpleKCM {
 
             QQC2.Slider {
                 id: volumeSlider
+                Accessible.name: i18n("Default volume")
                 Layout.fillWidth: true
                 from: 0
                 to: 100
                 stepSize: 1
                 snapMode: QQC2.Slider.SnapAlways
+                // A tick for every step says nothing. Same way as on the seek bar.
+                Component.onCompleted: if (background && "activeControl" in background) background["activeControl"] = ""
             }
             QQC2.Label {
                 text: Math.round(volumeSlider.value) + "%"
@@ -331,9 +388,10 @@ KCM.SimpleKCM {
             text: i18n("Fade volume when changing stations")
         }
 
-        QQC2.SpinBox {
+        OnAir.NumberBox {
             id: fadeDurationSpin
             Kirigami.FormData.label: i18n("Fade duration (ms):")
+            Accessible.name: i18n("Fade duration (ms)")
             from: 0
             to: 2000
             stepSize: 50
@@ -402,8 +460,8 @@ KCM.SimpleKCM {
 
         QQC2.CheckBox {
             id: accentCheck
-            Kirigami.FormData.label: i18n("Accent color:")
-            text: i18n("Follow the system accent color instead of the built-in emerald")
+            Kirigami.FormData.label: i18n("Accent colour:")
+            text: i18n("Follow the system accent colour instead of the built-in emerald")
             // The Accent list's second answer as a box of its own, from
             // before there was a list. It shows and writes what the list does.
             checked: root._accent === 1
@@ -477,6 +535,18 @@ KCM.SimpleKCM {
                 return PathLogic.shownDir(PathLogic.defaultDir(music, home + "/Music"), home)
             }
             Layout.fillWidth: true
+            onTextChanged: {
+                root._folderAsked = ""
+                folderPause.restart()
+            }
+        }
+        QQC2.Label {
+            visible: root.folderRefused
+            text: i18n("Recordings and downloads cannot be saved in this folder.")
+            font: Kirigami.Theme.smallFont
+            color: ColorLogic.readable(Kirigami.Theme.negativeTextColor, Kirigami.Theme.backgroundColor, "")
+            wrapMode: Text.WordWrap
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 22
         }
 
         QQC2.CheckBox {
@@ -494,12 +564,32 @@ KCM.SimpleKCM {
             Kirigami.FormData.isSection: true
         }
 
+        QQC2.CheckBox {
+            id: preventSleepCheck
+            text: i18n("Keep the computer awake during playback")
+            enabled: sleepControl.supported
+            Accessible.description: enabled ? i18n("The screen can still lock.") : sleepRequirement.text
+            QQC2.ToolTip.visible: hovered
+            QQC2.ToolTip.text: Accessible.description
+            OnAir.PlaybackSleepControl { id: sleepControl }
+        }
+
+        QQC2.Label {
+            id: sleepRequirement
+            visible: !sleepControl.supported
+            text: i18n("Requires KDE Frameworks 6.23 or later.")
+            font: Kirigami.Theme.smallFont
+            wrapMode: Text.WordWrap
+            Layout.maximumWidth: Kirigami.Units.gridUnit * 24
+        }
+
         ColumnLayout {
-            Kirigami.FormData.label: i18n("Marquee speed:")
+            Kirigami.FormData.label: i18n("Scrolling text speed:")
             Kirigami.FormData.buddyFor: slider
 
             QQC2.Slider {
                 id: slider
+                Accessible.name: i18n("Scrolling text speed")
                 property double speedFactor
                 Layout.fillWidth: true
                 from: -1.5
@@ -510,6 +600,8 @@ KCM.SimpleKCM {
                 onMoved: {
                     speedFactor = 1.0 / Math.pow(2, value)
                 }
+                // Thirteen steps, the same bare groove.
+                Component.onCompleted: if (background && "activeControl" in background) background["activeControl"] = ""
             }
 
             RowLayout {

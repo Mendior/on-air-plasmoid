@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A logo answer is handed to a settings page that has closed.
+
+history:
+  Leaving the Stations page during "Fetch missing logos" logged "Cannot read
+  property 'headers' of null", once for every station being asked about.
+
+target:
+  package/contents/ui/LogoHunt.qml
+
+find:
+          Qt.callLater(function() { if (hunt) run(); });
+
+replace:
+          Qt.callLater(function() { run(); });
+
+expect:
+  Killed by tests/qml/tst_pageclose.qml::test_an_answer_handed_over_after_the_page_closed_is_dropped.

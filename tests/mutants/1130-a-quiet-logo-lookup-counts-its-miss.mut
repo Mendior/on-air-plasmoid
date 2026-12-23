@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The lookup after OK reports a logo it did not find.
+
+history:
+  Adding a station without a logo ended in "Logo fetch complete: 0 / 1", a
+  count nobody had asked for and nothing could be done about.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+                  _logoAfterOk = true;
+
+replace:
+                  _logoAfterOk = false;
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_enter_adds_the_station_and_keeps_it_in_view_and_selected.

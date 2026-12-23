@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A "<" with a blank after it still starts a tag in the tooltip.
+
+history:
+  Qt's reader of styled text steps over blanks and line breaks after "<", so
+  guarding only the "<" that a letter follows leaves some tags standing.
+
+target:
+  package/contents/ui/NameGuard.js
+
+find:
+      return String(s).replace(/</g, "<\u200b");
+
+replace:
+      return String(s).replace(/<(?=[A-Za-z\/!])/g, "<\u200b");
+
+expect:
+  Killed by tests/qml/tst_nameguard.qml::test_a_tip_line_keeps_its_look_and_opens_no_tag
+  and tests/test_panel_tooltip.py::test_the_tip_shows_a_name_as_it_is_written.

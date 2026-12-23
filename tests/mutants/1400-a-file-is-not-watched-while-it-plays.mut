@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A file's position is not watched while it plays.
+
+history:
+  A seek leaves the player Loaded for the rest of the file. Nothing looked at
+  the position then, so the footer said "Connecting…" under an episode that
+  was playing.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+          running: root.faceShown && isPlaying() && !root._casting
+
+replace:
+          running: root.faceShown && isPlaying() && !fullRepresentation._localPlayback && !root._casting
+
+expect:
+  Killed by tests/test_stream_footer.py::test_loaded_live_stream_in_the_open_footer.
+  Line-neutral.

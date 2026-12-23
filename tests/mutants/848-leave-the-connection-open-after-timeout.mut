@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Stop the player without cancelling a pending connection.
+history:
+  Stopping Qt during loading left the source open. A late error from
+  that request could start another round of recovery.
+target:
+  package/contents/ui/main.qml
+find:
+  if (loadingUrl) { playMusic.source = "";
+replace:
+  if (loadingUrl) { playMusic.stop();
+expect:
+  Killed by tests/test_connect_watchdog.py::test_connect_watchdog.
+  Line-neutral.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A show whose answer cannot be handled leaves the refresh flag up, and no
+  later refresh runs.
+
+history:
+  Anything thrown between the answer and the next request ended the chain
+  there, and the shows waited until the widget was restarted.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+                  try { read(feed); } catch (error) { failed(error); }
+
+replace:
+                  read(feed);
+
+expect:
+  Killed by
+  tests/qml/tst_podcastengine.qml::test_an_answer_that_cannot_be_handled_does_not_hold_up_the_refresh.

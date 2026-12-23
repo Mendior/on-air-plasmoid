@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The Playing page saves the previous stream with the next station's directory ID.
+
+history:
+  While a new playlist was still opening, the old station and its stream
+  remained on the Playing page. Pressing its star saved that stream with the
+  country and directory ID of the station still waiting for its address.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          root._previewSaveUrl = "";
+
+replace:
+          // Keep the previous stream available to the star.
+
+expect:
+  Killed by test_playback_routes in test_starring_a_preview_while_its_playlist_opens.

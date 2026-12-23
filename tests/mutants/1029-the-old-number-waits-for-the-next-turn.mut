@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Leave the old number unselected until the click is over.
+history:
+  A digit that arrives with the click then lands beside the old number.
+target:
+  package/contents/ui/NumberBox.qml
+find:
+  box._selectNumber(shown)
+              // Again
+replace:
+  // Again
+expect:
+  Killed by tests/test_minute_fields.py.

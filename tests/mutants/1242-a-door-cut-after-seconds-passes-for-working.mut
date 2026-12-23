@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only a door that fails at once counts as failed.
+
+history:
+  A door that closed the line after two seconds gave a programme three
+  files of two seconds each, a wait between them.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+      return !!failedFast || (_counts(heardSec) && heardSec < DOOR_MIN_SEC)
+
+replace:
+      return !!failedFast
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_what_counts_as_a_failed_door and
+  tests/qml/tst_recordingengine.qml::test_a_door_that_failed_hands_over_at_once_and_without_a_word.
+  Line-neutral.

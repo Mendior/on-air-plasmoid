@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The page saves the list as far as it has filled in.
+
+history:
+  An edit made while a long list fills in would save only the rows already
+  there, and Apply would drop the rest of the stations.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+      function getServersArray() {
+          stationFill.finish();
+
+replace:
+      function getServersArray() {
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_an_edit_while_the_list_fills_saves_every_station.

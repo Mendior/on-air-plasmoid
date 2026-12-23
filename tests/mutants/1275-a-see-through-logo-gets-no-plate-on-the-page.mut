@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The plate behind a logo that cannot be read is never drawn.
+
+history:
+  A see-through white logo on the light theme and a black one on the dark
+  were all but invisible on the Playing page.
+
+target:
+  package/contents/ui/LogoFrame.qml
+
+find:
+          visible: ink.plate !== ""
+
+replace:
+          visible: false
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_see_through_logo_can_be_read_on_what_stands_behind_it.
+  Line-neutral.

@@ -247,15 +247,20 @@ function sinkDead(model) {
 
 // Verdicts land by url and not by index: probes race against relevance
 // moves, "Show more" pages and the star's remove.
-// Contract: markAlive(model, known) gives the first row with each known[i].url
-//   the verdict known[i].v, and only then sinks the dead, once, so several dead
+// Contract: markAlive(model, known, previewUuid) gives the first matching row
+//   at each known[i].url the verdict known[i].v. A preview with a directory
+//   ID can only mark that station. Then the dead sink once, so several dead
 //   rows marked together keep the order they stood in. A url the list no
 //   longer shows is passed over. No model or no list does nothing.
-function markAlive(model, known) {
+function markAlive(model, known, previewUuid) {
     if (!model || typeof model.get !== "function" || !Array.isArray(known)) return;
     // Nothing moves until every mark is in, so a row's index holds that long.
     var at = Object.create(null);
-    for (var i = model.count - 1; i >= 0; i--) at["u:" + model.get(i).url] = i;
+    const id = stationUuidKey(previewUuid);
+    for (var i = model.count - 1; i >= 0; i--) {
+        const item = model.get(i);
+        if (!id || stationUuidKey(item.rbUuid) === id) at["u:" + item.url] = i;
+    }
     var dead = false;
     for (var k = 0; k < known.length; k++) {
         var mark = known[k];
@@ -295,6 +300,15 @@ function scopedQuery(q, resolve) {
         if (cc !== "") return { text: text, cc: cc, country: bare }
     }
     return null
+}
+
+// Whether a word too short for the directory to be asked by itself goes out
+// all the same: one the listener pressed Enter on, or two characters of
+// Chinese, Japanese or Korean writing, which make a whole word there (東京,
+// 서울) and which stations are named by. An empty field is no word.
+var CJK = /[\u1100-\u11ff\u3040-\u30ff\u3100-\u318f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f]|[\ud840-\ud8bf][\udc00-\udfff]/g;
+function shortWordGoes(q, entered) {
+    return q !== "" && (entered === true || (String(q).match(CJK) || []).length >= 2);
 }
 
 // A decade the way a listener types it, as the fragment the directory's tag
@@ -344,6 +358,31 @@ function isChipGenre(name) {
     return CHIP_GENRES[String(name || "")] === true;
 }
 
+// The rail's genre chips out of the directory's tag list: the eight biggest
+// that are genres, not a word a handful of stations tagged themselves with.
+function topGenres(text) {
+    var out = [];
+    try {
+        var tags = JSON.parse(text) || [];
+        for (var i = 0; i < tags.length && out.length < 8; i++) {
+            var t = tags[i] || {};
+            var name = String(t.name || "").toLowerCase().replace(/\s+/g, " ").trim();
+            if (isChipGenre(name) && (t.stationcount || 0) >= 100 && out.indexOf(name) === -1)
+                out.push(name);
+        }
+    } catch (e) { console.log("[ARP] tags: " + e); }
+    return out;
+}
+
+// Last time's chips, as the config kept them.
+function savedGenres(text) {
+    try {
+        var list = JSON.parse(text || "[]");
+        return Array.isArray(list)
+            ? list.filter(function(n) { return typeof n === "string" && isChipGenre(n); }).slice(0, 8) : [];
+    } catch (e) { return []; }
+}
+
 // Genre words a listener types, in the spelling the directory's tags use
 // (its 260 biggest tags, read on 2026-09-21, minus everything that is a
 // place, a company or Spanish for "music"). Longest phrase wins, so
@@ -379,6 +418,28 @@ var GENRES = (function() {
 // is a name: "virgin radio uk", "classic fm uk", "radio 80".
 var NAME_WORDS = { "radio": 1, "fm": 1, "am": 1, "station": 1, "the": 1,
                    "live": 1, "tv": 1, "web": 1, "online": 1 };
+
+// A search the listener can edit before choosing a replacement. Prefer a
+// specific genre, then a known tag, then a country or a short station name.
+function similarQuery(name, tags, country) {
+    const text = String(name || "").trim();
+    const clean = /(?:[/@?=:#]|\w\.\w)/.test(text) ? "" : text;
+    const parts = clean.replace(/[,|()[\]–—]+/g, " ").trim().split(/\s+/);
+    const tokens = parts.map(fold);
+    for (let n = 3; n > 0; --n) {
+        for (let i = 0; i + n <= tokens.length; ++i) {
+            const term = tokens.slice(i, i + n).join(" ");
+            if (GENRES[term]) return term;
+        }
+    }
+    for (const tag of String(tags || "").split(",")) {
+        if (GENRES[fold(tag)]) return fold(tag);
+    }
+    const place = String(country || "").trim();
+    if (/^[a-zA-Z\u00c0-\u024f][a-zA-Z\u00c0-\u024f .'-]{1,60}$/.test(place)) return place;
+    const brand = parts.filter((word, i) => !NAME_WORDS[tokens[i]] && !/^(?:mp3|flac|aac|ogg|opus|\d+k)$/i.test(word)).join(" ");
+    return brand.length >= 3 ? brand.substring(0, 60) : "";
+}
 
 // "rock 80 uk" — a wish spelled as facets, no "in" between them. Every word
 // has to be accounted for: a country the resolver knows (one at most), a
@@ -868,15 +929,46 @@ var _ART_JUNK = /karaoke|tribute|made popular by|in the style of|originally perf
 // tatum" contains that. The class is spelled out rather than \w, which in
 // V4 is ASCII and would wipe a Cyrillic name. A name of punctuation alone
 // comes back as fold() has it, so "!!!" never turns into no artist. fold()
-// itself stays as it is: the station search matches on it.
+// itself stays as it is: the station search matches on it. A mark that
+// stands where a letter belongs is read as that letter (artLetters).
 // Contract: artFold("Guns N` Roses") = "guns n roses"; artFold("Florence +
 //   The Machine") = artFold("Florence and the Machine"); artFold("Кино") =
-//   "кино"; artFold("!!!") = "!!!"; artFold(null) = "".
+//   "кино"; artFold("P!nk") = "pink"; artFold("!!!") = "!!!";
+//   artFold(null) = "".
 function artFold(s) {
-    var f = artSpelling(s)
+    var f = _artBare(artLetters(s));
+    return f === "" ? fold(s) : f;
+}
+
+// artSpelling with the punctuation gone, which was the whole of artFold while
+// every mark was dropped. A name is still met this way as well, so a station
+// that writes "PNK" keeps finding "P!nk".
+function _artBare(s) {
+    return artSpelling(s)
         .replace(/[!-+\--\/:-@\[-`{-~\u00a1-\u00bf\u2010-\u205e]/g, "")
         .replace(/\s+/g, " ").trim();
-    return f === "" ? fold(s) : f;
+}
+
+// A mark standing in for a letter reads as that letter: "P!nk" is Pink,
+// "Ke$ha" Kesha, "A$AP" ASAP. A "!" needs a letter on both sides, so "Help!"
+// and "Panic! at the Disco" keep their punctuation, and a small letter before
+// it with a capital after it is two words run together ("Hey!Say!JUMP"). A
+// "$" needs a letter beside it, so a price stays a price. Measured on HitMix:
+// "Pink - U + Ur Hand" stayed without a cover, filed under "P!nk".
+// Contract: artLetters("P!NK") = "PiNK"; artLetters("Bada$$") = "Badass";
+//   artLetters("Help!") = "Help!"; artLetters("$5") = "$5";
+//   artLetters(null) = "".
+var _ROMAN = "A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f";
+var _IS_ROMAN = new RegExp("[" + _ROMAN + "]");
+var _BANG_INSIDE = new RegExp("([" + _ROMAN + "])!(?=([" + _ROMAN + "]))", "g");
+function artLetters(s) {
+    return String(s === undefined || s === null ? "" : s)
+        .replace(_BANG_INSIDE, function(all, before, after) {
+            return before !== before.toUpperCase() && after !== after.toLowerCase() ? all : before + "i";
+        })
+        .replace(/\$+/g, function(run, at, whole) {
+            return _IS_ROMAN.test(whole.charAt(at - 1) + whole.charAt(at + run.length)) ? run.replace(/\$/g, "s") : run;
+        });
 }
 
 // The first half of artFold on its own: fold(), every apostrophe and
@@ -896,13 +988,16 @@ function artSpelling(s) {
 // POPS ORCHESTRA" for Klassik Radio and "NANCY & SIDOROV" for Nancy, both
 // let in by nameAkin's containment. The art fold's punctuation drop stays
 // out of it: on the 77 recorded artist answers it would also have taken
-// "EL–P" for ELP and "AURA..." for the trance act Aura.
+// "EL–P" for ELP and "AURA..." for the trance act Aura. A mark standing for
+// a letter is that letter here too (artLetters), beside the name as written.
 // Contract: artPhotoTakes("Love & Fate", "Love") = false;
 //   artPhotoTakes("Guns N` Roses", "Guns N' Roses") = true;
+//   artPhotoTakes("Pink", "P!nk") = true;
 //   artPhotoTakes("ELP", "EL–P") = false; artPhotoTakes("", "") = false.
 function artPhotoTakes(wantName, gotName) {
     var want = artSpelling(wantName);
-    return want !== "" && want === artSpelling(gotName);
+    if (want === "") return false;
+    return want === artSpelling(gotName) || artSpelling(artLetters(wantName)) === artSpelling(artLetters(gotName));
 }
 
 // A title without its bracketed tail: "(Radio Edit)", "[Remastered 2021]".
@@ -947,6 +1042,10 @@ function artArtistScore(wantArtist, gotArtist) {
     var wa = artFold(wantArtist), ga = artFold(gotArtist);
     if (wa === "" || ga === "") return 0;
     if (wa.replace(/ /g, "") === ga.replace(/ /g, "")) return 2;
+    // With every mark dropped as well: "Panic!at the Disco" has its "!" read
+    // as a letter, and it is still the band the spaced spelling names.
+    var bare = _artBare(wantArtist).replace(/ /g, "");
+    if (bare !== "" && bare === _artBare(gotArtist).replace(/ /g, "")) return 2;
     var run = _wordRun(_creditWords(wantArtist), _creditWords(gotArtist));
     if (run === 2) return 2;
     if (ga.length >= 2 && artInitials(wantArtist) === ga) return 2;
@@ -956,14 +1055,17 @@ function artArtistScore(wantArtist, gotArtist) {
 
 var _JOINS = { ",": true, "and": true, "feat": true, "ft": true, "featuring": true, "with": true, "vs": true, "x": true };
 var _EARTH_WIND_FIRE = /^earth,? wind and fire$/;
+// "and" as Estonian, German, Swedish, Norwegian, French and Spanish write it.
+var _AND = { "ja": true, "und": true, "och": true, "og": true, "et": true, "y": true };
 
 // Whether two words of two credits are one word. Any two that join
 // performers are: a station's "feat." is a catalogue's "&", and a slash in
 // one list is a comma in the other. A station's "Merlyn Uusküla feat. Ice
 // Dog M" met iTunes' "Merlyn Uusküla & Ice Dog M" as a stranger, and the
 // sleeve went to the next row, another song filed under her name alone.
+// A word with a mark for a letter is met by either of its spellings.
 function _sameWord(x, y) {
-    return x.w === y.w || (_joins(x.w) && _joins(y.w));
+    return x.w === y.w || x.bare === y.bare || (_joins(x.w) && _joins(y.w));
 }
 
 function _joins(w) {
@@ -971,7 +1073,8 @@ function _joins(w) {
 }
 
 // Letters on both sides of a dot, a hyphen, an apostrophe or a "!" inside one
-// word, which the art fold then joins: "will.i.am", "t.A.T.u.", "P!nk".
+// word, which the art fold then joins: "will.i.am", "t.A.T.u.". A "!" or "$"
+// read as a letter (artLetters) joins nothing.
 var _LETTER = "0-9A-Za-z\u00c0-\u024f\u0370-\u03ff\u0400-\u04ff";
 var _JOINED = new RegExp("[" + _LETTER + "][.!$'\u2018\u2019\u2010-\u2015-][" + _LETTER + "]");
 
@@ -979,22 +1082,31 @@ var _JOINED = new RegExp("[" + _LETTER + "][.!$'\u2018\u2019\u2010-\u2015-][" + 
 // list: a comma, a semicolon, "×", "、" or a full-width ampersand is a word of
 // its own (a joining one), and so is a slash, which the fold would otherwise
 // drop and run two names together ("Santi/RUSSI"). A word the fold made by
-// joining letters across inner punctuation is marked. Measured on 2026-11-03
+// joining letters across inner punctuation is marked, and one whose mark was
+// read as a letter carries the old spelling too. Measured on 2026-11-03
 // against the recorded answers: kept on the words, "Pritam, Arijit Singh"
 // lost Pritam's records.
 function _creditWords(s) {
     var parts = String(s === undefined || s === null ? "" : s).split(/\s*([,;\/\u00d7\u3001\uff06\uff0c])\s*/), out = [];
+    var sign = function(w) { return { w: w, bare: w, joined: false, respelled: false }; };
     for (var i = 0; i < parts.length; i++) {
-        if (parts[i] === "/") { out.push({ w: "/", joined: false }); continue; }
-        if (/^[,;\u00d7\u3001\uff06\uff0c]$/.test(parts[i])) { out.push({ w: ",", joined: false }); continue; }
+        if (parts[i] === "/") { out.push(sign("/")); continue; }
+        if (/^[,;\u00d7\u3001\uff06\uff0c]$/.test(parts[i])) { out.push(sign(",")); continue; }
         var raw = parts[i].split(/\s+/);
         for (var r = 0; r < raw.length; r++) {
             var f = artFold(raw[r]);
             if (f === "") continue;
-            var ws = f.split(" "), joined = ws.length === 1 && _JOINED.test(raw[r]);
-            for (var k = 0; k < ws.length; k++) out.push({ w: ws[k], joined: joined });
+            var read = artLetters(raw[r]), bare = _artBare(raw[r]).split(" ");
+            var ws = f.split(" "), joined = ws.length === 1 && _JOINED.test(read);
+            for (var k = 0; k < ws.length; k++)
+                out.push({ w: ws[k], bare: bare[k] || ws[k], joined: joined, respelled: read !== raw[r] });
         }
     }
+    // "Kalle Kukk ja Astra" is "Kalle Kukk & Astra": the word joins where a
+    // name stands on each side. At an edge it is the artist's own: Ja Rule.
+    var isName = function(x) { return !_joins(x.w) && _AND[x.w] !== true; };
+    for (var n = 1; n + 1 < out.length; n++)
+        if (_AND[out[n].w] === true && isName(out[n - 1]) && isName(out[n + 1])) out[n].w = "and";
     return out;
 }
 
@@ -1008,7 +1120,9 @@ function _creditWords(s) {
 // followed by nothing or by a word that joins performers ("AC/DC" is a name,
 // not AC and company), and is never a part. A word the fold joined meeting a
 // plain one counts like a short name: the "william" of will.i.am is no
-// William Orbit, and the "tatu" of t.A.T.u. no Tatu Kantomaa.
+// William Orbit, and the "tatu" of t.A.T.u. no Tatu Kantomaa. A word read
+// from a mark is a performer like any other but no part of a longer name
+// when the other side wrote it out: "P!nk" is no Pink Floyd.
 function _wordRun(a, b) {
     var letters = function(ws) {
         return ws.filter(function(x) { return x.w !== "," && x.w !== "/"; })
@@ -1019,16 +1133,17 @@ function _wordRun(a, b) {
     var ends = function(k) { return k < 0 || k >= l.length || _joins(l[k].w); };
     var part = 0;
     for (var i = 0; i + s.length <= l.length; i++) {
-        var j = 0, mixed = false;
+        var j = 0, mixed = false, respelled = false;
         while (j < s.length && _sameWord(l[i + j], s[j])) {
             if (l[i + j].joined !== s[j].joined) mixed = true;
+            if (l[i + j].respelled !== s[j].respelled) respelled = true;
             j++;
         }
         if (j < s.length) continue;
         if (i === 0 && (s.length === l.length || _JOINS[l[s.length].w] === true)) return 2;
         if (mixed || letters(s) < 4) continue;
         if (ends(i > 0 && l[i - 1].w === "the" ? i - 2 : i - 1) && ends(i + s.length)) return 2;
-        part = 1;
+        if (!respelled) part = 1;
     }
     return part;
 }
@@ -1129,14 +1244,14 @@ function artPickEither(wantArtist, wantTitle, cands) {
 //   Me, Anne Loho / Hinges Prii]) = 1; artPickByArtist("Anne Loho", [Anne
 //   Loo / Perfect Rainy Day]) = -1; artPickByArtist("", rows) = -1.
 function artPickByArtist(wantArtist, cands) {
-    var want = artFold(wantArtist);
+    var want = artFold(wantArtist), bare = _artBare(wantArtist);
     if (want === "" || !cands) return -1;
     for (var i = 0; i < cands.length; i++) {
         var c = cands[i] || {};
         if (!c.art) continue;
         if (_ART_JUNK.test(String(c.title || "")) || _ART_JUNK.test(String(c.artist || "")))
             continue;
-        if (artFold(c.artist) === want) return i;
+        if (artFold(c.artist) === want || (bare !== "" && _artBare(c.artist) === bare)) return i;
     }
     return -1;
 }
@@ -1637,6 +1752,58 @@ function urlKey(url) {
     return host + path + m[4];
 }
 
+// Imported UUIDs may spell their hex digits in capitals. Keep any other ID as written.
+function stationUuidKey(value) {
+    const id = typeof value === "string" ? value.trim() : "";
+    return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id.toLowerCase() : id;
+}
+
+// Session-only click, vote and lookup state. A stream can carry several records.
+function directoryKey(station) {
+    if (!station) return "";
+    const id = stationUuidKey(station.uuid);
+    if (id) return "id:" + id;
+    return station.hostname ? JSON.stringify([station.hostname, station.name]) : "";
+}
+
+// Radio Browser matches name fragments. Prefer the actual name and decline
+// an ambiguous answer rather than giving a vote to the first result.
+function directoryUuid(results, station) {
+    if (!Array.isArray(results)) return "";
+    const mount = urlKey(station.hostname);
+    const name = fold(station.name);
+    const matches = results.filter(row => stationUuidKey(row?.stationuuid)
+        && urlKey(row.url_resolved || row.url) === mount);
+    const exact = matches.filter(row => fold(row.name) === name);
+    const choices = exact.length ? exact : matches;
+    return choices.length === 1 ? choices[0].stationuuid : "";
+}
+
+// Two catalogues can list the same station under http and https. On a
+// shared mount, two different IDs *and* names identify separate stations.
+// A held result carries only its ID once the listener has saved it.
+function sameMountStation(id, name, otherId, otherName) {
+    if (!id || !otherId || id === otherId) return true;
+    const key = fold(rowName(name));
+    return key !== "" && key === fold(rowName(otherName));
+}
+
+// Register both addresses together. A playlist may be resolved on one
+// page and arrive as just the wrapper on another.
+function firstStationResult(seen, url, rawUrl, uuid, name) {
+    const keys = [urlKey(url)];
+    const raw = urlKey(rawUrl);
+    if (raw && raw !== keys[0]) keys.push(raw);
+    const id = stationUuidKey(uuid);
+    for (const key of keys)
+        if (seen[key]?.some(row => sameMountStation(id, name, row.id, row.name))) return false;
+    for (const key of keys) {
+        if (!seen[key]) seen[key] = [];
+        seen[key].push({ id: id, name: name });
+    }
+    return true;
+}
+
 // Whether a directory row is a station the list already holds. The popup
 // compared the saved address with the row's, and the directory moves a
 // record between a broadcaster's servers: measured 2026-11-10 on the twenty
@@ -1644,21 +1811,23 @@ function urlKey(url) {
 // selves, Groove Salad saved at ice3.somafm.com and listed at ice2 under the
 // same uuid, and a star then saved the twin.
 // Contract: the first saved row with the directory UUID wins. Without a UUID
-//   match, take the first hostname or prev matching url_resolved or url by
-//   urlKey, or -1 for none. An empty address or an empty uuid matches
+//   match, take the first compatible row sharing a current or previous
+//   address, or -1 for none. An empty address or an empty uuid matches
 //   nothing. No list, no row and rows that are no objects answer -1.
 function knownStationAt(savedRows, row) {
     if (!Array.isArray(savedRows) || row === null || typeof row !== "object") return -1;
     var text = function(v) { return typeof v === "string" ? v.trim() : ""; };
-    var a = urlKey(text(row.url_resolved)), b = urlKey(text(row.url)), id = text(row.stationuuid);
+    var a = urlKey(text(row.url_resolved)), b = urlKey(text(row.url)), id = stationUuidKey(row.stationuuid);
     var firstAddress = -1;
     for (var i = 0; i < savedRows.length; i++) {
         var s = savedRows[i];
         if (s === null || typeof s !== "object") continue;
-        if (id !== "" && text(s.uuid) === id) return i;
+        const savedId = stationUuidKey(s.uuid);
+        if (id !== "" && savedId === id) return i;
         if (firstAddress !== -1) continue;
         var at = urlKey(text(s.hostname)), was = urlKey(text(s.prev));
         if ((at !== "" && (at === a || at === b)) || (was !== "" && (was === a || was === b))) {
+            if (!sameMountStation(id, row.name, savedId, s.name)) continue;
             if (id === "") return i;
             firstAddress = i;
         }

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A parked HLS station stays parked when the pause buffer is switched off.
+
+history:
+  With the buffer off a station offers Stop and Play goes live. A park left
+  standing would resume behind live from a buffer the listener switched off.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (!anew && timeshift.hlsRelay && timeshift.wantsHlsRelay(timeshift.streamUrl) && !root._tsPaused && (!timeshift.shifted || root.isPlaying())) return;
+
+replace:
+              if (!anew && timeshift.hlsRelay && timeshift.wantsHlsRelay(timeshift.streamUrl)) return;
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes, in test_hls_setting_keeps_the_active_station_and_honours_a_pause. Line-neutral.

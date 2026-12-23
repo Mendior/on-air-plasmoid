@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A trash can that is not shown takes the first press.
+
+history:
+  A button keeps the keyboard focus after it is hidden. A press it took
+  then would leave the next one to forget the speaker or delete the file.
+
+target:
+  package/contents/ui/ConfirmButton.qml
+
+find:
+              armed = visible
+
+replace:
+              armed = true
+
+expect:
+  Killed by tests/qml/tst_confirmbutton.qml::test_a_question_goes_with_its_button.

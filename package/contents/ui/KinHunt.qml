@@ -64,6 +64,11 @@ QtObject {
         _put(move.oldUrl, move, now + HealLogic.DEATH_PROOF_MS, now);
     }
 
+    // The backup started after the outage, so its cache can outlive the proof.
+    function forget(saved) {
+        _recent = _recent.filter(function(e) { return e.saved !== saved; });
+    }
+
     function reusable(url) {
         return /^https?:\/\//.test(url) && !/[?#@]/.test(url)
                && !HostGuard.isPrivateHost(HostGuard.hostOf(url)) && HealLogic.pleierTicketMount(url) === "";
@@ -105,7 +110,7 @@ QtObject {
         try {
             xhr = _request();
             xhr.open("GET", url);
-            xhr.setRequestHeader("User-Agent", "OnAir/2026.45");
+            xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
         } catch (e) {
             finish(0, "", "");
             return;
@@ -117,8 +122,9 @@ QtObject {
                 status = xhr.status;
                 try { ctype = xhr.getResponseHeader("Content-Type") || ""; } catch (e) { ctype = ""; }
                 // Not from in here: an abort inside this handler re-enters
-                // the dying reply and takes the shell down (Qt 6.11). A
-                // turn later it cuts the endless body just as well.
+                // the dying reply and takes the shell down (Qt 6.11). Abort
+                // ends only our side of a stream. The widget's question
+                // (HeaderAsk) has already ended at the headers.
                 Qt.callLater(function() { try { xhr.abort(); } catch (e) {} });
             } else if (xhr.readyState === xhr.DONE) {
                 // The address was judged before the request, but Qt follows

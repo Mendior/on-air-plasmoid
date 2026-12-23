@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The next start clears away files that a long writer still needs.
+
+history:
+  Six hours was longer than any writer ran until a stand-in got twelve. Its
+  stop reads the url and pid files, and without them it ran on for nobody.
+
+target:
+  package/contents/ui/TimeshiftLogic.js
+
+find:
+  -maxdepth 1 -type f -mmin +900 -delete
+
+replace:
+  -maxdepth 1 -type f -mmin +360 -delete
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_stand_in_writer_lasts_half_a_day.

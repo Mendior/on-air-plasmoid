@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The segmented reader takes eight seconds ahead and catches up at twice the clock.
+
+history:
+  That was the pause buffer's pace, and at RDS it lost 48 of 300 seconds.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  var READ_AHEAD = "-readrate_initial_burst 30 -readrate_catchup 100"
+
+replace:
+  var READ_AHEAD = "-readrate_initial_burst 8 -readrate_catchup 2"
+
+expect:
+  Killed by tests/test_hls_capture.py::test_nothing_is_lost_at_a_station_that_puts_its_list_out_in_bunches.

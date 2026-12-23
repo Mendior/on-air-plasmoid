@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A copy its container refuses is simply a failed recording.
+
+history:
+  A hand-added address and a wrong directory row carry no codec to be
+  warned by. ffmpeg refuses the container before the first byte, and a
+  scheduled programme met the same refusal at every retry until its window
+  closed.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              if (_recRetryRefused(stdout, stderr)) return true;
+
+replace:
+              if (false && _recRetryRefused(stdout, stderr)) return true;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_refused_container_is_tried_once_more_in_matroska
+  and tests/test_recording_containers.py. Line-neutral.

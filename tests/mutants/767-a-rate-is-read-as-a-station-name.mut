@@ -8,8 +8,8 @@ history:
 target:
   package/contents/ui/ReorderLogic.js
 find:
-      const typed = audio && audio.codec !== "" ? SearchLogic.fold(filterRaw) : ""
+      const typed = audio && audio.codec !== "" ? SearchLogic.fold(literal ? literal.text : filterRaw) : ""
 replace:
-      const typed = audio ? SearchLogic.fold(filterRaw) : ""
+      const typed = audio ? SearchLogic.fold(literal ? literal.text : filterRaw) : ""
 expect:
   Killed by tests/qml/tst_reorderlogic.qml::test_sound_words_outside_the_name_still_filter_by_sound.

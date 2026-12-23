@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The logo hunt reads a homepage without looking at it first.
+history:
+  The directory's homepage is sometimes the stream itself.
+target:
+  package/contents/ui/LogoHunt.qml
+find:
+          if (!hunt.headers || page === "") {
+replace:
+          if (true) {
+expect:
+  Killed by tests/test_header_ask.py::test_a_homepage_that_is_the_stream_is_let_go.

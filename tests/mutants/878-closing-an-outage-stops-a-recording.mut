@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Closing an outage stops a recording.
+history:
+  The recorder has its own connection and can still be capturing a live programme.
+target:
+  package/contents/ui/main.qml
+find:
+  if (recording && !_recScheduled && keepRecording !== true) recStop();
+replace:
+  if (recording && !_recScheduled && keepRecording !== false) recStop();
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads.

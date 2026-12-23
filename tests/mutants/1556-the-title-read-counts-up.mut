@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The title read, about every 5 s while a station plays, takes a new name each time.
+
+history:
+  Every engine on the panel keeps every command name it is handed, so a command
+  the widget repeats on its own takes its names from a ring.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  + root._icyUrlGen + " " + nextSeq("title") % 64;
+
+replace:
+  + root._icyUrlGen + " " + nextSeq();
+
+expect:
+  Killed by tests/test_periodic_names.py::test_repeated_commands_take_their_names_from_a_ring.

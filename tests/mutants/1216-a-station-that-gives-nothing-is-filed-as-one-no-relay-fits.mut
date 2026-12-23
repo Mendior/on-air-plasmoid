@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Take a writer that got nothing from the station for a stream that cannot be relayed.
+
+history:
+  A station answering 503 for a moment was told off the relay for ten minutes, under a
+  notice that the stream could not be relayed.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+                          && (waitingForTap || directOwed || _tapAwaited) && _directOnFailure()) return true;
+
+replace:
+                          && false) return true;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml
+  test_a_station_that_answers_nothing_goes_direct_without_a_word. Line-neutral.

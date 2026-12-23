@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Name and address together no longer decide, so of two rows with one address
+  the first is taken for the one that played.
+
+history:
+  Two saved channels can share a stream address (DoorLogic.logoKey).
+
+target:
+  package/contents/ui/TransportLogic.js
+
+find:
+          if (named && housed) return i;
+
+replace:
+          // the first by address, or by name
+
+expect:
+  Killed by tests/test_last_station.py::test_last_station, in
+  test_it_is_found_again_in_a_list_that_changed (its address under two names).

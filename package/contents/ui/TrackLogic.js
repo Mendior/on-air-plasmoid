@@ -11,6 +11,18 @@
 // and the liked-track key.
 .pragma library
 
+// A stream's title as it was meant: runs of blanks closed up, ends trimmed.
+// Contract: tidyTitle("  A  -  B ") = "A - B"; tidyTitle(undefined) = "".
+function tidyTitle(s) {
+    return String(s || "").replace(/\s+/g, " ").trim();
+}
+
+// Is a liked entry the song on air? One liked before titles were tidied still
+// carries the station's blanks.
+function sameSong(entry, artist, trackName) {
+    return tidyTitle(entry.trackName) === tidyTitle(trackName) && tidyTitle(entry.artist) === tidyTitle(artist);
+}
+
 // Fast local title cleanup for search queries: bracketed asides and
 // bitrate tags out, whitespace folded. Always available — the optional
 // AI cleanup falls back to this.
@@ -163,9 +175,33 @@ function _preClean(s, station) {
     var parts = t.split(/\s+[-–—]\s+/);
     var dropped = parts.length >= 3 && _namesStation(parts[0], station);
     if (dropped) parts = parts.slice(1);
-    if (parts.length >= 3 || dropped) t = `${parts[0]} - ${parts[1]}${_editionSuffix(parts, station)}`;
+    // text is what the cover is looked up by, shown is what the listener reads.
+    var shown = "";
+    if (parts.length >= 3 || dropped) {
+        var edition = _editionSuffix(parts, station);
+        t = `${parts[0]} - ${parts[1]}${edition}`;
+        shown = [t].concat(parts.slice(edition ? 3 : 2).filter(part => !_stationTag(part, station))).join(" - ");
+    }
     else if (parts.length === 2 && _TAGLINE.test(parts[1])) t = _byArtist(parts[0]) || t;
-    return { text: t, dropped: dropped };
+    return { text: t, dropped: dropped, shown: shown || t };
+}
+
+// A trailing field that is the station and no part of the song: its name,
+// with or without the word "radio", a web address, or a bitrate alone.
+function _stationTag(part, station) {
+    var said = _bare(part.replace(/\b\d{2,3}\s?kbps\b/gi, " "));
+    if (said === "" || _TAGLINE.test(part) || stationTalk(part, station) || _namesStation(part, station)) return true;
+    var name = normalizeQuery(station).split(/\s+[-–—]\s+/)[0];
+    return said === _bare(name.replace(/\b(?:radio|raadio|fm)\b/gi, " "));
+}
+
+// The line split for the song line. The cover lookup keeps two fields
+// (preCleanTrack); here only the station's own name and address leave.
+// Contract: songLine("A - B - C", "") = {artist: "A", title: "B - C"};
+//   songLine("A - B - Radio Edit", "") = {artist: "A", title: "B (Radio Edit)"};
+//   songLine("A - B - Elmar", "Raadio Elmar") = {artist: "A", title: "B"}.
+function songLine(s, station) {
+    return parseTrackString(_preClean(s, station).shown);
 }
 
 // Whether a leading segment is the station's own name (the rule is spelled
@@ -256,6 +292,30 @@ function stationTalk(line, station) {
     return said === _bare(name) || said === _bare(name.split(/\s+[-–—]\s+/)[0]);
 }
 
+// What a station's playout system sends between two records, dressed as one:
+// NRJ a file name ("nrjaudio_573035"), Radio Club 80 its sweepers under their
+// cart numbers ("01 SWEEPER BUSCANOS", "04 BG SWEEPERS"). Only a line without
+// an artist is judged. SWEEPER is radio's own word and counts wherever it
+// stands; JINGLE, SPOT and PROMO are in real song names too, so they need the
+// cart number or must stand alone. All of them in capitals, the way carts are
+// named. A numbered "JINGLE BELLS" is the carol, and a bare "BUSCANOS" has
+// nothing to tell it from a song: both stay.
+// Contract: stationFiller("", "nrjaudio_573035") = true; stationFiller("",
+//   "04 BG SWEEPERS") = true; stationFiller("", "Jingle Bells") = false;
+//   stationFiller("Artist", "PROMO") = false.
+function stationFiller(artist, title) {
+    if (artist) return false;
+    var s = title || "";
+    if (_FILE_NAME.test(s)) return true;
+    if (/^\d{1,3}[ _]/.test(s)) return _CART_WORD.test(s);
+    return _SWEEPER.test(s) || _LONE_WORD.test(s);
+}
+
+var _FILE_NAME = /^[a-z]+(?:_[a-z0-9]+)*_\d{5,}$/i;
+var _CART_WORD = /(?:^|[^A-Za-z])(?:SWEEPERS?|JINGLES?(?![ _]BELL)|SPOTS?|PROMOS?)(?![A-Za-z])/;
+var _SWEEPER = /(?:^|[^A-Za-z])SWEEPERS?(?![A-Za-z])/;
+var _LONE_WORD = /^(?:JINGLES?|SPOTS?|PROMOS?)(?:[ _]?\d{1,3})?$/;
+
 // Letters and digits only, accents and case folded away. Everything else is
 // punctuation that varies between the stream and the directory.
 function _bare(s) {
@@ -271,7 +331,7 @@ var HISTORY_LOOKBACK = 10;
 // Whether a parsed title earns a row in the listening history. rows is the
 // history newest first, anything with count and get(i) (the ListModel).
 function historyTakes(rows, artist, title, station) {
-    if (!title) return false;
+    if (!title || stationFiller(artist, title)) return false;
     if (stationTalk((artist ? artist + " " : "") + title, station)) return false;
     var a = _bare(artist), t = _bare(title);
     var n = Math.min(rows.count, HISTORY_LOOKBACK);

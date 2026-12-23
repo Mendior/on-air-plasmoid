@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Reject a playable FLAC packet at exactly 250 ms.
+history:
+  The decoder may start with a quarter second in the buffer. A packet
+  with 12000 samples at 48 kHz is right on that boundary.
+target:
+  package/contents/ui/relayserve.py
+find:
+  if samples * 4 >= rate:
+replace:
+  if samples * 4 > rate:
+expect:
+  Killed by tests/test_relayserve.py::test_a_live_flac_with_a_playable_start_keeps_its_connection.

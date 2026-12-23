@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Opened for writing alone the pipe answers "nobody is reading" at the
+  bridge's start, before the widget's first watch, and the bridge goes
+  without it.
+
+history:
+  The mark also has to wait in the pipe while no watch is out, and that takes
+  a reading end of its own.
+
+target:
+  package/contents/ui/mpris.py
+
+find:
+  os.O_RDWR | os.O_NONBLOCK
+
+replace:
+  os.O_WRONLY | os.O_NONBLOCK
+
+expect:
+  Killed by tests/test_media_keys.py::test_media_keys.

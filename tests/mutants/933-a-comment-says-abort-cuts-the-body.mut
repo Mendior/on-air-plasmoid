@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The comment claims abort() cuts the endless body again.
+history:
+  It ends only our side. The claim is how streams came to be read with
+  XMLHttpRequest.
+target:
+  package/contents/ui/KinHunt.qml
+find:
+                  // the dying reply and takes the shell down (Qt 6.11). Abort
+                  // ends only our side of a stream. The widget's question
+                  // (HeaderAsk) has already ended at the headers.
+replace:
+                  // the dying reply and takes the shell down (Qt 6.11). A
+                  // turn later it cuts the endless body just as well.
+expect:
+  Killed by tests/test_invariants.py::test_no_comment_says_abort_cuts_a_reply.

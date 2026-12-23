@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The writer's word that the disk is filling is not heard, and its end is
+  judged like any other.
+
+history:
+  The guard ends the writer before the disk goes under its floor. Taken for a
+  lost stream, the same station would be asked for again and again on a disk
+  that has no room.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+              if (stdout.indexOf("__TS_LOW_DISK__") !== -1 && _lowDisk(nowMs)) return true;
+
+replace:
+              if (stdout.indexOf("__TS_LOW_DISK__") !== -1 && false) return true;
+
+expect:
+  Killed by
+  tests/qml/tst_timeshiftengine.qml::test_a_live_buffer_ends_before_the_disk_fills.

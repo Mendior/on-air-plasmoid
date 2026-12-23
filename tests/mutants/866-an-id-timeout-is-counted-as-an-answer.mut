@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The name search can take the lock alone.
+history:
+  If the ID query fails, a name search can still find the station.
+  An empty result cannot settle the missing identity query.
+target:
+  package/contents/ui/HealLogic.js
+find:
+  uuidAnswered: !station.uuid, nameAnswered: false
+replace:
+  uuidAnswered: true, nameAnswered: false
+expect:
+  Killed by tests/test_heal_lookup.py::test_station_lookup.

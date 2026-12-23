@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Report a failed relay whether or not the direct road is heard.
+
+history:
+  An expired certificate or a space in the address failed the writer. The station
+  played directly and a warning appeared over the music.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+              || (app.isPlaying() && player && player.position >= StandLogic.STARTUP_MS)) return;
+
+replace:
+              ) return;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml
+  test_a_relay_that_died_is_reported_only_when_the_direct_road_stays_silent(playing). Line-neutral.

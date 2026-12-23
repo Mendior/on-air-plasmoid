@@ -1,12 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Egon Greenberg
 // SPDX-License-Identifier: LGPL-2.0-or-later
-// The star and the trash write the station list, the write stops the
-// player, and the writer starts again what was a row of the list or an
-// audition. A My Music file or a podcast episode is neither: it was cut
-// off by a change to a list it is not in. This stands the write, the
-// change handler and the trash's afterwards up around a player that only
-// counts, the way main.qml wires them, and asks two things of every
-// case: what was stopped, and that nothing was started that was not on.
+// Count player stops and starts when a station is removed or added.
+// The station removal and playback route tests also run the applet's
+// own handlers with duplicate addresses and directory records.
 import QtQuick
 import QtTest
 
@@ -36,6 +32,10 @@ Item {
     property string _alarmToneUrl: "file:///usr/share/onair/chime.ogg"
     property bool _wantsPlaying: false
     property bool _reorderKeepPlaying: false
+    property bool _popupWrite: false
+    property string _lookingUp: ""
+    property string currentStation: ""
+    property var _stationNameByHost: ({})
     property var _pausedFile: null
     property int lastPlay: -1
     property var started: []
@@ -60,9 +60,14 @@ Item {
                 root._reorderKeepPlaying = false;
                 reloadStationsModel(true);
             } else {
-                var wasAudible = isPlaying(); playMusic.stop();
-                reloadStationsModel();
-                var listed = false;
+                const kept = TransportLogic.stationAfterSave({
+                    "saved": cfg.servers, "address": _currentOrigUrl, "name": currentStation,
+                    "was": stationsModel.get(lastPlay), "index": lastPlay, "sole": _stationNameByHost[_currentOrigUrl], "pending": _wantsPlaying ? _lookingUp : "",
+                    "preview": _previewUrl !== "", "tone": playMusic.source.toString() === _alarmToneUrl.toString(), "popup": _popupWrite });
+                var wasAudible = !kept.keeps && isPlaying(); if (!kept.keeps) playMusic.stop();
+                reloadStationsModel(kept.keeps);
+                if (kept.row >= 0) lastPlay = kept.row;
+                var listed = kept.keeps;
                 for (var si = 0; si < stationsModel.count && !listed; si++) listed = stationsModel.get(si).hostname === root._currentOrigUrl;
                 if (wasAudible || !listed) { root._wantsPlaying = false; _tsSessionOver(); }
             }
@@ -72,25 +77,11 @@ Item {
     // The trash, from its write on.
     function removeStation(hostname) {
         var servers = JSON.parse(cfg.servers).filter(function(s) { return s.hostname !== hostname });
-        const wasPlayingUrl = isPlaying() && root._previewUrl === "" && playMusic.source === root._currentOrigUrl
-                              ? root._currentOrigUrl : "";
-        const foreignPreview = isPlaying() && root._previewUrl !== "" && root._previewUrl !== hostname
-                               ? { "name": "", "url": root._previewUrl } : null;
-        const kept = _listWrite(servers); // → reload (stops playback, unless a file plays on)
-        Qt.callLater(function() {
-            if (kept) return;   // nothing stopped: nothing to start, and no row to light up
-            if (wasPlayingUrl !== "" && wasPlayingUrl !== hostname) {
-                for (var k = 0; k < stationsModel.count; k++) {
-                    if (stationsModel.get(k).hostname === wasPlayingUrl) {
-                        lastPlay = k;
-                        refreshServer(k);
-                        return;
-                    }
-                }
-            }
-            lastPlay = 0;
-            if (foreignPreview) previewStation(foreignPreview.name, foreignPreview.url);
-        });
+        const survivor = servers.findIndex(s => s.hostname === root._currentOrigUrl);
+        const keepRow = survivor >= 0 && root._previewUrl === "";
+        if (keepRow) lastPlay = survivor;
+        const kept = _listWrite(servers, keepRow || root._previewUrl !== "");
+        if (!kept) lastPlay = 0;
     }
 
     // The star, as far as its write.
@@ -100,14 +91,16 @@ Item {
         _listWrite(servers);
     }
 
-    function _listWrite(servers) {
+    function _listWrite(servers, keepStation) {
         var out = JSON.stringify(servers);
-        var kept = TransportLogic.listWriteKeepsSound({ "audible": isPlaying(), "preview": root._previewUrl !== "",
+        var kept = keepStation === true || TransportLogic.listWriteKeepsSound({ "audible": isPlaying(), "preview": root._previewUrl !== "",
             "source": playMusic.source.toString(), "episode": root._podPlayingKey !== "" ? root._podPlayingUrl : "",
             "tone": root._alarmToneUrl.toString(), "bufferPath": timeshift.bufPath, "shifted": timeshift.shifted, "paused": root._pausedFile !== null });
         if (out === cfg.servers) return false;
         if (kept) _reorderKeepPlaying = true;
+        _popupWrite = true;
         cfg.servers = out;
+        _popupWrite = false;
         return kept;
     }
 
@@ -182,11 +175,12 @@ Item {
             verify(!root._reorderKeepPlaying)
         }
 
-        function test_a_station_untouched_by_the_removal_is_stopped_and_started_again_as_before() {
+        function test_an_untouched_station_keeps_its_connection_and_new_index() {
             playRow(2)
             root.removeStation(a); settle()
-            compare(playMusic.stops, 1)
-            compare(JSON.stringify(root.started), JSON.stringify(["row 1"]))
+            compare(playMusic.stops, 0)
+            compare(root.started, [])
+            verify(playMusic.on)
             compare(root.lastPlay, 1)
         }
 
@@ -200,12 +194,13 @@ Item {
             compare(root.sessionsEnded, 1)
         }
 
-        function test_an_audition_is_stopped_and_given_back_as_before() {
+        function test_an_unrelated_removal_leaves_an_audition_connected() {
             root._previewUrl = "http://try.example/live"
             playMusic.source = root._previewUrl; playMusic.on = true
             root.removeStation(a); settle()
-            compare(playMusic.stops, 1)
-            compare(JSON.stringify(root.started), JSON.stringify(["audition http://try.example/live"]))
+            compare(playMusic.stops, 0)
+            compare(root.started, [])
+            verify(playMusic.on)
         }
 
         function test_a_shifted_listen_ends_as_before() {

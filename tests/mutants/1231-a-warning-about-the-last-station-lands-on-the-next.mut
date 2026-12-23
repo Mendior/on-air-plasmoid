@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep a pending relay warning across a new arm.
+
+history:
+  The listener had moved on within five seconds and was told about the station before.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+          noticeTimer.stop();
+          _owed = null;
+          active = false;
+
+replace:
+          active = false;
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml
+  test_a_relay_that_died_is_reported_only_when_the_direct_road_stays_silent(another station since).

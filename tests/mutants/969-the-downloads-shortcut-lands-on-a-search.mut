@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Podcast downloads on My Music opens the search results typed earlier.
+
+history:
+  A typed query has the page to itself until it is cleared, and the
+  shortcut left it in the field.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                      podSearchField.clear()
+                      root.view = 3
+
+replace:
+                      podSearchField.text = podSearchField.text
+                      root.view = 3
+
+expect:
+  Killed by tests/test_popup_pages.py::test_podcast_downloads_opens_the_downloads.

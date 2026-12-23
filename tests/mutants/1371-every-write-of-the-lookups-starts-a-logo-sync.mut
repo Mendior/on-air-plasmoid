@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every write of the popup's lookups starts a logo cache sync of its own.
+
+history:
+  The sync asks curl for every logo not yet on disk. The lookups now write
+  while others are still out, so a sync per write would start the same
+  downloads again for every station found before.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (!logoBackfill.storing) syncFavicons();
+
+replace:
+              syncFavicons();
+
+expect:
+  Killed by tests/test_settings_apply.py::test_apply_keeps_the_station_on_the_air.
+  Line-neutral.

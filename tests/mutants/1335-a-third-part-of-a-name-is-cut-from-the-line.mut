@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The song line shows the two fields the cover is looked up by.
+
+history:
+  "A - B - C" read as A and B: the third part of the name was gone from
+  the song line.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              root.trackTitle = published ? parsed.title : TrackLogic.songLine(raw, root.currentStation).title;
+
+replace:
+              root.trackTitle = parsed.title;
+
+expect:
+  Killed by tests/test_three_part_names.py. Line-neutral.

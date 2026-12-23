@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The directory's genre chips are shown the moment they arrive.
+
+history:
+  On a slow connection the whole station list dropped about 30 px while a
+  click was on its way, and another station started.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+              if (!root.faceShown || stationView.count + webResultsModel.count === 0) fullRepresentation._showGenres()
+
+replace:
+              fullRepresentation._showGenres()
+
+expect:
+  Killed by tests/test_genre_chips.py::test_genre_chips_never_push_a_row.

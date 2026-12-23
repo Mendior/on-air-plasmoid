@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The speakers an off has just turned down are not raised for an alarm that
+  began meanwhile.
+
+history:
+  The levels go down in a shell. An alarm in that moment knew no speaker to
+  raise, and rang at 6 %.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+              cfg.combineHeld = LevelHold.held(cfg.combineHeld, stdout);
+              _ringSoon();
+
+replace:
+              cfg.combineHeld = LevelHold.held(cfg.combineHeld, stdout);
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_an_alarm_on_the_heels_of_the_off_is_heard.

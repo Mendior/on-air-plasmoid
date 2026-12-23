@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Listening behind live ends the station's outage, although the clock only runs
+  on the audio already kept.
+
+history:
+  Behind live the player reads the buffer. Ten seconds of it would stop the
+  retry timer while the station is still gone.
+
+target:
+  package/contents/ui/PlayProof.qml
+
+find:
+              if (proof.engine.shifted || src.indexOf("file://") === 0 || src === proof.app._podPlayingUrl) {
+
+replace:
+              if (src.indexOf("file://") === 0 || src === proof.app._podPlayingUrl) {
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_nothing_counts_without_audio(behind live).

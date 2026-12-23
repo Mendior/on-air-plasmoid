@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station's logo is read at 64 pixels on every screen.
+
+history:
+  At 300% a row draws it on 102 pixels, and it came out as a blur.
+
+target:
+  package/contents/ui/MediaListItem.qml
+
+find:
+                      sourceSize.width: 64 * Math.max(1, Screen.devicePixelRatio / 2)
+                      sourceSize.height: 64 * Math.max(1, Screen.devicePixelRatio / 2)
+
+replace:
+                      sourceSize.width: 64
+                      sourceSize.height: 64
+
+expect:
+  Killed by
+  tests/test_popup_sizes.py::test_a_logo_is_read_at_the_pixels_it_is_drawn_on.

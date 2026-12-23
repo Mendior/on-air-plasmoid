@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A folder that is not there yet reads as unusable.
+
+history:
+  Recordings and downloads make their folder on the first use, so a new one
+  under a writable folder is fine to name.
+
+target:
+  package/contents/ui/PathLogic.js
+
+find:
+          + "while [ ! -e \"$d\" ] && [ ! -L \"$d\" ]; do d=${d%/*}; [ -n \"$d\" ] || d=/; done; "
+
+replace:
+          + ""
+
+expect:
+  Killed by tests/test_folder_check.py and tst_appearancepage.qml.

@@ -7,7 +7,9 @@
 // Sizes in, a factor out: the page and CoverTouch.qml place the pictures.
 // A picture's own size is what its Image read, in pixels.
 .pragma library
+.import "ColorLogic.js" as ColorLogic
 .import "TimeshiftLogic.js" as TimeshiftLogic
+.import "TrackLogic.js" as TrackLogic
 
 // These mounts publish a numeric album sleeve in StreamUrl. Other stations
 // often put a homepage or their own logo in that field.
@@ -17,9 +19,12 @@ function stationSleeve(stream, url) {
     return cover ? "https://img.radioparadise.com" + cover[1] : "";
 }
 
-// The player changed title during the poll. Only the new title may supply its sleeve.
+// The player changed title during the poll. Only the new title may supply its
+// sleeve. The page shows titles with runs of blanks folded, the reader's
+// record has them as sent.
 function staleSleeveReply(stream, asked, shown, record) {
-    return !!TimeshiftLogic.radioParadiseTitleUrl(stream) && asked !== shown && record.split("\t")[0] !== shown;
+    return !!TimeshiftLogic.radioParadiseTitleUrl(stream) && asked !== shown
+        && TrackLogic.tidyTitle(record.split("\t")[0]) !== TrackLogic.tidyTitle(shown);
 }
 
 // How far past its own pixels the larger view enlarges a picture. Station
@@ -57,10 +62,11 @@ function coverScale(natW, natH, w, h) {
     return Math.max(w / natW, h / natH);
 }
 
-// The factor for the larger view: the whole picture in its own shape, as
-// large as a room of roomW by roomH lets it be and at most STRETCH times its
-// own pixels, counted in the screen's. 0 while any of the four is no size; a
-// ratio that is none is a screen that is not scaled.
+// The factor for the larger view, and for a station's logo on the page: the
+// whole picture in its own shape, as large as a room of roomW by roomH lets
+// it be and at most STRETCH times its own pixels, counted in the screen's. 0
+// while any of the four is no size; a ratio that is none is a screen that is
+// not scaled.
 // Contract: largerScale(32, 32, 600, 600) = 2; largerScale(500, 500, 600,
 //   600) = 1.2; largerScale(600, 300, 400, 400) = 2/3; largerScale(300, 300,
 //   2000, 2000, 1.75) = 2/1.75, which draws it 343 wide.
@@ -81,20 +87,145 @@ function largerAdds(natW, natH, w, h, roomW, roomH, ratio) {
     return page > 0 && view >= page * GAIN;
 }
 
+// Whether a logo shown whole (largerScale) leaves part of its frame empty,
+// and so wants a ground behind it. A square logo of at least half the frame's
+// screen pixels fills the frame, as a cover does.
+// Contract: framed(32, 32, 300, 300) = true; framed(200, 200, 300, 300) =
+//   false, and true at a ratio of 2; framed(600, 100, 300, 300) = true; any
+//   size that is none = false.
+function framed(natW, natH, w, h, ratio) {
+    var k = largerScale(natW, natH, w, h, ratio);
+    return k > 0 && (natW * k < w - 0.5 || natH * k < h - 0.5);
+}
+
+// A JPEG has no see-through pixels, so there is nothing to read off it, and
+// podcast art is nearly all JPEG.
+function mayBeSeeThrough(address) {
+    var a = String(address || "");
+    return a !== "" && !/^data:image\/jpe?g|\.jpe?g(?:[?#]|$)/i.test(a);
+}
+
+// What a logo's ink is, read off a small copy of the picture: its RGBA bytes
+// row by row, `width` pixels to the row, and rect = [left, top, right,
+// bottom] the part of the copy the picture is painted in. Colours are counted
+// in steps of eight, as entries of [r, g, b, a, pixels]; the commonest
+// INK_COLOURS of them say enough, and a list keeps hundreds of these. Pixels
+// more see-through than half are not ink.
+// Contract: opaque = 98 in 100 of the pixels are solid, and then no colours
+//   are kept; total = ink pixels; neutral = the share of them that is grey,
+//   black or white.
+var INK_COLOURS = 64;
+function inkOf(data, width, rect) {
+    var seen = {}, inks = [], all = 0, solid = 0, total = 0, grey = 0;
+    for (var y = rect[1]; y < rect[3]; y++) {
+        for (var x = rect[0]; x < rect[2]; x++) {
+            var at = (y * width + x) * 4, r = data[at], g = data[at + 1], b = data[at + 2], a = data[at + 3];
+            all++;
+            if (a >= 250) solid++;
+            if (a < 128) continue;
+            var key = (r >> 3) << 15 | (g >> 3) << 10 | (b >> 3) << 5 | a >> 3;
+            if (!seen[key]) inks.push(seen[key] = [r, g, b, a, 0]);
+            seen[key][4]++;
+            total++;
+            if (Math.max(r, g, b) - Math.min(r, g, b) <= 51) grey++;
+        }
+    }
+    var opaque = all > 0 && solid >= all * 0.98;
+    inks.sort(function (a, b) { return b[4] - a[4]; });
+    return { "opaque": opaque, "total": total, "neutral": total ? grey / total : 0,
+             "inks": opaque ? [] : inks.slice(0, INK_COLOURS) };
+}
+
+// The share of the ink that stands at 3:1 or better against `under`, a
+// see-through pixel laid over it first. 0 with no ink or no colour.
+function readShare(ink, under) {
+    var u = ColorLogic.channels(under);
+    if (!u || !ink || !ink.total) return 0;
+    var read = 0, counted = 0;
+    for (var i = 0; i < ink.inks.length; i++) {
+        var p = ink.inks[i], a = p[3] / 255;
+        counted += p[4];
+        var shown = { "r": u.r + (p[0] / 255 - u.r) * a, "g": u.g + (p[1] / 255 - u.g) * a,
+                      "b": u.b + (p[2] / 255 - u.b) * a };
+        if (ColorLogic.contrast(shown, u) >= 3) read += p[4];
+    }
+    return counted ? read / counted : 0;
+}
+
+// What a logo needs behind it: "" while three quarters of its ink already
+// reads on `surface`, where it brings its own ground (opaque), and, with
+// neutralOnly, where it has colours of its own. Otherwise the first of
+// `plates` on which three quarters reads, else the one that shows most, and
+// never one that shows less than the surface does.
+// Contract: a white logo on "#eff0f1" with plates ["#9a9b9d", "#1f1f1f"] =
+//   "#1f1f1f"; a black one = "".
+function plateFor(ink, surface, plates, neutralOnly) {
+    if (!ink || ink.opaque || !ink.total || (neutralOnly && ink.neutral < 0.75)) return "";
+    var best = readShare(ink, surface), pick = "";
+    if (best >= 0.75) return "";
+    for (var i = 0; i < plates.length; i++) {
+        var share = readShare(ink, plates[i]);
+        if (share >= 0.75) return plates[i];
+        if (share > best) {
+            best = share;
+            pick = plates[i];
+        }
+    }
+    return pick;
+}
+
+// What has been read off each logo, so a row that scrolls back into view is
+// not read again. A data: address is the picture itself and is not kept, and
+// neither is a copy that came back with no ink in it: it is read again.
+var INK_LIMIT = 300;
+var _inks = {};
+var _inkOrder = [];
+
+function keptInk(address) {
+    return _inks.hasOwnProperty(address) ? _inks[address] : null;
+}
+
+function keepInk(address, ink) {
+    if (/^data:/i.test(address) || !ink.total) return;
+    if (!_inks.hasOwnProperty(address)) _inkOrder.push(address);
+    _inks[address] = ink;
+    while (_inkOrder.length > INK_LIMIT) delete _inks[_inkOrder.shift()];
+}
+
+// A station's logo read from an address with no format in its name, kept as
+// the data: address of its picture: a song's cover comes and goes over the
+// logo, and every return fetched it from the station again. The last few
+// stations are enough.
+var READING_LIMIT = 4;
+var _readings = {};
+var _readingOrder = [];
+
+function keptReading(address) {
+    return _readings.hasOwnProperty(address) ? _readings[address] : "";
+}
+
+function keepReading(address, picture) {
+    if (!_readings.hasOwnProperty(address)) _readingOrder.push(address);
+    _readings[address] = picture;
+    while (_readingOrder.length > READING_LIMIT) delete _readings[_readingOrder.shift()];
+}
+
 // Keep the last 64 failed picture addresses, newest first. A radio left
 // on one station can see a different sleeve every few minutes for days.
 // Replacing the map lets QML see the failure and choose the next picture.
+// The station logos keep their own map with a longer wait and more room
+// (FaviconLogic): a list can hold many more dead addresses than a player.
 var FAILURE_LIMIT = 64;
 var FAILURE_WAIT_MS = 5 * 60 * 1000;
 
-function marked(set, key, nowMs) {
+function marked(set, key, nowMs, waitMs, limit) {
     var now = nowMs === undefined ? Date.now() : nowMs;
     var out = {};
     out[key] = now;
     var count = 1;
     for (var k in set) {
-        if (count >= FAILURE_LIMIT) break;
-        if (k !== key && failedRecently(set, k, now)) {
+        if (count >= (limit || FAILURE_LIMIT)) break;
+        if (k !== key && failedRecently(set, k, now, waitMs)) {
             out[k] = set[k];
             count++;
         }
@@ -102,10 +233,10 @@ function marked(set, key, nowMs) {
     return out;
 }
 
-function failedRecently(set, key, nowMs) {
+function failedRecently(set, key, nowMs, waitMs) {
     if (!set) return false;
     var age = nowMs - set[key];
-    return age >= 0 && age < FAILURE_WAIT_MS;
+    return age >= 0 && age < (waitMs || FAILURE_WAIT_MS);
 }
 
 // The size a drawing of w by h is rendered at: its own shape, as large as

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Once the pause buffer is switched on, a station that was started without
+  one can be parked.
+
+history:
+  What the player has been sent is off the disk by then, so the pause has no
+  place to come back to.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+      readonly property bool liveOnly: forgets || standIn || 
+
+replace:
+      readonly property bool liveOnly: standIn || 
+
+expect:
+  Killed by tests/qml/tst_timeshiftengine.qml::test_a_stand_in_relay_offers_no_pause.

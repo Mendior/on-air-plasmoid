@@ -31,6 +31,7 @@ Commands (argv[1]):
   dlna-volume <location> <0.0..1.0>
   get-volume      <host> <port> <uuid> <model>  -> "__CAST_VOL__ <0.0..1.0>"
   dlna-get-volume <location>                    -> "__CAST_VOL__ <0.0..1.0>"
+  playback-status <url> <JSON device list>       -> "__CAST_PLAYING__", "__CAST_INACTIVE__" or "__CAST_UNKNOWN__"
 
 Every command prints a sentinel the QML side matches on and always exits 0, so
 a missing optional dependency is a clean "feature unavailable", never a crash.
@@ -40,6 +41,7 @@ import hashlib
 import http.client
 import json
 import os
+import queue
 import re
 import signal
 import socket
@@ -52,6 +54,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from uuid import UUID
 from xml.sax.saxutils import escape, unescape
 
 NO_LIB = "__NO_PYCHROMECAST__"
@@ -59,6 +62,10 @@ OK = "__CAST_OK__"
 FAIL = "__CAST_FAIL__"
 DONE = "__CAST_DONE__"
 VOL = "__CAST_VOL__"
+PLAYING = "__CAST_PLAYING__"
+INACTIVE = "__CAST_INACTIVE__"
+UNKNOWN = "__CAST_UNKNOWN__"
+PLAYBACK_TIMEOUT = 8.0
 
 # mDNS/SSDP discovery is bounded so the picker never spins forever on a
 # network with no devices; direct connections use a shorter socket timeout.
@@ -233,12 +240,19 @@ def _stop_browser(browser):
 
 def _connect_host(pychromecast, host, port, uuid, model):
     """Connect straight to a known host — no mDNS, ~0.1 s on a live device."""
-    import uuid as uuidmod
     cast = pychromecast.get_chromecast_from_host(
-        (host, int(port), uuidmod.UUID(uuid), model or None, None),
+        (host, int(port), UUID(uuid), model or None, None),
         timeout=CONNECT_TIMEOUT,
     )
-    cast.wait(timeout=CONNECT_TIMEOUT)
+    return _wait_for_cast(cast)
+
+
+def _wait_for_cast(cast):
+    try:
+        cast.wait(timeout=CONNECT_TIMEOUT)
+    except Exception:
+        _disconnect(cast)
+        raise
     return cast
 
 
@@ -1208,6 +1222,151 @@ def cmd_dlna_get_volume(location):
 
 # ── entry points ─────────────────────────────────────────────────────────────
 
+def _cast_session_state(session: dict, url: str) -> str:
+    state = session.get("playerState")
+    if state == "IDLE" and (session.get("extendedStatus") or {}).get("playerState") == "LOADING":
+        return UNKNOWN
+    if state in ("IDLE", "PAUSED"):
+        return INACTIVE
+    media_url = (session.get("media") or {}).get("contentId")
+    if not isinstance(media_url, str) or not media_url:
+        return UNKNOWN
+    if media_url != url:
+        return INACTIVE
+    return PLAYING if state == "PLAYING" else UNKNOWN
+
+
+def _connect_status(dev: dict):
+    lib = _import()
+    host, port = dev["host"], int(dev["port"])
+    if hasattr(lib.models, "HostServiceInfo"):
+        service = lib.models.HostServiceInfo(host, port)
+    else:
+        # PyChromecast 13 used a tagged address. Version 14 removed both names.
+        legacy_service = getattr(lib.models, "ServiceInfo", None)
+        host_type = getattr(lib.const, "SERVICE_TYPE_HOST", None)
+        if legacy_service is None or host_type is None:
+            raise RuntimeError("Unsupported PyChromecast host address format")
+        service = legacy_service(host_type, (host, port))
+    # The media namespace works alike on TVs and speakers. Supplying the
+    # type skips the library's separate /setup/eureka_info HTTP request.
+    kind = lib.const.CAST_TYPE_CHROMECAST if port == 8009 else lib.const.CAST_TYPE_GROUP
+    info = lib.models.CastInfo({service}, UUID(dev["uuid"]), dev.get("deviceModel") or None, None,
+                               host, port, kind, None)
+    cast = lib.get_chromecast_from_cast_info(info, zconf=None, tries=1, timeout=CONNECT_TIMEOUT)
+    return _wait_for_cast(cast)
+
+
+def _cast_playback(dev: dict, url: str) -> str:
+    cast = _connect_status(dev)
+    try:
+        status = cast.status
+        if status is None:
+            return UNKNOWN
+        mc = cast.media_controller
+        if mc.namespace not in status.namespaces:
+            return INACTIVE
+        # update_status() may launch the default receiver when the active
+        # app changes. Ask the current app directly and use only its reply.
+        replies = queue.SimpleQueue()
+        def receive(response_or_sent: dict | bool | None, data: dict | None = None) -> None:
+            # PyChromecast 13 passes the response alone. Version 14 also
+            # reports whether it sent the request, ahead of the response.
+            if isinstance(response_or_sent, bool):
+                replies.put(data if response_or_sent else None)
+            else:
+                replies.put(response_or_sent)
+
+        mc.send_message_nocheck({"type": "GET_STATUS"}, callback_function=receive)
+        data = replies.get(timeout=CONNECT_TIMEOUT)
+        if not isinstance(data, dict) or data.get("type") != "MEDIA_STATUS" or not isinstance(data.get("status"), list):
+            return UNKNOWN
+        states = [_cast_session_state(session, url) for session in data["status"]]
+        if PLAYING in states:
+            return PLAYING
+        return UNKNOWN if UNKNOWN in states else INACTIVE
+    finally:
+        _disconnect(cast)
+
+
+def _avtransport_value(avt: str, action: str, field: str) -> str:
+    data = _soap(avt, AVT_SERVICE, action, "<InstanceID>0</InstanceID>")
+    root = _parse_device_xml(data.encode("utf-8"))
+    body = root.find("{http://schemas.xmlsoap.org/soap/envelope/}Body")
+    if body is None:
+        return ""
+    text = body.findtext(f"{{{AVT_SERVICE}}}{action}Response/{{*}}{field}", default="").strip()
+    return "" if text == "NOT_IMPLEMENTED" else text
+
+
+def _dlna_playback(dev: dict, url: str) -> str:
+    desc = _describe_renderer(dev["location"])
+    if not desc or (desc["udn"] and desc["udn"] != dev["uuid"]):
+        return UNKNOWN
+    avt = desc["avtransport"]
+    state = _avtransport_value(avt, "GetTransportInfo", "CurrentTransportState")
+    if state in ("STOPPED", "PAUSED_PLAYBACK", "NO_MEDIA_PRESENT"):
+        return INACTIVE
+    if state != "PLAYING":
+        return UNKNOWN
+    try:
+        uri = _avtransport_value(avt, "GetMediaInfo", "CurrentURI")
+    except SoapFault:
+        uri = ""
+    if not uri:
+        uri = _avtransport_value(avt, "GetPositionInfo", "TrackURI")
+    if not uri:
+        return UNKNOWN
+    return PLAYING if uri == url else INACTIVE
+
+
+def cmd_playback_status(url: str, raw_devices: str) -> None:
+    """Report whether any acknowledged target still plays this address."""
+    try:
+        devices = json.loads(raw_devices)
+    except ValueError:
+        devices = None
+    if not url or not isinstance(devices, list):
+        _out(UNKNOWN)
+        return
+    work = queue.SimpleQueue()
+    results = queue.SimpleQueue()
+    deadline = time.monotonic() + PLAYBACK_TIMEOUT
+    for dev in devices:
+        work.put(dev)
+
+    def poll() -> None:
+        while time.monotonic() < deadline:
+            try:
+                dev = work.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                protocol = {"cast": _cast_playback, "dlna": _dlna_playback}[dev["kind"]]
+                result = protocol(dev, url)
+            except Exception:
+                # Optional library, device connection and untrusted protocol
+                # responses may all fail. Keep the stream URL out of output.
+                result = UNKNOWN
+            results.put(result)
+
+    for _ in range(min(len(devices), 8)):
+        threading.Thread(target=poll, daemon=True).start()
+    verdict = INACTIVE
+    for _ in devices:
+        try:
+            result = results.get(timeout=max(0.0, deadline - time.monotonic()))
+        except queue.Empty:
+            verdict = UNKNOWN
+            break
+        if result == PLAYING:
+            verdict = PLAYING
+            break
+        if result == UNKNOWN:
+            verdict = UNKNOWN
+    _out(verdict)
+
+
 def cmd_probe():
     try:
         _import()
@@ -1236,11 +1395,13 @@ def _alarm_bail(signum, frame):
     # No _out here: it takes _out_lock, and the interrupted main thread may
     # be holding it — the one mechanism meant to end a wedged helper must
     # not be able to wedge with it. Raw write, hard exit.
+    status_read = sys.argv[1:2] == ["playback-status"]
+    line = UNKNOWN if status_read else f"{FAIL} reach=timeout helper timed out"
     try:
-        os.write(1, ("%s reach=timeout helper timed out\n" % FAIL).encode())
+        os.write(1, (line + "\n").encode())
     except OSError:
         pass
-    os._exit(1)
+    os._exit(0 if status_read else 1)
 
 
 def main():
@@ -1251,13 +1412,15 @@ def main():
     # bound each recv, not the conversation — a renderer dripping one byte
     # per second held the helper and its command open forever. Ninety
     # seconds outlives the longest legitimate discovery round.
+    command = sys.argv[1]
     if hasattr(signal, "SIGALRM"):
         signal.signal(signal.SIGALRM, _alarm_bail)
-        signal.alarm(90)
-    command = sys.argv[1]
+        signal.alarm(20 if command == "playback-status" else 90)
     args = sys.argv[2:]
     if command == "probe":
         cmd_probe()
+    elif command == "playback-status" and len(args) == 2:
+        cmd_playback_status(*args)
     elif command == "discover":
         seconds = DEFAULT_DISCOVERY_SECONDS
         if args:

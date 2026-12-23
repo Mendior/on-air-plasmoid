@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The Stations page takes whatever the stored list holds, stations or not.
+
+history:
+  2026-12-22: with a text among the stations and the page open, the next logo
+  the popup saved took the whole process down.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+        return JSON.parse(json).filter(row => row !== null && typeof row === "object");
+
+replace:
+        return JSON.parse(json);
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_a_logo_lands_beside_an_entry_that_is_no_station.

@@ -221,6 +221,35 @@ def _append_page(target: BinaryIO, page: bytes) -> None:
         raise OSError("Incomplete write to the FLAC buffer")
 
 
+def _note_song(output: str, start: int) -> None:
+    """Where the newest song's chain starts in the buffer, for the title reader."""
+    note = output + ".head"
+    try:
+        with open(note + ".tmp", "w", encoding="ascii") as out:
+            out.write(str(start))
+        os.replace(note + ".tmp", note)
+    except OSError:
+        # A place left from the previous song would name that song.
+        with suppress(OSError):
+            os.unlink(note)
+
+
+def _shortcut_head(reader: socket.socket) -> bytes:
+    """Read the whole identification page within one connection deadline."""
+    deadline = time.monotonic() + SHORTCUT_WAIT
+    head = b""
+    while len(head) < 79:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        reader.settimeout(remaining)
+        part = reader.recv(79 - len(head))
+        if not part:
+            break
+        head += part
+    return head
+
+
 def _capture(window: str, output: str, filters: list[str], command: list[str], direct: str = "") -> tuple[int, bool]:
     reader, writer = socket.socketpair()
     with reader, writer, subprocess.Popen(command, stdout=writer.fileno(),
@@ -230,9 +259,12 @@ def _capture(window: str, output: str, filters: list[str], command: list[str], d
             if direct and curl.stdin:
                 with curl.stdin as config:
                     config.write(('url = "%s"\n' % direct.replace("\\", "\\\\").replace('"', '\\"')).encode())
-                reader.settimeout(SHORTCUT_WAIT)
             try:
-                head = reader.recv(79, socket.MSG_WAITALL)
+                head = (
+                    _shortcut_head(reader)
+                    if direct
+                    else reader.recv(79, socket.MSG_WAITALL)
+                )
             except TimeoutError:
                 return SILENT, True
             reader.settimeout(None)
@@ -242,16 +274,30 @@ def _capture(window: str, output: str, filters: list[str], command: list[str], d
             if not rate and direct:
                 # Whatever answers there now is not the station that was noted.
                 return 1, True
+            lossy = head[28:36] == b"OpusHead" or head[28:35] == b"\x01vorbis"
+            # The shell's check before the start allowed for a compressed stream, and
+            # says here when FLAC does not fit (TimeshiftLogic.buildBufferCommands).
+            if not lossy and os.environ.get("ONAIR_NO_FLAC_ROOM"):
+                with suppress(OSError):
+                    os.write(sys.stdout.fileno(), b"__TS_NOSPACE__\n")
+                return 1, False
+            # FFmpeg holds each page back until the next one is done. Its one-second
+            # pages put a station's first audio two seconds behind the broadcast,
+            # and 100 ms pages still left a live station 0.1 s short after a stall.
+            short = ["-page_duration", "20000"] if lossy else []
             if not rate:
-                return _remux(reader, head, [*filters, "-c", "copy", "-flush_packets", "1",
+                return _remux(reader, head, [*filters, "-c", "copy", *short, "-flush_packets", "1",
                                             "-t", window, "-y", output]), False
             with reader.makefile("rb") as source, open(output, "wb", buffering=0) as target:
                 _append_page(target, head)
+                _note_song(output, 0)
                 heard = False
                 announced_chains = False
                 try:
                     for page, has_audio in _capture_pages(source, int(window), bool(filters), rate):
                         _append_page(target, page)
+                        if page[5] & 2:
+                            _note_song(output, target.tell() - len(page))
                         heard |= has_audio
                         if not announced_chains and page[5] & 2:
                             # A paused player may never have reached this chain on its socket.
@@ -338,6 +384,10 @@ def _write(args: list[str]) -> int:
             time.sleep(delay)
         rc, empty, full = _attempt(window, output, filters, curl, "", moved if saved else None)
         if not (empty and rc == 22 and full):
+            if empty:
+                # Not a byte, or a refusal: nothing the widget should hold against the stream.
+                with suppress(OSError):
+                    os.write(sys.stdout.fileno(), b"__TS_NO_ANSWER__\n")
             return rc
     with suppress(OSError):
         os.write(sys.stdout.fileno(), b"__TS_STATION_BUSY__\n")

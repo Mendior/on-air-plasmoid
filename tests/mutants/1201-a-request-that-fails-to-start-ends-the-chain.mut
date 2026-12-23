@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A request that cannot even be made leaves the other shows unasked and the
+  flag up.
+
+history:
+  The chain asks the next show only when this one has answered, and a request
+  never made answers nothing.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+              failed(error);
+              next();
+
+replace:
+              failed(error);
+
+expect:
+  Killed by
+  tests/qml/tst_podcastengine.qml::test_a_request_that_cannot_be_made_does_not_hold_up_the_refresh.

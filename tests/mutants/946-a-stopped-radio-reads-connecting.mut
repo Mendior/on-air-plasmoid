@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The footer says "Connecting…" about any player that holds a source.
+
+history:
+  Apply on the settings page stopped the player with its source still loaded,
+  and the footer read "Connecting…" under a radio nobody was starting.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+                                 || playMusic.mediaStatus === MediaPlayer.LoadedMedia, isPlaying(), fullRepresentation._awaitingStation))
+
+replace:
+                                 || playMusic.mediaStatus === MediaPlayer.LoadedMedia, true, true))
+
+expect:
+  Killed by tests/test_stream_footer.py::test_loaded_live_stream_in_the_open_footer.
+  Line-neutral.

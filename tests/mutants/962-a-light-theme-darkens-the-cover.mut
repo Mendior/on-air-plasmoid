@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The blurred cover is darkened under dark text too.
+
+history:
+  brightness -0.25 was drawn for a dark panel. In a light theme it pulled
+  the surface toward the text's own tone: the station name measured 1.8:1
+  over a black cover and the bitrate 1.4:1.
+
+target:
+  package/contents/ui/PlayerBackdrop.qml
+
+find:
+          brightness: backdrop.lightTheme ? 0.75 : -0.25
+
+replace:
+          brightness: -0.25
+
+expect:
+  Killed by tests/test_popup_contrast.py::test_the_light_theme_reads_over_the_cover.

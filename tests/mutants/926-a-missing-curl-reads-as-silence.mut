@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A curl that cannot run reads as a station that does not answer.
+history:
+  Silence counts against a saved address: three in a row move it.
+target:
+  package/contents/ui/HeaderLogic.js
+find:
+      said.unfit = exitStatus !== 0 || lines.length < 6 || [2, 4, 5, 77, 97, 126, 127].indexOf(exitCode) >= 0;
+      if (said.unfit) return said;
+replace:
+      said.unfit = exitStatus !== 0 || lines.length < 6 || [2, 4, 5, 77, 97, 126, 127].indexOf(exitCode) >= 0;
+      if (said.unfit) return unanswered(0);
+expect:
+  Killed by tests/qml/tst_headerlogic.qml::test_a_curl_that_cannot_ask_is_no_answer and
+  tests/test_header_ask.py::test_without_a_usable_curl_no_station_is_condemned.

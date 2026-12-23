@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The heart removes only one of the rows that hold the song on air.
+
+history:
+  A list from before titles were tidied can carry one song under two
+  spellings. Both match what is playing, so the first press took one row,
+  left the heart lit and needed a second press to put it out.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              for (; idx !== -1; idx = _likedIndexOf(root.trackArtist, root.trackTitle)) likedModel.remove(idx);
+
+replace:
+              likedModel.remove(idx);
+
+expect:
+  Killed by tests/test_station_title.py::test_the_heart_lets_go_of_every_spelling_of_the_song.

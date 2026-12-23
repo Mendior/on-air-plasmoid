@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Compare the player's spelling of an address with the saved one, as before.
+
+history:
+  Qt reads %3d back as %3D and %20 as a space. On the BBC's stations a second click on the
+  playing row started it again, a backup that played was never saved, a dead backup did not
+  give the next one its turn and a dead kin door did not go back to the saved address.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  return StreamLogic.savedSpelling(s, root._currentResolvedUrl);
+
+replace:
+  return s;
+
+expect:
+  Killed by tests/test_address_spelling.py::test_address_spelling
+  (second click, backup confirmed, next backup and saved door, respelled rows). Line-neutral.

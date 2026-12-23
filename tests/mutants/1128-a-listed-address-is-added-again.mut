@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The dialog offers OK for an address the list already holds.
+
+history:
+  Adding by hand appended a second row for a station that was already there.
+  The Search page refuses it by the same rule.
+
+target:
+  package/contents/ui/DoorLogic.js
+
+find:
+          if (SearchLogic.knownStationAt(others, {url_resolved: address}) !== -1) return "listed";
+
+replace:
+          if (SearchLogic.knownStationAt([], {url_resolved: address}) !== -1) return "listed";
+
+expect:
+  Killed by tests/qml/tst_doorlogic.qml::test_why_the_dialog_does_not_offer_ok.

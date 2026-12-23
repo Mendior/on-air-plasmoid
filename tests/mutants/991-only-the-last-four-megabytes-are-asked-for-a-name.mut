@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The title reader looks in the last 4 MB of the buffer and nowhere else.
+
+history:
+  At 192 kHz a FLAC station writes 0.53 to 0.66 MB a second, so a song's name
+  left that window 6 to 8 seconds after the song began and the panel kept the
+  previous song's name and cover until it ended.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+                  title = _title_of_current_song(fh.fileno(), path) or title
+
+replace:
+                  pass
+
+expect:
+  Killed by tests/test_reader_flac_title.py::test_the_name_is_there_all_through_the_song.
+  Line-neutral.

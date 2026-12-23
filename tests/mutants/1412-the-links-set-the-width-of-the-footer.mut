@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The two links under the station buttons stand in a row that cannot wrap.
+
+history:
+  A link cannot be squeezed, so a row of two that is longer than the window
+  makes the whole footer that wide, and the buttons above wrap too late.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+          // of the line above.
+          Flow {
+
+replace:
+          // of the line above.
+          RowLayout {
+
+expect:
+  Killed by tests/test_settings_pages.py::test_the_station_buttons_stay_in_a_narrow_window.

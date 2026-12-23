@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Picking the second of two rows on one address while casting leaves the first
+  noted as the devices' station.
+
+history:
+  The devices are not sent an address they already play, so nothing else says
+  which row is on. Deleting the first row would then stop what the second one
+  plays.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  var castUrl = station.hostname.toString(); _castRow = { "address": _currentOrigUrl, "name": station.name || "" };
+
+replace:
+  var castUrl = station.hostname.toString();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads.
+  Line-neutral.

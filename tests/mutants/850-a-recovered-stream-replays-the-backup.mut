@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Reuse the backup even after the saved stream answers again.
+history:
+  The five-minute cache starts when the backup plays. It can still
+  have a few seconds left when the saved stream passes its check.
+target:
+  package/contents/ui/main.qml
+find:
+  delete root._healDeadSince[m.oldUrl]; kinHunt.forget(m.oldUrl);
+replace:
+  delete root._healDeadSince[m.oldUrl];
+expect:
+  Killed by tests/test_heal_proof.py::test_recovered_stream_starts_a_fresh_wait.
+  Line-neutral.

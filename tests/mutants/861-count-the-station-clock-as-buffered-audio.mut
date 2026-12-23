@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Read the broadcast timestamp as a packet count.
+history:
+  A station can start hours into a programme and deliver only a few
+  frames. The timestamp cannot tell how much audio has arrived.
+target:
+  package/contents/ui/relayserve.py
+find:
+  samples += packets * block
+replace:
+  samples += sample
+expect:
+  Killed by tests/test_relayserve.py::test_a_live_flac_with_only_a_few_frames_releases_the_waiting_player.

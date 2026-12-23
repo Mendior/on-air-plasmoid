@@ -7,11 +7,25 @@ import QtQuick
 import QtTest
 
 import "../../package/contents/ui/PathLogic.js" as PathLogic
+import "../../package/contents/ui/PodcastLogic.js" as PodcastLogic
 
 TestCase {
     name: "PathLogic"
 
     readonly property string home: "/home/egon"
+
+    function test_only_recordings_own_a_track_list() {
+        var stem = "/tmp/Sam's Music/REC Café FM 2026-12-12 08.00.01"
+        compare(PathLogic.recordingTrackList(stem + ".mp3"), stem + ".tracks.txt")
+        compare(PathLogic.recordingTrackList(stem + ".086-14.mka"), stem + ".086-14.tracks.txt")
+        compare(PathLogic.recordingTrackList("/tmp/REC Café.mp3"), "")
+        compare(PathLogic.recordingTrackList(stem + ".webm"), "")
+        compare(PathLogic.recordingTrackList("/tmp/Music 2026-12-12 08.00.01.mp3"), "")
+        var command = PathLogic.deleteLibraryFile(stem + ".flac", PodcastLogic.shQuote)
+        verify(command.includes(PodcastLogic.shQuote(stem + ".tracks.txt")))
+        verify(!PathLogic.deleteLibraryFile("/tmp/Song.flac", PodcastLogic.shQuote).includes(".tracks.txt"))
+        compare(PathLogic.deleteLibraryFile("", PodcastLogic.shQuote), "")
+    }
 
     function test_absolute_paths_pass_through() {
         compare(PathLogic.absoluteDir("/data/radio", home), "/data/radio")
@@ -147,6 +161,17 @@ TestCase {
         compare(PathLogic.fileUrl("/m/" + many), "file:///m/" + want)
         // Half a surrogate pair is broken text, not a reason to throw.
         compare(PathLogic.fileUrl("/m/a\uD83Cb.mp3"), "file:///m/a\uD83Cb.mp3")
+    }
+
+    function test_the_folder_check_only_asks() {
+        const cmd = PathLogic.folderCheckCommand("/home/egon/Sam's music", PodcastLogic.shQuote, 7)
+        verify(cmd.startsWith(": FOLDER_CHECK 7; "), cmd)
+        verify(cmd.includes(PodcastLogic.shQuote("/home/egon/Sam's music")), cmd)
+        for (const maker of ["mkdir", "touch", "rm ", ">"])
+            verify(!cmd.includes(maker), maker + " in " + cmd)
+        compare(PathLogic.folderCheckCommand("", PodcastLogic.shQuote, 8), "")
+        // Walking up from a relative path would never reach a folder that is there.
+        compare(PathLogic.folderCheckCommand("Music/OnAir", PodcastLogic.shQuote, 9), "")
     }
 
     function test_the_hint_typed_back_lands_in_the_default_folder() {

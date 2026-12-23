@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The first look at an address does not pass on that nobody answered.
+
+history:
+  A server that says nothing is caught by curl's look before anything is read,
+  so without this the hunt never heard of it and asked the icon paths anyway.
+
+target:
+  package/contents/ui/HeaderAsk.qml
+
+find:
+              onDone(HeaderLogic.worthReading(said), said.status === 0)
+
+replace:
+              onDone(HeaderLogic.worthReading(said))
+
+expect:
+  Killed by tests/test_header_ask.py::test_a_look_tells_whether_anybody_answered.

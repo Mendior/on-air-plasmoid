@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station that names nothing is asked six times, as an ICY one is.
+
+history:
+  Every HLS ask downloads a playlist and up to 128 KiB of a segment.
+
+target:
+  package/contents/ui/RetryLogic.js
+
+find:
+  return _namedInPlaylist(url) ? 3 : 6;
+
+replace:
+  return 6;
+
+expect:
+  Killed by tests/qml/tst_retrylogic.qml::test_an_hls_station_is_written_off_after_three_blank_asks.

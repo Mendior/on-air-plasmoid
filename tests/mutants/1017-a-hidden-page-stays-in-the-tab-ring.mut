@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A page off screen keeps taking keys.
+history:
+  Tab walked into the other pages' buttons, which nobody could see, and Space
+  pressed them.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+  id: libraryPage; enabled: ViewLogic.pageLive(libraryPage, swipeView) || histGrip.pressed
+replace:
+  id: libraryPage
+expect:
+  Killed by tests/test_popup_tab_ring.py.

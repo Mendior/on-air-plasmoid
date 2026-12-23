@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A page too low for its rows keeps the cover above them.
+
+history:
+  In a popup 360 pixels high the cover stood at 126 px over a page that
+  scrolls, and the stop button ended 120 px below its edge. With DejaVu Sans
+  at 200% the rows missed by 2 px, and the bottom buttons left the page.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+    var side = Math.min(fits, wish);
+
+replace:
+    var side = fits < 0 ? wish : Math.min(fits, wish);
+
+expect:
+  Killed by tests/qml/tst_viewrules.qml and by
+  tests/test_popup_sizes.py::test_a_low_popup_keeps_the_play_button_in_view.

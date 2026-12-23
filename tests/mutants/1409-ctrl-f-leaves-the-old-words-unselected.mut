@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Ctrl+F from inside a show leaves the old search text unselected.
+
+history:
+  On every other page Ctrl+F selects what the field holds, so that typing
+  replaces it. Without that the new words ran on from the old ones.
+
+target:
+  package/contents/ui/PageSearchField.qml
+
+find:
+              pageSearchField.selectAll()
+
+replace:
+              pageSearchField.deselect()
+
+expect:
+  Killed by tests/test_popup_pages.py::test_ctrl_f_reaches_the_search_field_in_front.

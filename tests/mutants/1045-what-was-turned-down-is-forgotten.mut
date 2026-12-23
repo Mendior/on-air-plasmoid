@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The answer of a switch off is not written down, so no speaker is ever given
+  its own level back.
+
+history:
+  The group plays each member at full level times its own. A speaker left at
+  the product of the two is that much too quiet inside the next group.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+              cfg.combineHeld = LevelHold.held(cfg.combineHeld, stdout);
+              _ringSoon();
+              // The speakers are down, the widget may follow them. Before a queued
+
+replace:
+              // nothing filed
+              _ringSoon();
+              // The speakers are down, the widget may follow them. Before a queued
+
+expect:
+  Killed by tests/qml/tst_syncengine.qml::test_the_answer_files_what_was_turned_down.
+  Line-neutral.

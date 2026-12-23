@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An address holding a line break is written into curl's config.
+
+history:
+  A second line there is a second order to curl: an address from a stranger
+  could name a file to write.
+
+target:
+  package/contents/ui/HeaderLogic.js
+
+find:
+      if (!/^https?:\/\//i.test(address) || /[\x00-\x1f\x7f]/.test(address)) return "";
+      var cmd = _guard(tag)
+
+replace:
+      if (!/^https?:\/\//i.test(address)) return "";
+      var cmd = _guard(tag)
+
+expect:
+  Killed by tests/qml/tst_headerlogic.qml::test_an_address_with_a_control_character_gets_no_command_line and
+  tests/test_header_ask.py::test_the_address_reaches_curl_whole_and_runs_nothing.
+  Line-neutral.

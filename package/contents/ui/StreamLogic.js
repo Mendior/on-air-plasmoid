@@ -11,6 +11,15 @@
 .pragma library
 .import "SearchLogic.js" as SearchLogic
 
+// MediaPlayer.source is a url, and Qt writes it its own way: %3d reads back as
+// %3D and %20 as a space. The BBC's stations are saved like that, and neither a
+// click nor a failure matched them again. An address that is only the player's
+// spelling of the saved one comes back as saved.
+function savedSpelling(source, saved) {
+    const text = String(source);
+    return text && saved && text === String(Qt.resolvedUrl(saved)) ? saved : text;
+}
+
 function hostOf(url) {
     // Strip userinfo and keep IPv6 brackets whole — "user@host" or
     // "[::1]:8000" would otherwise yield the wrong host.
@@ -40,7 +49,8 @@ function nelonenRenditionKbps(url) {
 }
 
 // Groove FM reports Playing on a direct Qt HLS connection, but the audio
-// stays silent until the relay takes over. HitMix plays directly.
+// stays silent, so a relay that cannot run is worth telling its listener
+// about. HitMix plays directly.
 function needsHlsRelay(url) {
     return /^https?:\/\/aud-stream-groove\.nm-elemental\.nelonenmedia\.fi\/playlist-256000\.m3u8(?:[?#].*)?$/i.test(String(url));
 }
@@ -94,6 +104,13 @@ function _compatibleCodecs(a, b) {
     // The directory also uses OGG for the container alone.
     const insideOgg = a === "ogg" ? b : (b === "ogg" ? a : "");
     return /^(flac|opus|vorbis)$/.test(insideOgg);
+}
+
+// The codec a directory's label names, "" when it says nothing known. "ogg"
+// names the wrapper alone.
+function namedCodec(label) {
+    const codec = _audioCodec(label, "unknown");
+    return codec === "unknown" ? "" : codec;
 }
 
 // Given a radio-browser search answer, the station's display name and the

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Mute a Vorbis station for a relay that is still cooling down.
+
+history:
+  The arm is refused for ten minutes after a relay dies at birth. Muting for it
+  silences a station that plays off the socket until its song changes.
+
+target:
+  package/contents/ui/StreamKind.qml
+
+find:
+                  && !(kind._decodedOggLossy() && kind._startAt >= kind.engine.relayRetryAt(kind._last))) return;
+
+replace:
+                  && !kind._decodedOggLossy()) return;
+
+expect:
+  Killed by tests/qml/tst_streamkind.qml
+  test_a_vorbis_station_is_not_muted_while_its_relay_cools_down. Line-neutral.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station whose homepage offered nothing better is asked again at the next look.
+
+history:
+  Every change of the list brings another look 12 s later. Without a note of
+  what was asked, one small logo costs a page and its pictures each time.
+
+target:
+  package/contents/ui/LogoBackfill.qml
+
+find:
+          _asked[job.key] = true;
+          LogoQueue.enqueue(_waiting, [job]);
+
+replace:
+          LogoQueue.enqueue(_waiting, [job]);
+
+expect:
+  Killed by tests/qml/tst_logobackfill.qml::test_the_old_logo_stays_when_nothing_better_is_there.

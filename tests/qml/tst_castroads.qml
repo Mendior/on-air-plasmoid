@@ -28,6 +28,8 @@ Item {
     property int _execSeq: 0
     property bool _casting: false
     property string _castCurrentUrl: ""
+    property var _castRow: null
+    property string _currentOrigUrl: ""
     property var _castTargets: []
     property bool _castLocalPlay: false
     property var _castSession: CastLogic.fresh()
@@ -114,7 +116,7 @@ Item {
     function _castPlay(url, name, art) {
         if (_castTargets.length === 0 || !url || url.indexOf("file://") === 0) return;
         _casting = true;
-        _castCurrentUrl = url;
+        _castCurrentUrl = url; _castRow = { "address": _currentOrigUrl, "name": name };
         for (var i = 0; i < _castTargets.length; i++)
             _castPlayOn(_castTargets[i], url, name, art);
     }
@@ -255,6 +257,8 @@ Item {
             root._execSeq = 0;
             root._casting = false;
             root._castCurrentUrl = "";
+            root._castRow = null;
+            root._currentOrigUrl = "";
             root._castTargets = [];
             root._castLocalPlay = false;
             root._castSession = CastLogic.fresh();
@@ -291,6 +295,14 @@ Item {
             verify(root.log.indexOf("resume locally") === -1);
             compare(root._castTargets.length, 1);
             compare(alarmEngine._alarmCastConfirmed, false);
+        }
+
+        // The list is asked about the saved row, not the address the player resolved it to.
+        function test_the_station_given_is_remembered_as_the_list_has_it() {
+            root._castTargets = [root.ruark];
+            root._currentOrigUrl = "http://s.example/list.pls";
+            root._castPlay("http://s.example/live", "Station", "");
+            compare(root._castRow, { "address": "http://s.example/list.pls", "name": "Station" });
         }
 
         function test_a_device_that_takes_the_stream_is_cast_to() {

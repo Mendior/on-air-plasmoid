@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Switching the group off puts the widget back on the output it had before,
+  wherever it has been pointed since.
+
+history:
+  The system's default picked in the menu while the group played was gone with
+  the group, and the widget was back on the speaker chosen before it.
+
+target:
+  package/contents/ui/SyncEngine.qml
+
+find:
+  if ((cfg.audioOutputDevice || "").indexOf(_combineSinkName) !== -1) app.setAudioOutputDevice(to);
+
+replace:
+  app.setAudioOutputDevice(to);
+
+expect:
+  Killed by
+  tests/qml/tst_syncengine.qml::test_a_pick_made_under_the_group_outlives_it.

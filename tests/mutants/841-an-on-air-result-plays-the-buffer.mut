@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep a delayed preview on a live song selection.
+history:
+  The selected station is already playing, but its buffer still holds the previous song.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+  if (root.tsShifted) root.timeshiftBackToLive()
+replace:
+  if (false) root.timeshiftBackToLive()
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search.

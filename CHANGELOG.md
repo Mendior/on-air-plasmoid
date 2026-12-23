@@ -1,5 +1,220 @@
 # Changelog
 
+## 2026.46
+
+- **Simple view** keeps Stations and Playing on screen and hides the rest.
+  Switch it on in Settings → Appearance. Switch it off to return to your
+  usual layout.
+
+- **Keep the computer awake during playback** is a new option in
+  Appearance → Behavior, for local and cast playback. The screen can still
+  lock. It needs KDE Frameworks 6.23 or later. Thanks to Andreas
+  Bontozoglou (urban-1) for
+  [the contribution](https://github.com/Mendior/on-air-plasmoid/pull/15).
+
+- **The last station** is remembered when the widget or the computer starts
+  again. Play, a middle click on the panel icon and the media keys used to
+  begin with the first station in the list.
+
+- **The panel** no longer gets slower the longer the radio plays. Every command
+  the widget ran left its name behind in the panel for good, so the panel took
+  more memory and answered later each day until it was restarted. Opening the
+  menu of outputs no longer freezes the panel in some languages and sizes.
+
+- **Live radio** comes back much sooner. When a station closes the connection
+  the sound returns in about a second, where it used to take ten. A station
+  that drops off the air is tried again 3, 8 and 16 seconds later, before the
+  usual half-minute wait, and several breaks close together no longer leave
+  the radio silent for minutes. A station that refuses the connection or
+  sends nothing moves on to its backup address much sooner.
+  Vorbis and Opus stations start sooner and no longer fall silent when the
+  song changes. The first time such a station is played, one gap of up to half
+  a minute can remain. A buffered Ogg stream that stalls or slows to a trickle
+  is reconnected, and a FLAC or Ogg station no longer stays silent for good
+  when the connection drops during a pause. A FLAC station that was unreachable
+  for a moment keeps its buffered playback, and is no longer reported as a
+  stream that could not be relayed.
+
+- **Play, Stop and mute** do what you pressed last. Pressing Play twice, or
+  while a dropped station is being reconnected, no longer turns it off. Play
+  pressed while a station is fading out starts it again. Pausing in the last
+  half minute of the sleep timer no longer leaves the next Play without sound.
+  A radio you muted stays muted when it reconnects by itself, and an alarm
+  still rings. A stopped radio no longer says that it is connecting.
+
+- **Media keys** are carried out at once on every computer. Without the
+  optional `inotify-tools` package each press used to wait for up to a second
+  and a half, and the widget asked for new ones all day long. The package is
+  no longer used. Keys pressed one after another are all carried out.
+
+- **Station recovery** tells you when the directory could not finish a search,
+  when it has no other address and when it found only unverified matches.
+  Try again, keep the station or search for similar music from either layout.
+  A partial reply no longer blocks the next lookup. Ordinary playback and
+  previews no longer switch to another broadcaster on the strength of a name.
+  A station that failed two checks at least a day apart within 30 days gets a
+  small indicator, which goes away when it plays again. The dates are kept on
+  this computer.
+
+- **HLS stations** usually start within a second or two. The first one after
+  you log in often used to take over six. Song names and covers show up
+  when the station sends them, and the best of its qualities is played and
+  recorded. Stopping or changing such a station could take the whole panel
+  down with it, and that is now much less likely. A station that sends its
+  sound in bunches no longer loses parts of a recording or a pause.
+
+- **FLAC stations** above 3 Mbit/s build a little more audio at startup to ride
+  out short network delays, so they can start about a second later. On Air
+  recognises Ogg FLAC at stream addresses such as `/live` that give no hint of
+  the format, and keeps playing when the song changes there.
+
+- **Song titles and covers** arrive with the sound, where they used to take
+  five seconds or more on many stations, and stay in place while the widget
+  changes how it plays a station. On 192 kHz FLAC stations each song has its
+  own name and cover, where the previous song's used to stay. Pausing a FLAC
+  station near the end of a song no longer cuts off the rest of it.
+  Watching for the next title takes far less processor time, and a cover is
+  downloaded once instead of twice. Adverts and jingles sent as titles stay
+  out of Recently played. Stations with an older TLS setup, and SHOUTcast ones
+  that answer `ICY 200 OK`, show their songs. Letters garbled by a station
+  that encodes them twice are repaired, and stray spaces are gone. A FLAC
+  title keeps its artist when other tags come in between.
+  Covers are found for "Pink" and "Kesha", and when a station writes "&"
+  where the catalogue has "und", "och", "et" or "y". If a stream sends a web
+  page as its cover, the player can show the station logo instead.
+
+- **Pausing live radio** needs 500 MB of free disk space to begin with, and
+  stops keeping sound before the disk gets fuller than that. The room is
+  judged by what the station was seen to write, not by a guess. A pause
+  behind live survives a dropped connection. Switched on while an HLS station
+  plays, it starts that station over once.
+
+- **Recordings** appear in the library once the file is closed. Two widgets
+  can record the same station at the same time. A waiting programme starts
+  as soon as the recorder is free, and Stop works when a stream goes quiet.
+  Deleting a recording also removes its track list.
+  FLAC stations that start a new stream for each song are joined into one
+  file of the right length when the recording ends. The REC counter follows
+  the clock, also after the computer has slept.
+  A station saved as a `.pls` or `.m3u` list can be recorded, and so can one
+  that sends AAC from an address ending in `.mp3`, as an `.mka` file. A
+  scheduled recording reaches its station the way playback does, so an expired
+  certificate on an old saved address no longer costs you the programme.
+  Deleting a schedule while it records ends it on time.
+
+- **Track downloads** find the song in about a second. The search used to open
+  all five results before picking one. That took over ten seconds and could
+  run out of time with "YouTube did not answer in time".
+
+- **Podcasts** keep the queue, listening position and played marks separate
+  for each show, even when two publishers use the same episode ID. A failed
+  automatic download gets one more try on the next successful feed refresh.
+  An empty reply or a sign-in page can no longer replace a saved episode.
+  A short network outage no longer empties Up next, and one broken feed no
+  longer stops the others from refreshing.
+  New episodes are not downloaded by themselves on a metered connection.
+  Your own click still downloads, and the held ones follow when the
+  connection is an ordinary one again.
+  When you delete the last downloaded episode you are back at your shows.
+  Podcast downloads in My Music opens the downloads even if a show or a search
+  is open. While an episode plays, its two buttons stay in view at the default
+  size, and the seek bar no longer fills with tick marks.
+  After a jump within an episode or a recording, the bottom line no longer
+  stays on "Connecting…" while the sound plays.
+
+- **Volume, alarms and timers.** The wheel turned down to zero stays muted, a
+  mute holds while a station fades in or the sleep timer fades out, and Play
+  after a mute brings the sound back. A podcast alarm rings even when that
+  episode is playing already, and the notification has a Stop button. An
+  output picked for On Air alone is unmuted for the alarm, the way the
+  system's own output is. Any minute can be typed for an alarm or a recording.
+  An hour of 25 is no longer turned into another time, and removing either
+  asks for a second click.
+
+- **Speaker sync** stops an active measurement when you switch to tuning
+  by ear. Stopping a measurement preserves muted speakers. Changes to the
+  speaker group take effect even if a recording interrupts the check.
+  The group stays up while another app plays through it. Taking it down could
+  make that app suddenly much louder.
+  Switching it off no longer leaves the remaining speaker louder than the
+  group was, and an output you picked while the group played stays picked.
+  Deleting the station that plays on a cast device stops the device.
+
+- **Searching for stations** no longer leaves their streams downloading in the
+  background. Restart Plasma once after the update to end the ones an earlier
+  version left behind. A pinned country or a search such as `Jazz in Finland`
+  now filters saved stations as soon as you type, and a short search such as
+  "u2" says how to search the web.
+  A second click on a preview can cancel it while the playlist is opening.
+  Adding or removing another station leaves a preview connected. When the
+  stream of a station you are trying out ends, the widget looks for it again
+  and no longer just goes quiet.
+  Stations that share a server all get their check mark, and a check can no
+  longer replace an address that works. Station checks now need curl 8.4 or
+  newer. With an older curl no station is removed, marked or moved.
+
+- **Find a song on air** picks up the words you typed in the station search.
+  You can see how recently each song was confirmed. A newer title on the
+  same stream takes precedence over an older listing at a higher bitrate.
+  Choosing a song on a station playing behind live takes you back to live.
+  A change in the spelling of an apostrophe no longer cuts a recording short.
+
+- **Station addresses** with `%3d` or a space in them, several BBC ones among
+  them, stop on the second click again. Their backup address and higher
+  bitrate work as well. A `.pls` or `.m3u` address that turns out to be the
+  stream itself starts at once, without the wait of four seconds. Stations
+  sharing a stream can keep separate names, countries and controls.
+
+- **Station logos** are shown whole and sharp, at no more than twice their
+  own size. One that would vanish into a light or dark theme gets a backing.
+  A missing logo appears as soon as it is found, several stations are looked
+  up at a time, and a station you add is looked up right away. Tiny and
+  strip-shaped logos give way to a square one from the station's own
+  website. Logos and covers that failed while the network was down are asked
+  for again when it returns.
+  Editing or reordering stations during a logo search keeps each picture with
+  its station, and a logo you chose yourself is kept.
+  Retro FM, Relax FM, Duo Gold and Duo Hitmix can replace a shared network icon
+  with their own artwork. REYFM, .977 Country, Ретро FM and DFM can load their
+  logos directly from the broadcasters, and Atma FM from its player.
+
+- **Long station lists** open without freezing the panel. Starring, moving or
+  removing a station is quicker, and logos are saved again on lists of well
+  over a thousand stations. Apply in the settings keeps the station you are
+  listening to, unless you removed it, hid it or changed its address.
+
+- **The popup** no longer deletes a station, a recording or a downloaded
+  episode on a double click, and Enter held down on a trash can does nothing
+  more than the first press. The icon on a red button can be seen again.
+  Names have the whole row until you point at it: the drag handle is now at
+  the right end of a station, and Up next beside the play button of an episode.
+  The arrow keys move through your stations as soon as the popup is open, and
+  Enter plays the chosen one. Ctrl+F goes to the search field of the page in
+  front of you, and Tab and Space no longer reach the pages behind it.
+  The station list stays where you were reading when a row goes or a logo
+  arrives, and a station you are dragging stays in hand. Stretching the window
+  no longer slides the pages sideways.
+  In light themes the text on the Playing page can be read over any cover.
+  Search results and timer cards stay clear of the scroll bar, the two lines
+  of a found station no longer lie on top of the next one with large fonts, and
+  a long name stands still once there is room for it. Long words, large fonts
+  and small windows keep every button in reach. The panel tooltip no longer
+  covers the open popup. The background light moves only while a station plays,
+  and the recording dot blinks and is much easier on the processor.
+
+- **Settings** pause the widget while you listen to a station on the Search
+  page, or stop it if the station cannot be paused, and wait for you to press
+  Play. A cast to another device carries on. What you type into a number box
+  replaces the old number. 90 minutes used to come out as 9, and 55 typed into
+  an alarm volume of 40% as 100%. An alarm or a recording lists every station
+  under the name you see in your own list.
+  Every control has a name for a screen reader. Enter confirms the station
+  dialog, which says what is still missing. Rows no longer move under the
+  pointer when a message appears or a logo is found, where a click on Remove
+  could take another station. Lists of thousands of stations open at once, and
+  an exported list is read back before it is called saved. The settings say
+  when the folder for recordings cannot be written to.
+
 ## 2026.45
 
 - **More places to find a station.** Station search in the popup and in

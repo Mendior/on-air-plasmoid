@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Skip the original stream when an automatic bitrate upgrade times out.
+history:
+  An earlier deadline can preempt the player error that used to
+  return the listener to the original bitrate.
+target:
+  package/contents/ui/main.qml
+find:
+  } else if (loadingUrl && _retryLowerBitrate(loadingUrl)) {
+replace:
+  } else if (false) {
+expect:
+  Killed by tests/test_connect_watchdog.py::test_connect_watchdog.
+  Line-neutral.

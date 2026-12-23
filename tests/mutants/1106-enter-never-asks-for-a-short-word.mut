@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Enter on a two-letter word asks the web nothing.
+
+history:
+  "u2" answered "No matching stations" although the directory had not been
+  asked, and no key asked it.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+      face.runWebSearch(typed)
+
+replace:
+      // the word is kept back
+
+expect:
+  Killed by tests/test_short_search.py::test_a_short_word_says_how_to_search_the_web.

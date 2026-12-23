@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The HLS writer reads the station's list as it came.
+
+history:
+  CBC Radio 1 lists 48 kb/s first and 192 kb/s further down, and the first one played.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  return _bestQuality() + ffmpeg
+
+replace:
+  return ffmpeg
+
+expect:
+  Killed by tests/test_hlsvariant.py::test_the_best_of_two_qualities_is_the_one_captured.

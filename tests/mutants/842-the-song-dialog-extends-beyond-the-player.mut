@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Put the desktop dialog margin back.
+history:
+  The right edge of a full-width dialog landed at 306 px in a 288 px window.
+target:
+  package/contents/ui/LiveSongSearch.qml
+find:
+      margins: 0
+replace:
+      margins: 18
+expect:
+  Killed by tests/test_song_dialog_layout.py::test_the_song_dialog_fits_a_narrow_popup_in_the_desktop_style.

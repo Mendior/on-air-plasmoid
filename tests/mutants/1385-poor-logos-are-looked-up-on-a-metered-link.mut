@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Poor logos are looked up on a metered connection too.
+
+history:
+  Each one costs a directory question, the station's page and its pictures,
+  with no click, for a row that already has a logo.
+
+target:
+  package/contents/ui/LogoBackfill.qml
+
+find:
+          if (_holding || metered) return;
+
+replace:
+          if (_holding) return;
+
+expect:
+  Killed by tests/qml/tst_logobackfill.qml::test_a_metered_link_looks_for_no_better_logo.

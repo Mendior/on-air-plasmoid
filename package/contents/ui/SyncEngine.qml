@@ -5,6 +5,8 @@
  */
 
 import "CalibLogic.js" as CalibLogic
+import "LevelHold.js" as LevelHold
+import "ParkLogic.js" as ParkLogic
 import QtQuick
 import "ReloopLogic.js" as ReloopLogic
 import "SyncJournal.js" as SyncJournal
@@ -97,31 +99,17 @@ Item {
         // BEFORE the sweep destroys the combined sink (WirePlumber re-points
         // it the moment the sink dies), and the restore runs only when the
         // default was still ours — a default the user holds elsewhere is not
-        // touched at startup.
-        var restoreDefCmd = "";
-        if (prevDefCfg !== "") {
-            var prevEsc = prevDefCfg.replace(/'/g, "'\\''");
-            // The member sinks run their MASTERS at 100 % while the combine
-            // is up — the user's level lives on the combined sink. So the
-            // restart gap had a trap: the default falls back to the bare
-            // wired sink, the stream resumes onto it BEFORE the combine is
-            // rebuilt, and the room gets full-blast radio for the seconds
-            // in between (the listener's words, 2026-08-11: scared them
-            // properly). Clamp the restored sink's master to the stored
-            // slider level in the same shell — if the combine then re-arms
-            // it re-asserts its own structure, and if it does not, a sink
-            // at the listener's level is right anyway.
-            var prevPct = Math.max(0, Math.min(100,
-                              Math.round((cfg.defaultVolume !== undefined
-                                          ? cfg.defaultVolume : 75))));
-            restoreDefCmd = " case \"$d\" in onair_combined*) pactl set-default-sink '"
-                            + prevEsc + "' 2>/dev/null;"
-                            + " pactl set-sink-volume '" + prevEsc + "' " + prevPct + "% 2>/dev/null;; esac;";
-        }
-        app.exec(": PW_COMBINE_CLEAN; d=$(pactl get-default-sink 2>/dev/null);"
+        // touched at startup. The outputs the sound goes back to are turned
+        // down first, as an off does it (LevelHold.js): a stream resumes onto
+        // them before the group is rebuilt, and without the group's level the
+        // room got full-blast radio until then (2026-08-11).
+        var restore = LevelHold.restartShell({
+            "before": prevDefCfg, "output": prevOutCfg, "memory": cfg.combineHeld,
+            "pct": cfg.combineMasterPct, "volume": cfg.defaultVolume, "park": _parkFile });
+        app.exec(": PW_COMBINE_CLEAN; d=$(pactl get-default-sink 2>/dev/null);" + restore[0]
                         + " for m in $(pactl list short modules 2>/dev/null"
                         + " | awk '/" + _combineSinkName + "([^0-9]|$)|onair_combined([^_0-9]|$)/ {print $1}'); do"
-                        + " pactl unload-module \"$m\"; done;" + restoreDefCmd + " true");
+                        + " pactl unload-module \"$m\"; done;" + restore[1] + " true");
         // Seed the steal-watch snapshot (sync is never active this early, so
         // this only records the current sink set — no suspects, no action).
         _combineDefaultStealWatch();
@@ -132,6 +120,8 @@ Item {
     function onOutputsChanged() {
         _combineDefaultStealWatch();
         _combineTryRoute();
+        _giveBack();   // a speaker that was away when the group came up may be back
+        _ringSoon();
         refreshPortStates();
         // The combined sink itself can die under a live group — a PipeWire
         // restart, a hand-typed unload — and NOTHING else notices: its name
@@ -274,8 +264,11 @@ Item {
             || cmd.indexOf(": PW_PARKREST;") === 0
             || cmd.indexOf(": PW_CALIBKILL;") === 0 || cmd.indexOf(": PW_DRIFTKILL;") === 0
             || cmd.indexOf(": PW_ORPHANS;") === 0) {
-            if (cmd.indexOf(": PW_COMBINE_CLEAN;") === 0)
+            if (cmd.indexOf(": PW_COMBINE_CLEAN;") === 0) {
+                cfg.combineHeld = LevelHold.held(cfg.combineHeld, stdout);   // before the probe can bring the group back
+                _ringSoon();
                 app.exec(": PW_PROBE; command -v pactl >/dev/null 2>&1 && echo __PACTL_YES__; true");
+            }
             return true; // fire-and-forget
         }
         // The kick-abort's own disconnect landed — only the menu wants to
@@ -404,6 +397,7 @@ Item {
                 // about it would only confuse.
                 var wasWanted = _combineWantActive;
                 _combineWantActive = false;
+                _leaveDeadGroup();
                 _combinePrevOutput = "";
                 // The persisted copy too — a stale key here used to make
                 // the startup restore fire on every later login.
@@ -422,6 +416,7 @@ Item {
                 var unw = _combineUnloadCmd();
                 if (unw !== "" || restoreDef !== "")
                     app.exec(": PW_UNCOMBINE; " + unw + restoreDef + "true");
+                _leaveDeadGroup();
                 _combinePrevOutput = "";
                 // The persisted copy too, or the startup restore would
                 // re-point the system default on every later login.
@@ -675,7 +670,29 @@ Item {
                 _rememberMaster(parseInt(wM[1], 10));
             return true;
         }
+        if (cmd.indexOf(": PW_IDLEQ ") === 0) {
+            if (cmd.indexOf(": PW_IDLEQ " + _parkAsk + ";") === 0)
+                _idleTeardownTick(ParkLogic.alone(stdout, _combineSinkName, _combineLoopbackIds, holdsPause,
+                                                  _combineRealSinks().concat(_combinePrevDefault, _combinePrevOutput)));
+            return true;
+        }
+        // Which speakers have their levels back, or had been changed by hand.
+        if (cmd.indexOf(": PW_UNHOLD ") === 0) {
+            if (_combineActive && parseInt(cmd.split(" ")[2], 10) === _combineLoadSeq)
+                cfg.combineHeld = LevelHold.released(cfg.combineHeld, stdout);
+            return true;
+        }
+        if (cmd.indexOf(": PW_HUSHLEVEL;") === 0) return true;
+        if (cmd.indexOf(": PW_RINGLEVEL;") === 0) {
+            if (!_ringing) _hush();   // answered while this one was still out
+            return true;
+        }
         if (cmd.indexOf(": PW_UNCOMBINE_DONE;") === 0) {
+            cfg.combineHeld = LevelHold.held(cfg.combineHeld, stdout);
+            _ringSoon();
+            // The speakers are down, the widget may follow them. Before a queued
+            // wake below, which reads the output the widget is on.
+            if (_routeHeld !== null && cmd.endsWith(_routeHeld.seq)) _releaseRoute();
             var mM = (stdout || "").match(/^MASTER (\d+)/m);
             if (mM) _rememberMaster(parseInt(mM[1], 10));
             if (!_combineActive && !_combineWantActive)
@@ -689,6 +706,7 @@ Item {
                 && _appPlaying)
                 _combineWakeFromPark();
             else _combineWakeQueued = false;
+            _giveBack();   // a group that came up while this was still turning down
             return true;
         }
         // Microphone calibration finished — apply and remember the lag.
@@ -1082,6 +1100,8 @@ Item {
             verifyGuardTimer.stop();
             if (!_verifyPending) return true;
             _verifyPending = false;
+            // A failed launch or a dead helper gives us no mute report.
+            if (!/^VERIFY_/m.test(stdout || "")) _verifyMembers = [];
             // A member the check sat out because the LISTENER muted it. Not
             // deaf, not partial — but a verdict that quietly excludes a
             // speaker reads as covering it, so each one is named. When the
@@ -1522,6 +1542,10 @@ Item {
         // the user clicked Disconnect while the cycle was mid-flight:
         // its reconnect phase just reverted their choice — undo that.
         if (cmd.indexOf(": PW_DRIFT;") === 0) {
+            // A quick off/on can put a second probe in flight before the
+            // first shell answers. Only its own answer may retire a probe.
+            var deSeq = cmd.match(/^: PW_DRIFT; : (\d+);/);
+            if (deSeq && (!driftGuardTimer.running || Number(deSeq[1]) !== _driftSeq)) return true;
             // One answer retires one probe. Whichever branch below handles
             // this ack, the stale mark belonged to THIS probe and must not
             // survive to eat the next one's answer.
@@ -1536,7 +1560,7 @@ Item {
             // probe is out for up to 20 s, and a stale ack must not arm the
             // audible verify after the user toggled auto-care off or the
             // group died. Consume without acting.
-            if (cfg.syncAutoCare !== true || !_combineActive) {
+            if (cfg.syncAutoCare !== true || cfg.syncManualOnly === true || !_combineActive) {
                 // Consumed without acting — but the popup is still showing
                 // "listening…" from the launch, and a word that never ends
                 // reads as a check that hung. Retire it.
@@ -2215,9 +2239,12 @@ Item {
     // enable road, sound flowing on the restored default sink meanwhile.
     property bool _combineIdleParked: false
     readonly property bool _appPlaying: app.anythingPlaying === true
+    property bool holdsPause: false    // the widget's player is paused, its stream still open
+    property int _parkAsk: 0           // the one question whose answer still counts
 
     Timer {
         id: idleTeardownTimer
+        objectName: "idleClock"
         interval: 15 * 60 * 1000
         repeat: false
         onTriggered: _idleTeardownTick()
@@ -2252,12 +2279,13 @@ Item {
     Timer { id: masterWatch; interval: 30000; repeat: true; running: _combineActive; onTriggered: _masterWatchTick() }
     function _masterHeld() { return _calibrating || _verifyPending || _combineRamping; }
     function _masterWatchTick() {
+        _giveBack();   // again, for a level something still stood in the way of
         if (!_combineActive || _masterHeld()) return;
         app.exec(": PW_MASTER " + _combineLoadSeq + ";"
                  + " if [ -z \"$XDG_RUNTIME_DIR\" ] || [ ! -e " + _parkFile + " ]; then"
                  + " cm=$(pactl get-sink-volume " + _combineSinkName
                  + " 2>/dev/null | grep -o '[0-9]*%' | head -1 | tr -d '%');"
-                 + " [ -n \"$cm\" ] && echo \"MASTER $cm\"; fi; true # " + app.nextSeq());
+                 + " [ -n \"$cm\" ] && echo \"MASTER $cm\"; fi; true # " + app.nextSeq("master"));
     }
     // Zero is a mute made by hand, not a level: filing it as 10 would bring
     // the next evening back to the very complaint this exists to end.
@@ -2267,7 +2295,9 @@ Item {
         if (cfg.combineMasterPct !== keep) cfg.combineMasterPct = keep;
     }
 
-    function _idleTeardownTick() {
+    // `alone` is the answer to who else is playing into the group; the timer
+    // comes without one and only asks.
+    function _idleTeardownTick(alone) {
         if (!_combineActive || cfg.combineWanted !== true) return;
         if (_appPlaying) return;
         // Never park under a measurement, a mid-cure watchdog, a kick or an
@@ -2279,11 +2309,16 @@ Item {
             idleTeardownTimer.restart();
             return;
         }
+        if (alone === undefined) {
+            idleTeardownTimer.restart();    // another try later, whatever comes back
+            app.exec(": PW_IDLEQ " + (_parkAsk = app.nextSeq("park")) + "; " + ParkLogic.QUESTION);
+        }
+        if (alone !== true) return;
         console.log("[ARP] sync: idle — parking the combined graph");
         _combineIdleParked = true;
         _combineParkTail = true;
         parkTailGuard.restart();
-        combineOutputsDisable(true);
+        combineOutputsDisable(true, true);
     }
 
     Timer {
@@ -2350,6 +2385,7 @@ Item {
 
     on_AppPlayingChanged: {
         if (_appPlaying) {
+            _parkAsk = 0;
             idleTeardownTimer.stop();
             birthFlushTimer.restart();
             if (_combineIdleParked && cfg.combineWanted === true && !_combineActive
@@ -2381,6 +2417,7 @@ Item {
     }
 
     on_CombineActiveChanged: {
+        _parkAsk = 0;
         if (_combineActive) {
             _combineIdleParked = false;
             if (!_appPlaying) idleTeardownTimer.restart();
@@ -2744,7 +2781,7 @@ Item {
         console.log("[ARP] sync: the room went silent twice while music"
                     + " claims to be flowing — suspend-cycling the Bluetooth"
                     + " member(s) to unwedge a lingering node");
-        app.exec(": PW_ROOMKICK; " + kick + "true # " + app.nextSeq());
+        app.exec(": PW_ROOMKICK; " + kick + "true # " + app.nextSeq("kick"));
     }
 
     // The acoustic deathbed arbitration was REMOVED after one live
@@ -2875,11 +2912,13 @@ Item {
         _settleProbeOut = _settleWant;
         driftGuardTimer.interval = (dBudget + 15) * 1000;
         driftGuardTimer.restart();
-        app.exec(": PW_DRIFT;" + _ultraEnv()
+        var seq = _driftSeq = app.nextSeq("drift", _driftKilled);
+        app.exec(": PW_DRIFT; : " + seq + ";" + _ultraEnv()
+                 + CalibLogic.offDef(_driftOffFile, CalibLogic.token(_calibBornMs, seq))
                  + _calibRunCmd(dBudget, script,
                                 " drift " + _combineSinkName + " " + _micArg() + dArgv,
                                 _driftPidFile)
-                 + " true # " + app.nextSeq());
+                 + " true # " + seq);
     }
 
     Timer {
@@ -3227,23 +3266,15 @@ Item {
     // coming for the rest of the python's leash. Two runs, two files.
     readonly property string _driftPidFile:
         "\"$XDG_RUNTIME_DIR/onair_drift_" + app.instanceId + ".pid\""
+    readonly property string _driftOffFile:
+        "\"$XDG_RUNTIME_DIR/onair_drift_" + app.instanceId + ".off\""
+    property int _driftSeq: 0; property int _driftKilled: 0
 
-    // The one way calibrate.py is launched; CalibLogic.runCmd has the why.
-    // The drift probe brings its own pid file and has its own kill, so it
-    // is the one caller that is not behind the cancel mark.
+    // Both kinds of measurement check their own cancel mark at launch.
     function _calibRunCmd(budgetSec, script, argvStr, pidFile) {
-        return CalibLogic.runCmd(budgetSec, script, argvStr, pidFile || _calibPidFile, !pidFile);
+        return CalibLogic.runCmd(budgetSec, script, argvStr, pidFile || _calibPidFile, true);
     }
 
-    // Whether the calibration has both of its reference speakers IN the
-    // group — the button grays out instead of silently doing nothing when
-    // the only Bluetooth (or only wired) speaker was ticked out.
-    // The hand on the emergency brake: end a running calibration or verify
-    // NOW — clicks stop mattering, every speaker unmutes, the parked stream
-    // comes back. Same cancel the disable performs, without touching the
-    // sync's on/off state; the generation bump makes the run's in-flight
-    // shell ack stale, and the shell's own in-line restore still puts the
-    // parked sink levels back when it finally exits.
     // The remembered microphone as a shell word, always quoted, always
     // safe: a device name is machine text but it still reaches a command
     // line, and '' means "you decide" to the script.
@@ -3434,11 +3465,8 @@ Item {
         return "'" + m + "'";
     }
 
-    // Every road that calls a measurement off, in one place. Four of them
-    // exist — the user's own button, the disable, the resurrect and the two
-    // guard timers — and only the button used to end the PROCESS: the others
-    // cleared the flags and left the python clicking and muting into a room
-    // that was being torn down under it, while every busy-gate read idle.
+    // Stop the helper too. Clearing only the flags left it clicking into
+    // a room that was being torn down, while every busy check read idle.
     // rebuildToo: the disable is about to rebuild everything anyway, so it
     // does not want the held rebuild released a moment before the teardown.
     function _calibAbort(rebuildToo) {
@@ -3450,7 +3478,9 @@ Item {
         calibGuardTimer.stop();
         verifySettleTimer.stop();
         verifyGuardTimer.stop();
-        _verifyUnmuteAll();
+        // Only the running check knows which speakers it muted. Its
+        // SIGTERM handler restores them. Until it starts there are none.
+        _verifyMembers = [];
         _calibRestoreVolume();
         // The cancelled run's shell is still out there and its ack still
         // carries the CURRENT generation — without a bump it would pass the
@@ -3466,18 +3496,14 @@ Item {
                  + " true # " + app.nextSeq());
     }
 
-    // The drift probe writes its pid and, until now, nobody ever read it
-    // back: there was no road at all that could stop a probe already
-    // sweeping. Unticking the caretaker therefore left it playing for the
-    // rest of its budget — up to 78 s of tones after the switch said stop.
+    // A probe may still be waiting for its shell when the listener opts
+    // out. Leave the mark for that case, just as for a hand measurement.
     function _driftKill() {
         driftGuardTimer.stop();
         driftLastText = "";
-        app.exec(": PW_DRIFTKILL; f=" + _driftPidFile + ";"
-                 + " if [ -n \"$XDG_RUNTIME_DIR\" ] && [ -r \"$f\" ]; then"
-                 + " p=$(cat \"$f\" 2>/dev/null);"
-                 + " case \"$p\" in ''|*[!0-9]*) ;; *) kill \"$p\" 2>/dev/null;; esac;"
-                 + " fi; true # " + app.nextSeq());
+        var tok = CalibLogic.token(_calibBornMs, _driftKilled = _driftSeq);
+        app.exec(": PW_DRIFTKILL;" + CalibLogic.cancelCmd(_driftPidFile, _driftOffFile, tok)
+                 + " true # " + app.nextSeq());
     }
 
     function calibrateCancel() {
@@ -3858,7 +3884,56 @@ Item {
         return cmd;
     }
 
-    function combineOutputsDisable(fromTeardown) {
+    // The way off a group that is coming down. The speakers the widget and the
+    // default go to are turned down first (LevelHold.js), so the widget's own
+    // route waits for that answer. Two seconds is the most "off" waits for it.
+    property var _routeHeld: null
+    Timer { id: routeGuard; objectName: "routeGuard"; interval: 2000; onTriggered: _releaseRoute() }
+    function _releaseRoute() {
+        var r = _routeHeld;
+        _routeHeld = null;
+        routeGuard.stop();
+        if (r === null || _combineWantActive) return;
+        _combinePrevOutput = "";
+        cfg.combinePrevOutput = "";
+        _leaveGroup(r.to);
+    }
+    // An output picked since the group came up is the newer word, the system's
+    // default as well.
+    function _leaveGroup(to) { if ((cfg.audioOutputDevice || "").indexOf(_combineSinkName) !== -1) app.setAudioOutputDevice(to); }
+
+    // A switch on that never came up may leave the widget pointed at the group
+    // the off before it took down.
+    function _leaveDeadGroup() {
+        _leaveGroup(_combinePrevOutput);
+        _routeHeld = null;
+    }
+
+    // What an off turned down goes back once the group plays again, asked as of one moment until the next off.
+    readonly property string _levelMark: "\"$XDG_RUNTIME_DIR/onair_level_" + app.instanceId + ".off\""; property double _heldAsOf: 0
+    function _giveBack() {
+        if (!_combineActive || _combinePendingRoute || _calibrating || _verifyPending
+            || LevelHold.list(cfg.combineHeld).length === 0) return;
+        app.exec(": PW_UNHOLD " + _combineLoadSeq + "; " + LevelHold.giveBackShell({
+            "memory": cfg.combineHeld, "group": _combineSinkName, "park": _parkFile, "mark": _levelMark, "now": _heldAsOf || (_heldAsOf = Date.now()),
+            "joined": (cfg.audioOutputDevice || "").indexOf(_combineSinkName) !== -1 }) + "true # " + app.nextSeq("unhold"));
+    }
+
+    // An alarm rings at the speakers' own levels, also in one that turns up
+    // after it began, and the sound server may bring that one back before its
+    // level. Answered, they go back down. With a group up they have their own.
+    property bool _ringing: false
+    property int _ringLooks: 0
+    Timer { id: ringAgain; objectName: "ringAgain"; interval: 1000; repeat: true; running: _ringing && _ringLooks > 0
+            onTriggered: { _ringLooks--; _ringNow(); } }
+    function ringLevels() { _ringing = true; _ringSoon(); }
+    function ringOver() { if (_ringing) { _ringing = false; _hush(); } }
+    function _ringSoon() { if (_ringing) { _ringLooks = 5; _ringNow(); } }
+    function _ringNow() { _levelExec(": PW_RINGLEVEL; ", LevelHold.ringShell(cfg.combineHeld)); }
+    function _hush() { _levelExec(": PW_HUSHLEVEL; ", LevelHold.hushShell(cfg.combineHeld)); }
+    function _levelExec(tag, shell) { if (shell !== "" && !_combineActive) app.exec(tag + shell + "true # " + app.nextSeq("level")); }
+
+    function combineOutputsDisable(fromTeardown, parking) {
         // The user's word beats a pending resurrect — an explicit off must
         // not be undone by the retry ticks a dead sink armed. A teardown
         // (logout, widget removal) is NOT the user's word: the wish
@@ -3880,6 +3955,7 @@ Item {
             return;
         }
         _combineActive = false;
+        if (fromTeardown !== true) _ringing = false;   // off by hand under an alarm: it rings on as loud as the group had it
         _combinePendingRoute = false;
         _combineLbRetries = 0;
         combineLbRetry.stop();
@@ -3890,6 +3966,7 @@ Item {
         // the next morning's enable ramps to a full blast the user never
         // chose — the very regression the memory exists to prevent.
         var masterParked = _masterHeld();
+        var measuring = _calibrating || _verifyPending;
         // Generation boundary: an in-flight rebuild's ack is stale from here
         // on and deliberately keeps its hands off these flags — a leftover
         // busy would deadlock every rebuild of the next enable.
@@ -3904,57 +3981,39 @@ Item {
         // too, not just the flags.
         if (_calibrating || _verifyPending) _calibAbort(false);
         _btJoinWatchStop();
-        // Route away FIRST — with the choice already off the combined sink,
-        // its removal is not a "device vanished" event worth a notification.
-        app.setAudioOutputDevice(_combinePrevOutput);
-        _combinePrevOutput = "";
-        cfg.combinePrevOutput = "";
-        var unMods = _combineUnloadCmd();
-        var un = "";
-        if (unMods !== "" || _combinePrevDefault !== "") {
-            // The default AND the master level are read BEFORE the unloads:
-            // destroying the combined sink makes WirePlumber re-point the
-            // default on its own, and the master — the level the volume keys
-            // trimmed all evening — dies with the sink. It is echoed back and
-            // remembered so the next enable's ramp ends where the user left
-            // the room, not at a 100% they never chose.
-            // The flags answer "is a measurement running RIGHT NOW", which
-            // is not the same question. A cancelled or guard-expired run
-            // clears them while its shell is still walking the restore, and
-            // the read below then caught the 100% park and filed it as the
-            // user's own level. The park file outlives the flags and is
-            // deleted only once the levels are actually back — ask IT too.
-            un = "d=$(pactl get-default-sink 2>/dev/null);"
-               + (masterParked ? " " :
-                  " if [ -z \"$XDG_RUNTIME_DIR\" ] || [ ! -e " + _parkFile + " ]; then"
-                  + " cm=$(pactl get-sink-volume " + _combineSinkName
-                  + " 2>/dev/null | grep -o '[0-9]*%' | head -1 | tr -d '%');"
-                  + " [ -n \"$cm\" ] && echo \"MASTER $cm\"; fi;")
-               + " " + unMods;
+        // The logout's teardown gets no answer back: it routes at once and
+        // turns nothing down. Every other off waits for the levels.
+        var lower = fromTeardown !== true || parking === true;
+        var output = _combinePrevOutput;
+        if (lower) {
+            _routeHeld = { "to": output, "seq": "" };
+            routeGuard.restart(); _heldAsOf = 0;
+        } else {
+            // Route away FIRST — with the choice already off the combined sink,
+            // its removal is not a "device vanished" event worth a notification.
+            _leaveGroup(output);
+            _combinePrevOutput = "";
+            cfg.combinePrevOutput = "";
         }
-        // Hand the system default back to whoever held it before the sync —
-        // but only if it is still OURS to hand back: a default the user moved
-        // elsewhere mid-session is their word, not a leftover to revert.
-        if (_combinePrevDefault !== "") {
-            // Two conditions, not one. "$d" was read before the unloads, so
-            // it answers "was the sync holding the default when we started".
-            // The second half asks whether our sink is gone FOR GOOD: a
-            // disable followed quickly by an enable rebuilds it under the
-            // same name, and this shell — still walking its tail — would
-            // otherwise hand the default away from the live new group.
-            un += "[ \"$d\" = \"" + _combineSinkName + "\" ]"
-                  + " && ! pactl list short sinks 2>/dev/null | cut -f2"
-                  + " | grep -Fxq '" + _combineSinkName + "'"
-                  + " && pactl set-default-sink '"
-                  + _combinePrevDefault.replace(/'/g, "'\\''") + "' 2>/dev/null; ";
-            _combinePrevDefault = "";
-        }
+        var moduleId = _combineNullId;
+        var un = LevelHold.teardownShell({
+            "group": _combineSinkName, "module": moduleId, "unload": _combineUnloadCmd(),
+            "before": _combinePrevDefault, "output": output, "members": _combineRealSinks(),
+            "memory": cfg.combineHeld, "pct": cfg.combineMasterPct, "held": masterParked,
+            "measuring": measuring, "lower": lower, "park": _parkFile, "mark": _levelMark, "now": Date.now() });
+        _combinePrevDefault = "";
         // The persisted key is cleared by the DONE ack below, not here: this
         // exec is asynchronous, and a teardown that kills it before it runs
         // (disable is called from Component.onDestruction) must leave the key
         // for the next session's conditional startup restore.
-        if (un !== "") app.exec(": PW_UNCOMBINE_DONE; " + un + "true # " + app.nextSeq());
-        else cfg.combinePrevDefault = "";
+        if (un !== "") {
+            var seq = "# " + app.nextSeq();
+            if (lower) _routeHeld.seq = seq;
+            app.exec(": PW_UNCOMBINE_DONE; " + un + "true " + seq);
+        } else {
+            cfg.combinePrevDefault = "";
+            _releaseRoute();
+        }
     }
 
     // Swap the loopbacks under a live null sink: the player keeps feeding
@@ -4253,6 +4312,14 @@ Item {
     // and the stream is handed back its level.
     Connections {
         target: cfg
+        // By ear rules out even a check started with the Calibrate button.
+        // The automatic switch may already be off and send no signal at all.
+        function onSyncManualOnlyChanged() {
+            if (cfg.syncManualOnly !== true) return;
+            calibrateCancel();
+            driftFirstCheck.stop();
+            _driftKill();
+        }
         function onSyncAutoCareChanged() {
             if (cfg.syncAutoCare === true) return;
             // Only the caretaker's OWN run is dropped. A calibration the
@@ -4266,7 +4333,7 @@ Item {
             // probe's result comes back, so during the probe itself it is
             // still false. Unticking used to leave it measuring — the switch
             // said stop and the room went on being swept.
-            _driftKill();
+            if (cfg.syncManualOnly !== true) _driftKill();
             // The 6-minute listening stops with the switch through the
             // timer's own binding; the early first check has no such
             // binding and would still fire once.
@@ -4320,21 +4387,8 @@ Item {
     // disable path's cancel, generation bump included so a verify already
     // launched has its late ack dropped by the seq gate.
     function _cancelAutoCareVerify() {
-        _verifyPending = false;
-        _verifyCorrected = false;
-        _verifyProposal = null;
-        _verifyMutedSaid = ({});
-        verifySettleTimer.stop();
-        verifyGuardTimer.stop();
-        _verifyUnmuteAll();
-        _autoCareParked = false;
         _calibVolumeBefore = -1;
-        _calibRunSeq++;
-        // A rebuild held back for the measurement's sake is still OWED: a
-        // speaker the user unticked mid-verify keeps playing until some
-        // unrelated rebuild happens by. Dropping the flag alone left that
-        // debt unpaid — run it, exactly as the manual cancel does.
-        if (_rebuildHeld) { _rebuildHeld = false; _combineRebuildLoopbacks(); }
+        _calibAbort(true);
     }
 
     Timer {
@@ -4345,23 +4399,9 @@ Item {
         interval: 60000
         repeat: false
         onTriggered: {
-            // Bump the generation FIRST: a setup/restore pactl can hang past
-            // this guard (outside python's own timeout), and its very late
-            // ack would otherwise still carry the current _calibRunSeq, pass
-            // the PW_CALIB/PW_VERIFY gate, and act on a run already declared
-            // lost — arming a verify that blasts the master at 100% over
-            // live music, or launching an unasked 85% click run. Disable and
-            // resurrect bump the seq for exactly this reason; the guard must
-            // be a generation boundary too.
-            _calibRunSeq++;
-            _calibrating = false;
-            _verifyPending = false;
-            verifyGuardTimer.stop();
-            verifySettleTimer.stop();
-            _calibRestoreVolume();
-            // Same as the failure branch: a rebuild held during the lost run
-            // must not be stranded for the session.
-            if (_rebuildHeld) { _rebuildHeld = false; _combineRebuildLoopbacks(); }
+            // A level query can hang before Python's timeout even starts.
+            // Cancel that launch and reject the answer if it arrives late.
+            _calibAbort(true);
         }
     }
 
@@ -4372,17 +4412,9 @@ Item {
 
     function _verifyUnmuteAll() {
         var un = "";
-        var vs = _combineRealSinks();
-        // Union with the frozen verify set: a member unticked DURING the
-        // measurement is gone from the live list, but the script may have
-        // hardware-muted it for the isolation — skipping it here would
-        // leave that sink silent everywhere, group or not, until the user
-        // finds pavucontrol. Consumed ON USE: the frozen set belongs to
-        // THIS measurement only — a stale union from last evening's verify
-        // must not unmute a speaker the user has since silenced on purpose
-        // (a clicks-phase cancel never hardware-muted anything at all).
-        for (var m = 0; m < _verifyMembers.length; m++)
-            if (vs.indexOf(_verifyMembers[m]) === -1) vs.push(_verifyMembers[m]);
+        // The script took at most eight members. One removed during the
+        // check still needs the restore, one added during it never does.
+        var vs = _verifyMembers.slice(0, 8);
         _verifyMembers = [];
         for (var i = 0; i < vs.length; i++) {
             // A member the script sat out is under the LISTENER's mute,
@@ -5256,39 +5288,17 @@ Item {
 
     function _verifyLaunch() {
         if (!_verifyPending) return;
-        // Each run's sat-out set belongs to that run's own ack. Carrying
-        // the last one into a fresh launch let a guard timeout skip the
-        // blanket unmute for a member THIS run had hardware-muted itself —
-        // the exact half-silenced machine the blanket exists to prevent.
-        // Until the new ack lands, nobody is exempt.
+        verifySettleTimer.stop();
         _verifySatOut = ({});
-        // Disabled between arm and launch: the group is gone — parking and
-        // hardware-muting the sinks the user just routed back to would turn
-        // a cancelled measurement into waves of silence over their music.
-        if (!_combineActive) {
+        // During settle the stream is parked, but the script hasn't
+        // touched a speaker yet. Release any waiting membership change
+        // even when a recording takes the check's place.
+        if (!_combineActive || cfg.syncManualOnly === true || app.recording === true) {
             _verifyPending = false;
+            _verifyMembers = [];
             verifyGuardTimer.stop();
-            _verifyUnmuteAll();
             _calibRestoreVolume();
-            return;
-        }
-        // A recording started between the arm and the launch. This road can
-        // fall back to audible clicks and it parks and mutes for a minute —
-        // an automatic thing must never do that over a recording. Held, not
-        // cancelled: the drift that armed it is still real, so the next
-        // check re-arms once the recording is done.
-        if (app.recording === true) {
-            _verifyPending = false;
-            verifyGuardTimer.stop();
-            // The arm already pulled the player to 0 and told the listener
-            // the music would pause for a minute. Holding here without
-            // giving that back left the stream silent for the rest of the
-            // session: the release rides on a verdict this road never
-            // reaches. Only the volume is handed back — the script has not
-            // run, so nothing in the room was hardware-muted by us, and
-            // unmuting on the way out would undo a mute the listener set.
-            _calibRestoreVolume();
-            console.log("[ARP] sync: verify held — a recording is running");
+            if (_rebuildHeld) { _rebuildHeld = false; _combineRebuildLoopbacks(); }
             return;
         }
         var script = Qt.resolvedUrl("calibrate.py").toString().substring(7).replace(/'/g, "'\\''");
@@ -5321,16 +5331,20 @@ Item {
                 post2 += _sinkInputVolCmd(vMod, vPct);
             }
         }
-        var setup = " cm=$(pactl get-sink-volume " + _combineSinkName
-                  + " | grep -o '[0-9]*%' | head -1);"
-                  + " pactl set-sink-volume " + _combineSinkName + " 100%;";
+        // Read every level before raising the master. Stop gives the music
+        // back immediately, even if a Bluetooth level query is still out.
+        // Until the first write there's nothing to restore on cancellation.
+        var setup = " off && exit 0; cm=$(pactl get-sink-volume " + _combineSinkName
+                  + " | grep -o '[0-9]*%' | head -1); off && exit 0;";
+        var raise = " off || pactl set-sink-volume " + _combineSinkName + " 100%;";
         var restore = " pactl set-sink-volume " + _combineSinkName + " ${cm:-100%};";
         var argv = "";
         for (var vi = 0; vi < sinks.length && vi < 8; vi++) {
             var esc = sinks[vi].replace(/'/g, "'\\''");
             setup += " w" + vi + "='" + esc + "';"
                   + " y" + vi + "=$(pactl get-sink-volume \"$w" + vi + "\" | grep -o '[0-9]*%' | tr '\\n' ' ');"
-                  + " pactl set-sink-volume \"$w" + vi + "\" " + park + "%;";
+                  + " off && exit 0; m" + vi + "=$(LC_ALL=C pactl get-sink-mute \"$w" + vi + "\"); off && exit 0;";
+            raise += " off || pactl set-sink-volume \"$w" + vi + "\" " + park + "%;";
             // Unquoted on purpose: $yN holds one %-value PER CHANNEL and
             // word-splitting hands pactl each as its own argument, so a
             // left/right balance survives the round-trip.
@@ -5352,9 +5366,13 @@ Item {
         for (var vf = 0; vf < sinks.length && vf < 8; vf++)
             vParkSave += CalibLogic.parkAdd(vParkFile, "'pactl set-sink-volume '\\''%s'\\'' %s\\n'"
                        + " \"$w" + vf + "\" \"${y" + vf + ":-" + park + "%}\"")
-                       + CalibLogic.parkAdd(vParkFile, "'pactl set-sink-mute '\\''%s'\\'' 0\\n' \"$w" + vf + "\"");
+                       // Never put an unmute in the login restore file for
+                       // a speaker that was muted or could not be queried.
+                       + " if [ \"$m" + vf + "\" = 'Mute: no' ]; then"
+                       + CalibLogic.parkAdd(vParkFile, "'pactl set-sink-mute '\\''%s'\\'' 0\\n' \"$w" + vf + "\"") + " fi;";
         app.exec(": PW_VERIFY " + _calibRunSeq + ";" + _ultraEnv()
-                 + CalibLogic.offDef(_calibOffFile, CalibLogic.token(_calibBornMs, _calibRunSeq)) + setup + vParkSave + " " + pre2
+                 + CalibLogic.offDef(_calibOffFile, CalibLogic.token(_calibBornMs, _calibRunSeq))
+                 + setup + vParkSave + raise + " off || { g=1; " + pre2 + " };"
                  // The same promise the calibration makes two thousand lines
                  // up, and for the same reason: the setting reads "measure
                  // with a tone too high to hear", not "prefer to". This used
@@ -5367,31 +5385,17 @@ Item {
                  // that an inaudible calibration never filled.
                  + (cfg.syncUltrasonic !== false ? " export ONAIR_ULTRA_ONLY=1;" : "")
                  + _calibRunCmd(vBudget, script, " verify '" + _combineSinkName + "' " + _micArg() + argv)
-                 + restore + " " + post2 + " rm -f " + vParkFile + "; true # " + app.nextSeq());
+                 + restore + " [ -n \"$g\" ] && { " + post2 + " true; };"
+                 + " rm -f " + vParkFile + "; true # " + app.nextSeq());
     }
 
     Timer {
         id: verifyGuardTimer
-        // A lost verify must not leave the stream muted forever — nor any
-        // SPEAKER: the verify isolates members by hardware mute, and a
-        // measurement that died mid-member would otherwise leave the
-        // machine's own audio half silenced. Belt and braces on top of the
-        // script's own signal handling.
+        // Give the helper a chance to restore any isolation mutes, even
+        // if the shell stopped answering.
         interval: 35000
         repeat: false
-        onTriggered: {
-            // The guard must be a generation boundary too, exactly like
-            // calibGuardTimer's: only the python sits under `timeout`, so
-            // the shell's restore pactl can wedge on a drowsy Bluetooth
-            // sink past this guard, and without the bump its eventual ack
-            // would pass the seq gate — into a LATER verify that reused
-            // the number — and fold stale residuals into the offset map.
-            // This was the only cancel road of the six without the bump.
-            _calibRunSeq++;
-            _verifyPending = false;
-            _calibRestoreVolume();
-            _verifyUnmuteAll();
-        }
+        onTriggered: _calibAbort(true)
     }
 
     // The rebind bounce below is momentarily audible — pick the least
@@ -5432,6 +5436,7 @@ Item {
                     if (bounce !== null) app.playerOutput.device = bounce;
                 }
                 app.setAudioOutputDevice(String(outs[i].id));
+                _giveBack();
                 return;
             }
         }

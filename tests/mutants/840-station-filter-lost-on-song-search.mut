@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Drop the artist when changing from station to song search.
+history:
+  A listener who entered Modern Talking had to type it again in the dialog.
+target:
+  package/contents/ui/FullRepresentation.qml
+find:
+  onSearchSongs: songSearch.openFor(root.searchFilter)
+replace:
+  onSearchSongs: songSearch.open()
+expect:
+  Killed by tests/test_station_audio_search.py::test_station_audio_search.

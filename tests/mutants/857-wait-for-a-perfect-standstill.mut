@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Small bursts of audio prevent a reconnect.
+history:
+  A 192 kHz station delivered about a second of audio in half a minute.
+  The position changed even though the stream could no longer play.
+target:
+  package/contents/ui/StandLogic.js
+find:
+  (posMs - mem.pos) * 4 < elapsed
+replace:
+  posMs === mem.pos
+expect:
+  Killed by tests/qml/tst_standwatch.qml::test_trickling_audio_cannot_keep_a_dead_station_playing.

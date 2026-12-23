@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The comment packet is copied whole for every 255 bytes added to it.
+
+history:
+  A 3 MB cover in a FLAC comment took 0.6 s of processor time to put
+  together, on every look at a song that had outgrown the 4 MB window. In
+  place it takes 5 ms.
+
+target:
+  package/contents/ui/flacrate.py
+
+find:
+              packet += page[data:data + lace]
+
+replace:
+              packet = packet + page[data:data + lace]
+
+expect:
+  Killed by tests/test_reader_flac_title.py::test_a_big_picture_is_put_together_in_step_with_its_size.
+  Line-neutral.

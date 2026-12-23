@@ -47,6 +47,9 @@ Item {
     // (CoverLogic.largerAdds): a station's logo of 32 pixels is not, and
     // then the cover is no button and a click on it does nothing.
     property size natural: Qt.size(0, 0)
+    // The page shows the picture whole, as it does a station's logo, rather
+    // than cut to fill its frame.
+    property bool whole: false
     // How many of the screen's pixels one unit of the page is. The tests give their own.
     property real ratio: Screen.devicePixelRatio
     readonly property real roomW: face ? face.width - Kirigami.Units.largeSpacing * 2 : 0
@@ -243,14 +246,28 @@ Item {
         onClicked: touch.linksOpen ? touch.closeLinks() : touch.openLinks()
     }
 
+    // The open menu reaches below a small cover, over the rows that follow it
+    // on the page. They are drawn after the cover and took the menu's clicks.
+    Binding {
+        target: touch.parent
+        property: "z"
+        value: 1
+        when: touch.linksOpen
+    }
+
     FocusScope {
         id: linksPanel
         visible: touch.linksOpen
         anchors.top: linksButton.bottom
         anchors.topMargin: Kirigami.Units.smallSpacing
-        anchors.right: parent.right
-        anchors.rightMargin: Kirigami.Units.smallSpacing
-        width: linksColumn.implicitWidth + Kirigami.Units.smallSpacing * 2
+        // In a large font or a long language the entries are wider than the
+        // cover, and hung from its right edge they ran off the page on the
+        // left. The cover stands in the middle of its page.
+        readonly property real leftmost: Kirigami.Units.smallSpacing
+            + (touch.width - (touch.face ? touch.face.width : touch.width)) / 2
+        x: Math.max(leftmost, touch.width - width - Kirigami.Units.smallSpacing)
+        width: Math.min(touch.width - leftmost * 2,
+                        Math.ceil(linksColumn.implicitWidth) + Kirigami.Units.smallSpacing * 2)
         height: linksColumn.implicitHeight + Kirigami.Units.smallSpacing * 2
         Keys.onEscapePressed: (event) => { touch.closeLinks(); event.accepted = true }
         // Tab walked on, or something else took the focus: the menu shuts
@@ -266,7 +283,8 @@ Item {
         }
         ColumnLayout {
             id: linksColumn
-            anchors.centerIn: parent
+            anchors.fill: parent
+            anchors.margins: Kirigami.Units.smallSpacing
             spacing: 0
 
             PlasmaComponents3.Label {
@@ -343,7 +361,9 @@ Item {
             id: largerImage
             parent: crop
             readonly property real by: CoverLogic.largerScale(touch.natural.width, touch.natural.height, touch.roomW, touch.roomH, touch.ratio)
-            readonly property real fromScale: CoverLogic.coverScale(width, height, touch.width, touch.height)
+            readonly property real fromScale: touch.whole && by > 0
+                ? CoverLogic.largerScale(touch.natural.width, touch.natural.height, touch.width, touch.height, touch.ratio) / by
+                : CoverLogic.coverScale(width, height, touch.width, touch.height)
             scale: fromScale + (1 - fromScale) * touch._zoom
             anchors.centerIn: parent
             width: touch.natural.width * by

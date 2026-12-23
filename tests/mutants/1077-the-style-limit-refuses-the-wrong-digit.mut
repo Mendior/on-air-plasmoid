@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A clock box keeps the style's own ceiling and the last digit of a wrong number never arrives.
+
+history:
+  Typed for the hour, 25 left 02 on the dial: after the first digit the box reads "02",
+  and "025" is past the ceiling, so the style refused the 5 and kept the 2.
+
+target:
+  package/contents/ui/ClockBox.qml
+
+find:
+      validator: IntValidator { bottom: 0; top: 99 }
+
+replace:
+      validator: IntValidator { bottom: 0; top: box.to }
+
+expect:
+  Killed by tests/test_clock_boxes.py, in test_a_number_that_is_no_time_changes_nothing.

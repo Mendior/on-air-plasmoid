@@ -26,6 +26,7 @@ import QtTest
 import "ui"
 import "ui/RetryLogic.js" as RetryLogic
 import "ui/CoverLogic.js" as CoverLogic
+import "ui/TitlePollLogic.js" as TitlePollLogic
 
 TestCase {
     id: root
@@ -35,6 +36,7 @@ TestCase {
     property string _icyAtTitle: ""
     property bool _icyInFlight: true
     property int _icyUrlGen: 3
+    property int _icyRouteFrom: -1
     property bool _stationPlaylist: false
     property int _icyEmptyCount: 0
     property bool _tsPaused: false
@@ -49,6 +51,8 @@ TestCase {
     property string _icyUrlFile: "/unused-in-the-test"
     property string _icyUrlFileFor: playMusic.source
     property string _icyTitled: ""
+    property var _titleTurn: ({})
+    property bool thrifty: false
     property int calls: 0
     property string command: ""
     property alias bufferRate: meter
@@ -64,9 +68,11 @@ TestCase {
         function liveTitleSeen() {}
         function titlesInBuffer(url) { return bufPath !== "" }
     }
-    Timer { id: fastRetryTimer }
-    Timer { id: infoTimer }
-    Timer { id: noIcyRecheck }
+    // The applet's own name poll: an empty answer is its to count.
+    NamePoll { id: namePoll; app: root; engine: timeshift; clock: hitMixClock; player: playMusic }
+    property alias infoTimer: namePoll.ticker
+    property alias fastRetryTimer: namePoll.retry
+    property alias noIcyRecheck: namePoll.recheck
     function _icyStreamTarget(url) { return url }
     function isPlaying() { return true }
     function nextSeq() { return calls + 1 }
@@ -104,12 +110,16 @@ TestCase {
     function exec(cmd) {}
     function init() {
         timeshift.bufPath = ""; _icyUrlGen = 3
+        playMusic.source = "https://radio.example/live"; _titleTurn = ({})
         timeshift.shifted = false; hitMixClock.open("", "", Date.now())
         metadata = "Artist - Current song"; _icyAtTitle = title; _icyInFlight = true
         _tsPaused = false; _stationPlaylist = false; _icyEmptyCount = 0
         // The song on screen came from this station: it has shown a title.
         _icyTitled = playMusic.source; _noIcySource = ""; trackTitle = "Current song"
+        pastTheGrace()
     }
+    // An empty answer in a source's first seconds counts against no station.
+    function pastTheGrace() { namePoll._source = TitlePollLogic.fresh(0) }
     function test_buffer_title_and_rate_belong_to_the_current_request() {
         timeshift.bufPath = "/tmp/first station.ogg"
         _icyInFlight = false
@@ -187,6 +197,34 @@ TestCase {
         compare(metadata, "")
         compare(_icyEmptyCount, 0)
         compare(_noIcySource, "", "a break is taken for a station without titles")
+    }
+    function test_an_hls_name_is_asked_for_once_in_ten_seconds() {
+        playMusic.source = "https://radio.example/live.m3u8"
+        _icyInFlight = false; calls = 0
+        getStreamInfo(playMusic.source, "", true)
+        compare(calls, 1)
+        reply(command, "Artist - Song\\t")
+        getStreamInfo(playMusic.source, "", true)
+        compare(calls, 1, "the playlist and a segment are downloaded on every poll")
+        ++_icyUrlGen
+        getStreamInfo(playMusic.source, "", true)
+        compare(calls, 2, "a new source waits for the old one's turn")
+    }
+    function test_a_nameless_hls_station_is_left_after_three_blank_asks() {
+        playMusic.source = "https://radio.example/live.m3u8"
+        metadata = ""; trackTitle = ""; _icyTitled = ""
+        for (let i = 0; i < 4; i++) reply("reader.py # ICYGEN 3", "")
+        compare(_noIcySource, "", "an answer from the station's first seconds counts against it")
+        pastTheGrace()
+        for (let i = 0; i < 2; i++) reply("reader.py # ICYGEN 3", "")
+        compare(_noIcySource, "")
+        reply("reader.py # ICYGEN 3", "")
+        compare(_noIcySource, playMusic.source, "a station without names is asked past its three")
+    }
+    function test_the_poll_of_an_hls_station_waits_longer() {
+        compare(infoTimer.interval, 5000)
+        playMusic.source = "https://radio.example/live.m3u8"
+        compare(infoTimer.interval, 12000)
     }
     function test_a_title_from_the_live_edge_is_not_a_delayed_listeners() {
         // Behind live on the tap the reader still answers for the broadcast.

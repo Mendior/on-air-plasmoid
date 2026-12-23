@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The wake-up tone is shown as a file with every control a file has.
+
+history:
+  A seek bar running 0:28/0:32, a "1x" button, Vote and Download stood
+  around the one button the sleeper wanted.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+      readonly property bool _tonePlaying: playMusic.source.toString() === root._alarmToneUrl.toString()
+
+replace:
+      readonly property bool _tonePlaying: false
+
+expect:
+  Killed by tests/test_alarm_tone_page.py::test_the_wake_up_tone_is_an_alarm_not_an_episode.

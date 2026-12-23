@@ -40,6 +40,14 @@ TestCase {
         compare(CL.staleSleeveReply("https://other.example/live", "Old", "New", "Other\t"), false)
     }
 
+    // The page folds a station's runs of blanks, the reader hands the title on
+    // as sent. Taken for another song, the sleeve waited one more poll.
+    function test_doubled_blanks_in_a_title_do_not_make_it_another_song() {
+        var stream = "https://stream.radioparadise.com/mellow-flacm"
+        compare(CL.staleSleeveReply(stream, "Old", "A - New Song", "A - New  Song \tnew-cover"), false)
+        compare(CL.staleSleeveReply(stream, "Old", "A - New Song", "Old  Song\told-cover"), true)
+    }
+
     // What the page's frame does to a picture: the smaller side fills it,
     // the other hangs over and is cut. A square cover is simply its size.
     function test_a_picture_covers_its_frame_in_its_own_shape() {
@@ -264,5 +272,134 @@ TestCase {
         // If the next play fails too, the fallback stays put for another five minutes.
         failed = CL.marked(failed, key, at + 300000)
         verify(CL.failedRecently(failed, key, at + 300001))
+    }
+
+    function test_a_logo_that_leaves_its_frame_empty_wants_a_ground_behind_it() {
+        verify(CL.framed(32, 32, 300, 300))
+        // Half the frame's screen pixels or more: a square logo fills it, as a cover does.
+        verify(!CL.framed(200, 200, 300, 300))
+        verify(CL.framed(200, 200, 300, 300, 2))
+        verify(CL.framed(600, 100, 300, 300))
+        verify(CL.framed(100, 600, 300, 300))
+        verify(!CL.framed(0, 10, 300, 300))
+        verify(!CL.framed(10, 10, 0, 300))
+    }
+
+    function test_only_a_jpeg_is_known_to_have_no_see_through_parts() {
+        verify(CL.mayBeSeeThrough("https://x/a.png"))
+        verify(CL.mayBeSeeThrough("https://x/favicon"))
+        verify(CL.mayBeSeeThrough("https://x/a.jpg.png"))
+        verify(CL.mayBeSeeThrough("data:image/png;base64,AAAA"))
+        verify(CL.mayBeSeeThrough(Qt.url("file:///tmp/a.svg")))
+        verify(!CL.mayBeSeeThrough("https://x/a.jpg"))
+        verify(!CL.mayBeSeeThrough("https://x/a.JPEG?size=2"))
+        verify(!CL.mayBeSeeThrough("data:image/jpeg;base64,AAAA"))
+        verify(!CL.mayBeSeeThrough(""))
+        verify(!CL.mayBeSeeThrough(undefined))
+    }
+
+    // Two rows of four pixels: black, black, clear, clear; then a red one, a
+    // white one at alpha 200, a dim one under half and a clear one.
+    readonly property var sample: [
+        0, 0, 0, 255,  7, 7, 7, 255,  0, 0, 0, 0,  0, 0, 0, 0,
+        208, 0, 0, 255,  255, 255, 255, 200,  10, 10, 10, 127,  0, 0, 0, 0
+    ]
+
+    function test_the_ink_is_what_is_at_least_half_solid() {
+        var ink = CL.inkOf(sample, 4, [0, 0, 4, 2])
+        compare(ink.total, 4)
+        verify(!ink.opaque)
+        compare(ink.neutral, 0.75)
+        // Colours within a step of eight are counted together.
+        compare(ink.inks.length, 3)
+        compare(ink.inks[0][4], 2)
+    }
+
+    // A list keeps what was read off 300 logos: a picture of thousands of
+    // colours is kept as its commonest few, an opaque one as none.
+    function test_what_is_kept_of_a_logo_stays_small() {
+        var data = []
+        for (var i = 0; i < 1000; i++) data.push(i % 256, (i * 7) % 256, (i * 13) % 256, i < 900 ? 200 : 0)
+        var ink = CL.inkOf(data, 100, [0, 0, 100, 10])
+        compare(ink.total, 900)
+        compare(ink.inks.length, 64)
+        for (var j = 3; j < data.length; j += 4) data[j] = 255
+        var solid = CL.inkOf(data, 100, [0, 0, 100, 10])
+        verify(solid.opaque)
+        compare(solid.total, 1000)
+        compare(solid.inks.length, 0)
+    }
+
+    function test_only_the_painted_part_is_counted() {
+        var ink = CL.inkOf(sample, 4, [0, 0, 2, 1])
+        compare(ink.total, 2)
+        verify(ink.opaque)
+        compare(CL.inkOf(sample, 4, [0, 0, 0, 0]).total, 0)
+        verify(!CL.inkOf(sample, 4, [0, 0, 0, 0]).opaque)
+    }
+
+    function inked(colours, neutral, opaque) {
+        var total = 0
+        for (var i = 0; i < colours.length; i++) total += colours[i][4]
+        return { "opaque": opaque === true, "total": total, "neutral": neutral === undefined ? 1 : neutral,
+                 "inks": colours }
+    }
+
+    function test_a_logo_the_colour_of_what_is_behind_it_gets_a_plate_it_reads_on() {
+        var plates = ["#9a9b9d", "#1f1f1f"]
+        var white = inked([[255, 255, 255, 255, 4]])
+        var black = inked([[0, 0, 0, 255, 4]])
+        compare(CL.plateFor(white, "#eff0f1", plates), "#1f1f1f")
+        compare(CL.plateFor(black, "#eff0f1", plates), "")
+        compare(CL.plateFor(black, "#2a2e32", plates), "#9a9b9d")
+        compare(CL.plateFor(white, "#2a2e32", plates), "")
+    }
+
+    function test_a_logo_that_needs_nothing_gets_nothing() {
+        var plates = ["#9a9b9d", "#1f1f1f"]
+        compare(CL.plateFor(inked([[255, 255, 255, 255, 4]], 1, true), "#eff0f1", plates), "")
+        compare(CL.plateFor(null, "#eff0f1", plates), "")
+        compare(CL.plateFor(inked([]), "#eff0f1", plates), "")
+        // A logo with colours of its own keeps the tray it had in a list...
+        var gold = inked([[253, 188, 75, 255, 4]], 0)
+        compare(CL.plateFor(gold, "#eff0f1", plates, true), "")
+        // ...and on the Playing page is read on whatever shows it best.
+        compare(CL.plateFor(gold, "#eff0f1", plates, false), "#1f1f1f")
+    }
+
+    function test_no_plate_shows_less_of_the_logo_than_the_ground_already_does() {
+        var halves = inked([[0, 0, 0, 255, 5], [255, 255, 255, 255, 5]])
+        compare(CL.plateFor(halves, "#eff0f1", ["#9a9b9d", "#1f1f1f"]), "")
+        // Three fifths white: the dark plate shows more of it than the light ground.
+        var mostly = inked([[0, 0, 0, 255, 4], [255, 255, 255, 255, 6]])
+        compare(CL.plateFor(mostly, "#eff0f1", ["#9a9b9d", "#1f1f1f"]), "#1f1f1f")
+    }
+
+    function test_what_was_read_off_a_logo_is_kept_for_the_next_row() {
+        compare(CL.keptInk("https://kept/first.png"), null)
+        var ink = inked([[0, 0, 0, 255, 1]])
+        CL.keepInk("https://kept/first.png", ink)
+        compare(CL.keptInk("https://kept/first.png"), ink)
+        CL.keepInk("data:image/png;base64,AAAA", ink)
+        compare(CL.keptInk("data:image/png;base64,AAAA"), null)
+        CL.keepInk("https://kept/empty.png", inked([]))
+        compare(CL.keptInk("https://kept/empty.png"), null)
+        for (var i = 0; i < 300; i++) CL.keepInk("https://kept/" + i + ".png", ink)
+        compare(CL.keptInk("https://kept/first.png"), null)
+        compare(CL.keptInk("https://kept/299.png"), ink)
+    }
+
+    function test_the_last_few_logos_read_are_kept() {
+        compare(CL.keptReading("https://read/a"), "")
+        compare(CL.keptReading(""), "")
+        CL.keepReading("https://read/a", "data:image/png;base64,QQ==")
+        compare(CL.keptReading("https://read/a"), "data:image/png;base64,QQ==")
+        // Reading one again does not push another out.
+        CL.keepReading("https://read/a", "data:image/png;base64,Qg==")
+        for (var i = 0; i < 3; i++) CL.keepReading("https://read/" + i, "data:,")
+        compare(CL.keptReading("https://read/a"), "data:image/png;base64,Qg==")
+        CL.keepReading("https://read/3", "data:,")
+        compare(CL.keptReading("https://read/a"), "")
+        compare(CL.keptReading("https://read/3"), "data:,")
     }
 }

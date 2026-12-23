@@ -2,19 +2,21 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 
 summary:
-  Groove FM waits for the direct player's six-second rescue.
+  HLS goes to the relay only when the pause buffer is on.
 
 history:
-  Groove FM reported Playing while its audio output remained silent.
+  Qt's own HLS reader waited a median 6.5 s at a first start, froze on most
+  stations whose playlist holds more than three segments, and could abort the
+  whole process on Stop with FFmpeg 9.1.
 
 target:
   package/contents/ui/TimeshiftEngine.qml
 
 find:
-                 && (cfg.timeshiftEnabled === true || StreamLogic.needsHlsRelay(url));
+          return StreamLogic.streamFormat(url, true) === "hls";
 
 replace:
-                 && cfg.timeshiftEnabled === true;
+          return StreamLogic.streamFormat(url, true) === "hls" && cfg.timeshiftEnabled === true;
 
 expect:
-  Killed by tests/qml/tst_timeshiftengine.qml::test_groove_fm_starts_on_the_relay_with_timeshift_off. Line-neutral.
+  Killed by tests/qml/tst_timeshiftengine.qml::test_every_hls_station_starts_on_the_relay_with_timeshift_off. Line-neutral.

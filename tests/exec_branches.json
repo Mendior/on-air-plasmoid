@@ -1,17 +1,23 @@
 {
   "_what": "Every exec sentinel accounted for: reads_exit_code (branch acts on the code), fire_and_forget (handled, ack deliberately ignored - reason given), fired_no_handler (sent, never dispatched - reason given), todo (stage-2 work queue: classify or justify). test_exec_branch_accounting.py keeps this file and the code from drifting apart.",
-  "classified_floor": 2,
+  "classified_floor": 4,
   "reads_exit_code": {
+    "TS_AUDIO": "exit 124 defers a relay retry while the local sound server is unresponsive",
     "MPRIS_WRITE": "the state write answers whether the daemon is alive; __MPRIS_GONE__ on stdout starts it again",
     "MPRIS_START": "nonzero exit stops the dead daemon's write/poll churn",
-    "DL_YTDLP": "exit 0 and a final path confirm the download; a cover warning preserves the audio"
+    "DL_YTDLP": "exit 0 and a final path confirm the download; a cover warning preserves the audio",
+    "HEADER_ASK": "exit 127 (no curl, or older than 8.4) and the other codes of a curl that cannot run read as cannot ask, never as silence, and stop the recovery from writing an address"
   },
   "fire_and_forget": {
     "PW_RAMP": "ack only flips _combineRamping back",
+    "PW_RINGLEVEL": "raises for an alarm what an off turned down; sent again while it rings, and one that lands after the stop is taken back",
+    "PW_HUSHLEVEL": "puts those speakers back once the alarm is answered; a failed or cut-short shell leaves the alarm's level, and the memory of both stays",
+    "PW_UNHOLD": "gives back the speaker levels an off turned down; the answer names the ones done with, and a failed or cut-short shell names none, so the memory waits for the next try",
     "PW_UNCOMBINE": "teardown; the sweep that follows is the real check",
-    "PW_COMBINE_CLEAN": "cleanup of a body already abandoned",
+    "PW_COMBINE_CLEAN": "cleanup of a body already abandoned; its answer files the speakers it turned down and sends the probe, and a sweep that says nothing files nothing",
     "PW_TRIM": "balance nudge; the next verify measures the truth",
     "PW_MASTER": "level watch; it only reads, and an empty, held or stale-generation answer is simply dropped",
+    "PW_IDLEQ": "asks who else plays into the group before the idle teardown; a failed or cut-short list has no END and an old question's answer is dropped, so the group stays and the clock, restarted at the asking, asks again",
     "PW_STEALBACK": "default-sink etiquette, best effort",
     "PW_PARKREST": "parked-sink restore, best effort",
     "PW_CALIBKILL": "kills a wedged calibration; nothing to report",
@@ -20,7 +26,8 @@
     "TS_SWEEP": "startup sweep of the buffer directory; the ack only logs what it cleared, and a sweep that never ran leaves the old state, not a broken one",
     "TS_END": "signals the segment writer behind a pause a window old; its own answer says nothing, the writer's end comes by TS_RUN",
     "PW_HEARING": "ack lifts the deaf shelf and rearms the sweep when the SBC-XQ seat was taken; a failed or absent seat only logs — the exit code carries nothing the HEARING line does not",
-    "REC_PROBE": "file watch for the REC counter; it only reads, and a no, a failed shell or an older recording's answer is dropped until the next tick asks again"
+    "REC_PROBE": "file watch for the REC counter; it only reads, and a no, a failed shell or an older recording's answer is dropped until the next tick asks again",
+    "REC_FINISH": "joins a finished FLAC recording into one stream; the helper replaces the file only when the copy decodes to the same audio, so whatever it answers the file is whole, and the ack only logs why one was left as it was"
   },
   "fired_no_handler": {
     "ALARM_UNMUTE": "alarm must sound; unmute is best effort on top",

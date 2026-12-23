@@ -57,3 +57,16 @@ function escapeMarkup(s) {
     if (s === null || s === undefined) return "";
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+
+// The second line of the panel icon's tooltip. Plasma's tip takes that line
+// before it has been told that it is plain text (DefaultToolTip.qml in
+// libplasma 6.7 and 6.8), so a tag in a station's name was read as one. A
+// zero-width space after "<" opens no tag and looks the same. It goes after
+// every "<", not only before a letter: Qt's styled text steps over a blank
+// there (measured on 6.12).
+// The first line needs none of this, its heading is plain from the start.
+// Nothing readable comes back as "".
+function tipText(s) {
+    if (s === null || s === undefined) return "";
+    return String(s).replace(/</g, "<\u200b");
+}

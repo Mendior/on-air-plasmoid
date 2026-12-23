@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The record reads the station's logo and lets the picture go.
+
+history:
+  A station that starts with a song's cover up has its logo read by the
+  record first, and the cover asked for it again when the song ended.
+
+target:
+  package/contents/ui/VinylLabel.qml
+
+find:
+      keeps: true
+
+replace:
+      keeps: false
+
+expect:
+  Killed by tests/test_playing_logo.py::test_a_logo_under_a_song_cover_is_not_asked_for_again_when_the_cover_goes.
+  Line-neutral.

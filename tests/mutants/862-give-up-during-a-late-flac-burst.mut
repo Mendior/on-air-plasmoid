@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Give a late burst no time to finish.
+history:
+  The first part of a burst arrived just before the five-second mark.
+  Closing the connection lost the audio that followed it.
+target:
+  package/contents/ui/relayserve.py
+find:
+  if lead - last_growth >= LEAD_SEC:
+replace:
+  if lead >= LEAD_SEC:
+expect:
+  Killed by tests/test_relayserve.py::test_a_live_flac_resuming_across_the_start_deadline_keeps_playing.

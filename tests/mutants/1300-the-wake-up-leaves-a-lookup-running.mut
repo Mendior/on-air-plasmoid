@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station still being looked up arrives on top of the wake-up alarm.
+
+history:
+  The alarm starts the player directly and left the lookup generation alone,
+  so a playlist that opened a moment later took the alarm's place.
+
+target:
+  package/contents/ui/AlarmEngine.qml
+
+find:
+  app._resolveCallSeq++;
+
+replace:
+  // the lookup runs on
+
+expect:
+  Killed by tests/qml/tst_alarmengine.qml::test_every_wake_up_ends_a_lookup_still_under_way and
+  tests/test_relay_roads.py::test_relay_roads. Line-neutral.

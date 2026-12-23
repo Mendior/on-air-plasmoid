@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The address a logo is drawn from no longer passes the failure book, so
+  every row scrolled back into view asks a dead host again.
+
+history:
+  A broken logo was requested again every time its row came back on screen,
+  in the station list, the search results and on the Playing page.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          return logoBook.usable(_favBroken[u] ? u : _favMap[u] || u);
+
+replace:
+          return _favBroken[u] ? u : _favMap[u] || u;
+
+expect:
+  Killed by tests/test_logo_rest.py::test_a_logo_that_failed_is_not_asked_again_at_once.

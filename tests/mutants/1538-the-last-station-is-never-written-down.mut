@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A picked station is not kept for the next start.
+
+history:
+  Up to 2026.45 the row that played last was forgotten with the session, and
+  the first Play after a login put the first station on.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              Plasmoid.configuration.lastStation = TransportLogic.keptStation(station);
+
+replace:
+              // the setting is left as it was
+
+expect:
+  Killed by tests/test_last_station.py::test_last_station, in
+  test_play_after_a_restart_is_the_station_played_last.

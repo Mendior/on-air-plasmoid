@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A row forgets that one of its own buttons holds the keyboard.
+
+history:
+  With the star focused the trash beside it was not there, and Shift+Tab
+  went past it.
+
+target:
+  package/contents/ui/MediaListItem.qml
+
+find:
+                                     || removeButton.activeFocus || favButton.activeFocus || grabButton.activeFocus
+
+replace:
+                                     // nothing inside the row holds it
+
+expect:
+  Killed by tests/test_rows_give_room.py::test_the_rows_give_their_text_the_room_of_hidden_buttons.

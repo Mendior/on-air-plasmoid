@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Import and Export follow the logo buttons in a wide window.
+
+history:
+  A Flow has no stretching item. Without the one that takes up the spare width,
+  the two buttons for the list move in from the right edge and stand among the
+  ones for the logos.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+                  width: Math.max(0, Math.floor(toolRow.width - toolRow.lineWidth - toolRow.spacing))
+
+replace:
+                  width: 0
+
+expect:
+  Killed by tests/test_settings_pages.py::test_the_station_buttons_stay_in_a_narrow_window.

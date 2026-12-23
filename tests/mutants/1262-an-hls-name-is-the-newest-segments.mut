@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The song name comes from the newest segment of the list.
+
+history:
+  The listener is three segments behind it, so with ten-second segments the
+  next song was named, and its cover shown, 20 to 30 seconds early.
+
+target:
+  package/contents/ui/hlstitle.py
+
+find:
+      return segments[-3:][0] if segments else ("", "", "")
+
+replace:
+      return segments[-1] if segments else ("", "", "")
+
+expect:
+  Killed by tests/test_hlstitle.py::test_the_name_is_the_heard_segments_not_the_newest_ones.
+  Line-neutral.

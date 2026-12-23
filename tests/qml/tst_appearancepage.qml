@@ -9,8 +9,11 @@
 // keys now, the reading the player uses, and a choice in either writes both.
 import QtQuick
 import QtTest
+import org.kde.kirigami as Kirigami
+import Qt.labs.platform as Labs
 
 import "../../package/contents/ui/ColorLogic.js" as ColorLogic
+import "../../package/contents/ui/PathLogic.js" as PathLogic
 
 TestCase {
     id: tc
@@ -60,6 +63,7 @@ TestCase {
         var given = { width: 800, height: 850 }
         if (pair.mode !== undefined) given.cfg_accentMode = pair.mode
         if (pair.follow !== undefined) given.cfg_followSystemAccent = pair.follow
+        if (pair.dir !== undefined) given.cfg_downloadDir = pair.dir
         page = c.createObject(tc, given)
         verify(page !== null)
         list = find(page, function(it) {
@@ -69,7 +73,7 @@ TestCase {
         verify(list !== null, "the Accent list was not found on the page")
         oldBox = find(page, function(it) {
             return it.hasOwnProperty("checkState")
-                   && it.text === "Follow the system accent color instead of the built-in emerald"
+                   && it.text === "Follow the system accent colour instead of the built-in emerald"
         })
         verify(oldBox !== null, "the old accent box was not found on the page")
         edits = 0
@@ -118,6 +122,24 @@ TestCase {
         page.cfg_showExtraDirectories = true
         compare(box.checked, true)
     }
+    function test_simple_view_keeps_the_regular_layout() {
+        open({})
+        const simple = find(page, it => it.text === "Simple view")
+        verify(simple && simple.visible && !page.cfg_simpleView)
+        page.cfg_showPodcastsTab = true
+        page.cfg_rememberLastTab = true
+        const names = ["Podcasts", "Search field", "Return to the tab I was last on", "Show all of it again"]
+        const controls = names.map(name => find(page, it => it.text === name))
+        verify(controls.every(it => it && it.visible))
+        press(simple)
+        verify(page.cfg_simpleView)
+        for (let i = 0; i < names.length; i++) verify(!controls[i].visible, names[i])
+        press(simple)
+        verify(!page.cfg_simpleView && controls.every(it => it.visible))
+        verify(page.cfg_showPodcastsTab && page.cfg_rememberLastTab)
+        verify(!page.cfg_showSearchRow)
+    }
+
     function test_live_song_search_is_a_separate_opt_in() {
         open({})
         const box = find(page, it => it.text === "Search for a song on the radio")
@@ -249,5 +271,120 @@ TestCase {
         cleanup()
         compare(JSON.stringify(stored), JSON.stringify({ mode: 0, follow: true }))
         compare(worn(), 1)
+    }
+
+    function test_keep_awake_can_be_switched_off_again() {
+        open({})
+        var box = find(page, function(it) {
+            return it.hasOwnProperty("checkState") && it.text === "Keep the computer awake during playback"
+        })
+        verify(box !== null, "the playback sleep setting is missing")
+        compare(page.cfg_preventSleep, false)
+        var nativeType = Qt.createComponent("org.kde.guiaddons", "SystemInhibitor", Component.PreferSynchronous, page)
+        compare(box.enabled, nativeType.status === Component.Ready)
+        if (box.enabled) {
+            press(box)
+            compare(page.cfg_preventSleep, true)
+            press(box)
+            compare(page.cfg_preventSleep, false)
+            page.cfg_preventSleep = true
+            compare(box.checked, true)
+        } else {
+            var hint = find(page, function(it) {
+                return it.text === "Requires KDE Frameworks 6.23 or later."
+            })
+            verify(hint !== null && hint.visible)
+        }
+    }
+
+
+    // "Marquee" is the widget maker's word. A listener sees text scrolling.
+    function test_the_speed_slider_says_what_moves() {
+        open({ mode: 0 })
+        var speed = find(page, function(it) { return it.from === -1.5 && it.to === 1.5 })
+        verify(speed !== null)
+        compare(speed.parent.Kirigami.FormData.label, "Scrolling text speed:")
+    }
+
+    // The sliders and number boxes were labelled for the eye only. A screen
+    // reader came to "slider, 50" and nothing said what the 50 was.
+    function test_the_sliders_and_number_boxes_are_named_for_a_screen_reader() {
+        open({ mode: 0 })
+        function named(from, to) {
+            var it = find(page, function(it) {
+                return it.from === from && it.to === to && it.stepSize !== undefined
+            })
+            verify(it !== null, "no control from " + from + " to " + to)
+            return it.Accessible.name
+        }
+        compare(named(4, 40), "Maximum text width")
+        compare(named(0, 100), "Default volume")
+        compare(named(0, 2000), "Fade duration (ms)")
+        compare(named(-1.5, 1.5), "Scrolling text speed")
+    }
+
+    readonly property string refusal: "Recordings and downloads cannot be saved in this folder."
+
+    function refused() {
+        const line = find(page, it => it.text === tc.refusal)
+        return !!line && line.visible
+    }
+
+    function folderField() {
+        return find(page, it => (it.placeholderText || "").indexOf("OnAir") >= 0)
+    }
+
+    function shellOf(item) {
+        if (item && item.connectSource !== undefined) return item
+        const kids = item.data || []
+        for (let i = 0; i < kids.length; i++) {
+            const hit = shellOf(kids[i])
+            if (hit) return hit
+        }
+        return null
+    }
+
+    function freshFolder() {
+        const temp = Labs.StandardPaths.writableLocation(Labs.StandardPaths.TempLocation).toString()
+        return PathLogic.localPath(temp) + "/onair-not-made-yet-" + Date.now()
+    }
+
+    // The shell is asked for real; the check only looks and makes nothing.
+    function test_a_folder_nothing_can_be_saved_in_is_said_under_the_field() {
+        open({})
+        const field = folderField()
+        verify(field !== null)
+        field.text = "/dev/null/x"
+        wait(100)
+        verify(!refused(), "asked before the typing paused")
+        tryVerify(refused, 5000)
+        field.text = freshFolder()
+        tryVerify(() => !refused(), 5000)
+        field.text = "/dev/null"
+        tryVerify(refused, 5000)
+        field.text = ""
+        tryVerify(() => !refused(), 5000)
+    }
+
+    function test_a_stored_folder_that_cannot_be_used_is_said_on_opening() {
+        open({ dir: "/dev/null/x" })
+        tryVerify(refused, 5000)
+    }
+
+    function test_an_answer_about_an_earlier_folder_is_not_taken() {
+        open({ dir: "/dev/null/x" })
+        tryVerify(refused, 5000)
+        const shell = shellOf(page)
+        verify(shell !== null)
+        const earlier = page._folderAsked
+        folderField().text = freshFolder()
+        tryVerify(() => !refused(), 5000)
+        shell.newData(earlier, { "exit code": 1 })
+        verify(!refused(), "a late answer was taken for the new folder")
+        // A shell that could not run at all says nothing about the folder.
+        shell.newData(page._folderAsked, { "exit code": 127 })
+        verify(!refused())
+        shell.newData(page._folderAsked, { "exit code": 1 })
+        verify(refused())
     }
 }

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The loopback address is handed to the bitrate fallback.
+
+history:
+  The automatic bitrate never went back to the saved address for a station that loaded through the tap.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  _icyStreamTarget(playMusic.source) : "";
+
+replace:
+  playMusic.source.toString() : "";
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_a_silent_hls_tap_takes_the_station_down. Line-neutral.

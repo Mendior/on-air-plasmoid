@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Any address but the saved one is asked as if it were a front door.
+
+history:
+  A programme saved as a .pls records the address inside the list. Taken for
+  a door it costs the station one connection more and the programme its
+  first seconds.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+          var door = scheduled && _recViaDoor;
+
+replace:
+          var door = scheduled && url !== home;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_the_stream_out_of_a_list_is_no_door.
+  Line-neutral.

@@ -88,7 +88,9 @@ RowLayout {
             text: headingRoot.secondaryText
             // Untrusted (ICY title) — never interpret as HTML
             textFormat: Text.PlainText
-            visible: text !== ""
+            // A low popup leaves the heading room for the title alone
+            visible: text !== "" && (headingRoot.height >= Kirigami.Units.gridUnit * 4.5
+                     || primaryLabel.implicitHeight + implicitHeight + Kirigami.Units.smallSpacing * 2 <= headingRoot.height)
             opacity: 0.85
             font.italic: true
             font.pointSize: Kirigami.Theme.defaultFont.pointSize + 1

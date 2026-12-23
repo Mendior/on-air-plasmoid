@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A refused cipher list leaves the helpers with the context it emptied.
+
+history:
+  OpenSSL takes every TLS 1.2 suite out of a context whose list it refuses;
+  every station without TLS 1.3 would then lose its name.
+
+target:
+  package/contents/ui/stationtls.py
+
+find:
+          return ssl.create_default_context()
+
+replace:
+          return ctx
+
+expect:
+  Killed by tests/test_station_tls.py::test_an_openssl_that_refuses_the_list_keeps_pythons_own.
+  Line-neutral.

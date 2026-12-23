@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A body the station packed is searched for a title as it came.
+
+history:
+  requests unpacks gzip and deflate and the short road does not, so an
+  answer that is packed has to go to requests.
+
+target:
+  package/contents/ui/icyhttp.py
+
+find:
+          if not (location or packed or answer.status == 401):
+
+replace:
+          if not (location or answer.status == 401):
+
+expect:
+  Killed by tests/test_reader_http.py::test_a_packed_body_is_unpacked.
+  Line-neutral.

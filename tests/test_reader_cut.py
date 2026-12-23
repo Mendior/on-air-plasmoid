@@ -10,10 +10,9 @@ a reset: requests raised ChunkedEncodingError, which is neither a
 ConnectionError nor a Timeout, and the reader filed it as final.
 
 These run the real script as the widget does, against a socket that follows a
-script byte for byte.
+script byte for byte, with a proxy in the environment and without one.
 """
 
-import os
 import socket
 import struct
 import subprocess
@@ -30,9 +29,10 @@ READER = (
 )
 METAINT = 8192
 
-# Without requests the reader prints __NO_ICY__ by design, and there is
-# nothing of the network road left to test.
+# Behind a proxy the reader needs requests; without it there is no road to compare with.
 pytest.importorskip("requests")
+
+pytestmark = pytest.mark.usefixtures("reader_road")
 
 Script = Callable[[socket.socket], None]
 
@@ -103,14 +103,17 @@ def station() -> Iterator[Callable[[Script], str]]:
 
 
 def _read(url: str) -> subprocess.CompletedProcess[str]:
-    env = dict(os.environ, NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
     return subprocess.run(
         [sys.executable, str(READER), url, ""],
         capture_output=True,
         text=True,
         timeout=60,
-        env=env,
     )
+
+
+def _cut_mid_body(stderr: str) -> bool:
+    # requests has one name for all of these, http.client one for each
+    return any(name in stderr for name in ("ChunkedEncodingError", "ConnectionResetError", "IncompleteRead"))
 
 
 def test_a_title_comes_through_this_rig(station):
@@ -155,9 +158,7 @@ def test_a_reset_in_the_middle_of_the_body_is_not_a_verdict(station):
         _reset(conn)
 
     done = _read(station(cut))
-    assert "ChunkedEncodingError" in done.stderr, (
-        "the cut did not land mid-body: " + done.stderr
-    )
+    assert _cut_mid_body(done.stderr), "the cut did not land mid-body: " + done.stderr
     assert done.stdout == "", "a dropped connection switched the station's titles off"
     assert done.returncode == 0
 
@@ -175,9 +176,7 @@ def test_a_reset_after_a_long_run_of_audio_is_not_a_verdict(station):
         _reset(conn)
 
     done = _read(station(cut))
-    assert "ChunkedEncodingError" in done.stderr, (
-        "the cut did not land mid-body: " + done.stderr
-    )
+    assert _cut_mid_body(done.stderr), "the cut did not land mid-body: " + done.stderr
     assert done.stdout == ""
     assert done.returncode == 0
 
@@ -193,7 +192,7 @@ def test_a_chunked_stream_cut_inside_a_chunk_is_not_a_verdict(station):
         )
 
     done = _read(station(cut))
-    assert "ChunkedEncodingError" in done.stderr, done.stderr
+    assert _cut_mid_body(done.stderr), done.stderr
     assert done.stdout == ""
     assert done.returncode == 0
 

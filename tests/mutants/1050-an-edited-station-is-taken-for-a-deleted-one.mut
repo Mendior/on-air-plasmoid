@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A new address typed into the station a device plays stops that device.
+
+history:
+  Only a deletion ends a cast. A row that is renamed, hidden or given a new
+  address is still the station the listener is hearing.
+
+target:
+  package/contents/ui/CastLogic.js
+
+find:
+                  && (r.prev === at || (before[r.hostname] !== r.name && before[r.hostname] !== ""));
+
+replace:
+                  && r.prev === at;
+
+expect:
+  Killed by tests/qml/tst_castlogic.qml::test_a_row_that_is_still_there_is_followed.
+  Line-neutral.

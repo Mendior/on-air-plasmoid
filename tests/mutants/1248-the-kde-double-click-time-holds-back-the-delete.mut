@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Two separate clicks are one gesture for as long as KDE's double-click time.
+
+history:
+  KDE lets the double-click time be two seconds. A second click half a
+  second or a second later was then taken for half of a double click, and
+  no click after it could delete either.
+
+target:
+  package/contents/ui/ViewLogic.js
+
+find:
+      return pressMs - lastPressMs < Math.min(doubleClickMs, GESTURE_MS)
+
+replace:
+      return pressMs - lastPressMs < doubleClickMs
+
+expect:
+  Killed by tests/qml/tst_confirmbutton.qml::test_a_gesture_is_half_a_second_at_most
+  and tests/test_confirm_delete.py::test_a_slow_double_click_setting_does_not_stop_the_delete.
+  Line-neutral.

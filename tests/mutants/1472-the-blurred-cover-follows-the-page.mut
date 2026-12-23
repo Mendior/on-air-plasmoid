@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The blurred cover is anchored to the page instead of to its picture.
+
+history:
+  Qt told it the page's new size before the picture's, and a window that left
+  full screen drew the cover as a strip along the top until the next resize.
+
+target:
+  package/contents/ui/PlayerBackdrop.qml
+
+find:
+          anchors.fill: backdropPicture
+
+replace:
+          anchors.fill: parent
+
+expect:
+  Killed by tests/qml/tst_playerbackdrop.qml.

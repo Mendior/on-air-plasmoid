@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A command answered inside connectSource finds no entry, and its engine stays for good.
+
+history:
+  Plasma adds the name of every finished command to every executable DataSource
+  that is alive and never takes it out.
+
+target:
+  package/contents/ui/CommandRunner.qml
+
+find:
+          _engines[cmd] = one
+          connectedSources = Object.keys(_engines)
+          one.connectSource(cmd)
+
+replace:
+          one.connectSource(cmd)
+          _engines[cmd] = one
+          connectedSources = Object.keys(_engines)
+
+expect:
+  Killed by tests/test_command_runner.py::test_the_runner_keeps_its_contract, in
+  test_the_same_command_asked_again_from_the_handler.

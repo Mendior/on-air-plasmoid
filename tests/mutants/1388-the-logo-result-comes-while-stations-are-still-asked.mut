@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "Fetch missing logos" reports its result while lookups are still out.
+
+history:
+  The count would leave out the slowest stations, and the button would be free
+  to start a second run over the first.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+          if (_logoRunning > 0) return;
+          _logoFetching = false;
+
+replace:
+          _logoFetching = false;
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_the_result_waits_for_the_last_station.

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The second half of a double click answers the trash can's question.
+
+history:
+  Both trash cans (a station row, a My Music file) asked with the first
+  click and took the next one as the answer, however soon it came. A
+  double click removed the station or deleted the file before the red
+  button was ever seen.
+
+target:
+  package/contents/ui/ConfirmButton.qml
+
+find:
+          } else if (!sameGesture) {
+
+replace:
+          } else {
+
+expect:
+  Killed by tests/qml/tst_confirmbutton.qml::test_a_double_click_is_not_an_answer,
+  and on the real buttons by tests/test_confirm_delete.py::test_a_double_click_deletes_nothing.

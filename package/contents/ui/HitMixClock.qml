@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.0-or-later
 import QtQuick
 import "PodcastLogic.js" as PodcastLogic
+import "SeqLogic.js" as SeqLogic
 
 QtObject {
     id: clock
@@ -14,6 +15,7 @@ QtObject {
     property double opened: 0
     property double earliest: 0
     property double latest: 0
+    property double zeroAt: 0   // the second position zero stands for, as last reported
     readonly property bool tap: buffered && probe !== ""
     property double songEnd: -1
     property var airing: null
@@ -24,7 +26,7 @@ QtObject {
         pending = "";
         probe = "";
         tries = 0;
-        earliest = latest = 0;
+        earliest = latest = zeroAt = 0;
         songEnd = -1;
         airing = null;
         if (!/^https?:\/\/aud-stream-hitmix\.nm-elemental\.nelonenmedia\.fi\/playlist(?:-256000)?\.m3u8$/.test(station)) return;
@@ -68,7 +70,9 @@ QtObject {
         // ordinary title polls while its opening can still be in the manifest.
         if (probe && !pending && !earliest && tries < 3 && now - asked >= 1000 && now - opened < 24000) ask(now);
         if (!(earliest > 0 && position > 0 && isFinite(position))) return "";
-        var zero = (now - position) / 1000;
+        // Two reads of one playback differ by milliseconds and every new range is a new
+        // command name, so a read within a quarter of a second of the last one repeats it.
+        var zero = zeroAt = SeqLogic.steady(zeroAt, (now - position) / 1000, 0.25);
         // The programme date and Qt's audible position have limited precision.
         var shortest = Math.max(0, zero - latest - 1);
         var longest = zero - earliest + 1;

@@ -71,6 +71,24 @@ FocusScope {
         }
     }
 
+    // A page narrower than the entries of the menu, its small cover in the middle.
+    Item {
+        id: narrowFace
+        width: 150
+        height: 300
+
+        CoverTouch {
+            id: narrow
+            x: 45
+            width: 60
+            height: 60
+            face: narrowFace
+            visible: false
+            trackArtist: "An artist with a long name"
+            open: function(address) {}
+        }
+    }
+
     // A cover nobody tells anything.
     CoverTouch {
         id: touchOfItsOwn
@@ -117,6 +135,7 @@ FocusScope {
             root.spaces = 0;
             rest.visible = true;
             rest.enabled = true;
+            narrow.visible = false;
             plain.visible = false;
             plain.art = "";
             plainFace.spaces = 0;
@@ -136,6 +155,32 @@ FocusScope {
             // No picture and no artist: nothing over the cover takes the focus.
             verify(after.activeFocus);
             compare(root.opened, []);
+        }
+
+        function test_the_menu_stays_on_a_page_narrower_than_its_entries() {
+            narrow.visible = true;
+            narrow.openLinks();
+            var panel = narrow._linksPanel;
+            verify(panel.visible);
+            waitForRendering(root, 200);
+            var left = panel.mapToItem(narrowFace, 0, 0).x;
+            verify(left >= 0, "the menu starts at " + left);
+            verify(left + panel.width <= narrowFace.width, "the menu ends at " + (left + panel.width));
+            for (var entry of [narrow._heldLabel, narrow._lastfmEntry, narrow._discogsEntry]) {
+                var at = entry.mapToItem(panel, 0, 0).x;
+                verify(at >= 0 && at + entry.width <= panel.width, "an entry lies at " + at + "+" + entry.width + " of " + panel.width);
+            }
+            narrow.closeLinks();
+            narrow.visible = false;
+        }
+
+        function test_the_menu_hangs_from_the_cover_where_there_is_room() {
+            touch.trackArtist = "Björk";
+            touch.openLinks();
+            var panel = touch._linksPanel;
+            compare(panel.x + panel.width, touch.width - Kirigami.Units.smallSpacing);
+            verify(!touch._heldLabel.truncated);
+            touch.closeLinks();
         }
 
         function test_a_station_saying_its_own_name_gets_no_menu() {

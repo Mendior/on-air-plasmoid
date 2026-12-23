@@ -426,6 +426,71 @@ TestCase {
         compare(SL.artPickByArtist("Anne Loho", many), 999)
     }
 
+    // A station writes "Pink", the catalogue files "P!nk". HitMix's "Pink -
+    // U + Ur Hand" stayed without a cover that way while Deezer had it first.
+    function test_a_mark_in_place_of_a_letter_is_that_letter() {
+        compare(SL.artPick("Pink", "U + Ur Hand", _rows([["P!nk", "U + Ur Hand"]])), 0)
+        compare(SL.artPick("P!nk", "So What", _rows([["Pink", "So What"]])), 0)
+        compare(SL.artChoice("Pink", "Try", _rows([["P!nk", "Try"]])).kind, "track")
+        compare(SL.artArtistScore("P!NK", "Pink"), 2)
+        compare(SL.artArtistScore("Ke$ha", "Kesha"), 2)
+        compare(SL.artArtistScore("A$AP Rocky", "ASAP Rocky"), 2)
+        compare(SL.artArtistScore("Joey Bada$$", "Joey Badass"), 2)
+        compare(SL.artArtistScore("$uicideboy$", "Suicideboys"), 2)
+        compare(SL.artFold("Ca$h"), "cash")
+        verify(SL.artPhotoTakes("Pink", "P!nk"))
+        verify(SL.artPhotoTakes("Kesha", "Ke$ha"))
+        compare(SL.artPickByArtist("Pink", [{ artist: "P!nk", title: "Just Like Fire", art: "a" }]), 0)
+    }
+
+    // A guest credit still holds the artist, whichever side wrote the mark.
+    function test_a_letter_mark_stands_in_a_credit_too() {
+        compare(SL.artArtistScore("Pink", "Nate Ruess & P!nk"), 2)
+        compare(SL.artArtistScore("P!nk", "Pink feat. Nate Ruess"), 2)
+        compare(SL.artArtistScore("Pink feat. Nate Ruess", "P!nk"), 2)
+    }
+
+    // Stations that lose the mark altogether matched before and still do.
+    function test_a_station_that_drops_the_mark_keeps_its_cover() {
+        compare(SL.artArtistScore("PNK", "P!nk"), 2)
+        compare(SL.artArtistScore("PNK feat. Nate Ruess", "P!nk"), 2)
+        compare(SL.artArtistScore("Keha", "Ke$ha"), 2)
+        compare(SL.artPickByArtist("PNK", [{ artist: "P!nk", title: "Just Like Fire", art: "a" }]), 0)
+    }
+
+    // A mark glued between two words reads as a letter there too, so the
+    // spelling with every mark dropped has to keep matching beside it.
+    function test_names_run_together_keep_the_match_they_had() {
+        compare(SL.artArtistScore("Panic!at the Disco", "Panic! at the Disco"), 2)
+        compare(SL.artArtistScore("HEY!SAY!JUMP", "Hey! Say! JUMP"), 2)
+        verify(SL.artPhotoTakes("HEY!SAY!JUMP", "Hey!Say!JUMP"))
+        compare(SL.artArtistScore("!!!", "???"), 0)
+    }
+
+    // Punctuation that ends a word is still punctuation.
+    function test_punctuation_that_is_no_letter_reads_as_before() {
+        compare(SL.artFold("Help!"), "help")
+        compare(SL.artFold("Panic! at the Disco"), "panic at the disco")
+        compare(SL.artFold("Wham!"), "wham")
+        compare(SL.artFold("AC/DC"), "acdc")
+        compare(SL.artFold("Jay-Z"), "jayz")
+        // Two words run together, not a letter: "Hey! Say! JUMP".
+        compare(SL.artFold("Hey!Say!JUMP"), "heysayjump")
+        compare(SL.artFold("$5 Shake"), "5 shake")
+        compare(SL.artFold("Money $$$"), "money")
+        compare(SL.artFold("!!!"), "!!!")
+        verify(!SL.artPhotoTakes("Help", "Help!"))
+    }
+
+    // Reading the mark must not turn one artist's song into another's: "Pink"
+    // is a part of Pink Floyd, "P!nk" never was.
+    function test_a_letter_mark_does_not_make_two_songs_one() {
+        compare(SL.artArtistScore("P!nk", "Pink Floyd"), 0)
+        compare(SL.artPick("P!nk", "Time", _rows([["Pink Floyd", "Time"]])), -1)
+        compare(SL.artPick("Pink Floyd", "Time", _rows([["P!nk", "Time"]])), -1)
+        compare(SL.artArtistScore("Pink", "Pink Floyd"), 1)
+    }
+
     function test_a_stranger_is_still_a_stranger() {
         compare(SL.artPick("Кино", "Группа крови", _rows([["Кино", "Группа крови"]])), 0)
         compare(SL.artPick("Кино", "Группа крови", _rows([["Мумий Тролль", "Группа крови"]])), -1)

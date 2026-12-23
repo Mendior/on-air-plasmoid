@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "Fetch missing logos" asks about one station at a time.
+
+history:
+  The button walks the whole list. One at a time, every dead homepage on it
+  is waited out in full before the next station is asked.
+
+target:
+  package/contents/ui/config/configGeneral.qml
+
+find:
+          while (_logoRunning < LogoQueue.ROWS_AT_ONCE && _logoQueue.length > 0) {
+
+replace:
+          while (_logoRunning < 1 && _logoQueue.length > 0) {
+
+expect:
+  Killed by tests/qml/tst_stationspage.qml::test_the_logo_button_asks_about_three_stations_at_a_time.

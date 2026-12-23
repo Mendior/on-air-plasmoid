@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Episodes held back are never fetched once the connection is an ordinary one
+  again.
+
+history:
+  The refresh remembers the newest key it has seen, so an arrival that is not
+  fetched at once is not news the next time.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+                      for (var wi = arrived; held.length && wi < feed.episodes.length; wi++)
+
+replace:
+                      for (var wi = arrived; false; wi++)
+
+expect:
+  Killed by
+  tests/qml/tst_podcastengine.qml::test_a_metered_line_fetches_no_episode_until_it_is_an_ordinary_one_again.

@@ -150,4 +150,28 @@ TestCase {
         compare(out.substring(0, 13), "&lt;&amp;&gt;")
         compare(out.indexOf("<"), -1)
     }
+
+    // The second line of the panel icon's tip is read once before Plasma knows
+    // that it is plain text, so no "<" in it may still start a tag.
+    function test_a_tip_line_keeps_its_look_and_opens_no_tag_data() {
+        return [{tag: "picture", name: "<img src=x>"},
+                {tag: "closing tag", name: "Rock</b> FM"},
+                {tag: "comment", name: "<!-- a -->"},
+                // Qt's reader of styled text steps over blanks after "<".
+                {tag: "blank", name: "< img src=x>"},
+                {tag: "break", name: "<\nimg src=x>"},
+                {tag: "several", name: "<<b>> <3 & co <"}]
+    }
+    function test_a_tip_line_keeps_its_look_and_opens_no_tag(data) {
+        const out = NG.tipText(data.name)
+        verify(!/<(?!\u200b)/.test(out), "a bare bracket is left: " + out)
+        compare(out.split(ch(0x200b)).join(""), data.name)
+    }
+
+    function test_a_tip_line_without_a_bracket_is_left_alone() {
+        compare(NG.tipText("Rock & Pop > Öö Raadio"), "Rock & Pop > Öö Raadio")
+        compare(NG.tipText(""), "")
+        compare(NG.tipText(null), "")
+        compare(NG.tipText(undefined), "")
+    }
 }

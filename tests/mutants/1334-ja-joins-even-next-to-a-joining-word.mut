@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "ja" is read as "and" wherever it has a word on each side.
+
+history:
+  "Ashanti & Ja Rule" then reads as Ashanti and Rule: the name Ja Rule is
+  taken apart and its records go to another act.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+          if (_AND[out[n].w] === true && isName(out[n - 1]) && isName(out[n + 1])) out[n].w = "and";
+
+replace:
+          if (_AND[out[n].w] === true) out[n].w = "and";
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml, in the case
+  test_a_name_made_with_such_a_word_stays_its_own. Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station with pictures is relayed in its largest one.
+
+history:
+  The writer keeps the sound alone, so a 1080p variant was five megabits a
+  second of download thrown away.
+
+target:
+  package/contents/ui/hlsvariant.py
+
+find:
+      if any("RESOLUTION" in attributes or PICTURE.search(attributes.get("CODECS", "")) for _, attributes, _ in found):
+
+replace:
+      if False:
+
+expect:
+  Killed by tests/test_hlsvariant.py::test_the_variants_of_a_master_playlist. Line-neutral.

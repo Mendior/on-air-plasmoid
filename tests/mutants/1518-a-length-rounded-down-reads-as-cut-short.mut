@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A whole recording that reads one second short is reported as interrupted.
+
+history:
+  A segmented station hands over the end of a programme some seconds early,
+  and ffprobe's 59.999 comes in as 59: the schedule would have started again.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  var recRanFull = recMedia >= recWanted - 1 || recElapsed >= recWanted - 5;
+
+replace:
+  var recRanFull = recMedia >= recWanted || recElapsed >= recWanted - 5;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_short_scheduled_recording_is_judged_by_its_audio.

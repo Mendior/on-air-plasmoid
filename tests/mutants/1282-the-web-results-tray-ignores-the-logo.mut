@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A catalogue result's tray stays the faint teal whatever stands on it.
+
+history:
+  The search results carry the same see-through favicons as the list above
+  them, on a tray of their own.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  color: webInk.plate || Qt.alpha(root.accentTeal, 0.15)
+
+replace:
+  color: Qt.alpha(root.accentTeal, 0.15)
+
+expect:
+  Killed by tests/test_list_logos.py::test_the_other_trays_let_a_logo_be_read_too.
+  Line-neutral.

@@ -318,6 +318,16 @@ TestCase {
         compare(m.rows[0].favicon, "http://x/l.png")
     }
 
+    // The settings pages keep more of a station than the popup's list shows.
+    function test_every_role_a_row_brings_is_written_in_place() {
+        var m = _fakeModel([
+            { name: "A", hostname: "h1", favicon: "", active: true, prev: "", country: "", bitrate: 0 }])
+        var row = { name: "A", hostname: "h1", favicon: "", active: false, prev: "h0", country: "Estonia", bitrate: 128 }
+        verify(RL.syncModelToRows(m, [row]))
+        compare(m.rows[0], row)
+        compare(m.patches.length, 4)
+    }
+
     function test_a_different_sequence_demands_a_rebuild() {
         var m = _fakeModel([
             { name: "A", hostname: "h1", favicon: "", active: true, originalIndex: 0 },
@@ -332,6 +342,110 @@ TestCase {
         verify(!RL.syncModelToRows(m, [
             { name: "A", hostname: "h1", favicon: "", active: true, originalIndex: 0 },
             { name: "B", hostname: "OTHER", favicon: "", active: true, originalIndex: 1 }]))
+    }
+
+    // ── reconcileModel ───────────────────────────────────────────────────
+
+    ListModel { id: shown }
+    SignalSpy { id: taken; target: shown; signalName: "rowsRemoved" }
+    SignalSpy { id: put; target: shown; signalName: "rowsInserted" }
+
+    function _shown(names) {
+        return names.map((n, i) => ({ name: n, hostname: "http://" + n, favicon: "", active: true, originalIndex: i }))
+    }
+    function _fill(names) {
+        shown.clear()
+        shown.append(_shown(names))
+        taken.clear()
+        put.clear()
+    }
+    // How many rows went out and came in.
+    function _moved() {
+        var out = [0, 0]
+        for (var i = 0; i < taken.count; i++) out[0] += taken.signalArguments[i][2] - taken.signalArguments[i][1] + 1
+        for (i = 0; i < put.count; i++) out[1] += put.signalArguments[i][2] - put.signalArguments[i][1] + 1
+        return out
+    }
+    function _list() {
+        var out = []
+        for (var i = 0; i < shown.count; i++) out.push(shown.get(i).name)
+        return out
+    }
+
+    function test_a_deleted_station_is_the_only_row_that_goes() {
+        _fill(["a", "b", "c", "d", "e"])
+        compare(RL.reconcileModel(shown, _shown(["a", "b", "d", "e"]), 1, 3), 2)
+        compare(_list(), ["a", "b", "d", "e"])
+        compare(_moved(), [1, 0])
+        compare(shown.get(3).originalIndex, 3)
+    }
+
+    function test_the_current_station_going_is_said() {
+        _fill(["a", "b", "c"])
+        compare(RL.reconcileModel(shown, _shown(["a", "c"]), 0, 1), -1)
+    }
+
+    function test_an_added_station_is_the_only_row_that_comes() {
+        _fill(["a", "b", "c"])
+        compare(RL.reconcileModel(shown, _shown(["a", "new", "b", "c", "last"]), 0, 2), 3)
+        compare(_list(), ["a", "new", "b", "c", "last"])
+        compare(_moved(), [0, 2])
+    }
+
+    function test_a_healed_address_stays_the_same_row() {
+        _fill(["a", "b", "c"])
+        var rows = _shown(["a", "b", "c"])
+        rows[1].hostname = "http://moved"
+        rows[1].favicon = "logo.png"
+        compare(RL.reconcileModel(shown, rows, 0, 1), 1)
+        compare(_moved(), [0, 0])
+        compare(shown.get(1).hostname, "http://moved")
+        compare(shown.get(1).favicon, "logo.png")
+    }
+
+    // The rows the listener looks at stay, and the fewest others move.
+    function test_a_changed_order_moves_the_fewest_rows_data() {
+        return [
+            { "tag": "one row from the bottom to the top", "names": ["f", "a", "b", "c", "d", "e"], "top": 0, "current": 2, "moved": [1, 1] },
+            { "tag": "one row from the top to the bottom", "names": ["b", "c", "d", "e", "f", "a"], "top": 2, "current": 3, "moved": [1, 1] },
+            { "tag": "the whole list reversed", "names": ["f", "e", "d", "c", "b", "a"], "top": 2, "current": 2, "moved": [5, 5] },
+        ]
+    }
+    function test_a_changed_order_moves_the_fewest_rows(data) {
+        _fill(["a", "b", "c", "d", "e", "f"])
+        var names = ["a", "b", "c", "d", "e", "f"]
+        compare(RL.reconcileModel(shown, _shown(data.names), data.top, data.current), data.names.indexOf(names[data.current]))
+        compare(_list(), data.names)
+        compare(_moved(), data.moved)
+    }
+
+    function test_the_top_row_outranks_the_current_one() {
+        // "a" and "e" change places: only one of them can stand still.
+        _fill(["a", "b", "c", "d", "e"])
+        compare(RL.reconcileModel(shown, _shown(["e", "b", "c", "d", "a"]), 4, 0), 4)
+        compare(_list(), ["e", "b", "c", "d", "a"])
+        // "e" was the top row in view, so "a" is the one that went and came.
+        compare(_moved()[0], 4)
+    }
+
+    // A list written by hand can hold a station's name as a number: with the
+    // row above it deleted, a click on it played the station below.
+    function test_a_number_for_a_name_still_points_at_its_station() {
+        const saved = [{ name: "First", hostname: "http://1" }, { name: 123, hostname: "http://2" },
+                       { name: "Last", hostname: 3 }]
+        const rows = () => RL.buildFilteredRows(saved, [], "", false, [])
+        shown.clear()
+        shown.append(rows())
+        saved.shift()
+        RL.reconcileModel(shown, rows(), 0, -1)
+        compare(_list(), ["123", "Last"])
+        compare([shown.get(0).originalIndex, shown.get(1).originalIndex], [0, 1])
+    }
+
+    function test_rows_sharing_a_name_and_address_keep_their_count() {
+        _fill(["a", "b", "a", "c"])
+        RL.reconcileModel(shown, _shown(["a", "a", "a"]), 0, 0)
+        compare(_list(), ["a", "a", "a"])
     }
 
     // ── savedRows ────────────────────────────────────────────────────────

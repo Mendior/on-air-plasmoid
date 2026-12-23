@@ -90,8 +90,8 @@ def parse(path: Path) -> Mutant:
     )
 
 
-def apply_to(mut: Mutant, tree: Path) -> str | None:
-    """Apply the substitution inside `tree`. Returns an error string, or None."""
+def apply_to(mut: Mutant, tree: Path) -> int | str:
+    """Return the substitution's character offset, or an error string."""
     rel = mut.target.relative_to(REPO)
     f = tree / rel
     if not f.is_file():
@@ -104,23 +104,25 @@ def apply_to(mut: Mutant, tree: Path) -> str | None:
         return "anchor not found (code changed — rewrite this mutant)"
     if hits > 1:
         return f"anchor is not unique ({hits} matches — make it longer)"
-    f.write_text(text.replace(mut.find, mut.replace), encoding="utf-8")
-    return None
+    offset = text.index(mut.find)
+    f.write_text(text.replace(mut.find, mut.replace, 1), encoding="utf-8")
+    return offset
 
 
-def run_gate(tree: Path, quick: bool, active: str = "") -> tuple[bool, str]:
-    """Run the gate inside a mutated copy. True = gate stayed green.
+def run_gate(
+    tree: Path, quick: bool, active: str = "", offset: int = -1
+) -> tuple[bool | None, str]:
+    """Return True for green, False for a failure and None for an interrupted run.
 
-    `active` names the mutant applied to this tree. The harness's own anchor
-    test needs it: inside a mutated copy the applied mutant's find-text is
-    GONE by definition, and without the name every mutant would die on that
-    bookkeeping test instead of on a guard that understands the bug.
+    The anchor check needs the original offset because two different
+    substitutions can affect the same line.
     """
     cmd = ["./scripts/dev.sh", "lint" if quick else "check"]
     env_note = "lint" if quick else "check"
     env = {**_clean_env(), "QMLLINT": "/usr/lib/qt6/bin/qmllint"}
     if active:
         env["ONAIR_ACTIVE_MUTANT"] = active
+        env["ONAIR_MUTANT_OFFSET"] = str(offset)
     try:
         p = subprocess.run(
             cmd,
@@ -135,7 +137,9 @@ def run_gate(tree: Path, quick: bool, active: str = "") -> tuple[bool, str]:
             check=False,  # a non-zero exit IS the expected outcome here
         )
     except subprocess.TimeoutExpired:
-        return False, f"{env_note}: timed out (counts as caught)"
+        return None, f"{env_note}: timed out"
+    if p.returncode < 0:
+        return None, f"{env_note}: terminated by signal {-p.returncode}"
     tail = (p.stdout + p.stderr).strip().splitlines()
     last = tail[-1] if tail else ""
     return p.returncode == 0, f"{env_note}: exit {p.returncode} · {last[:90]}"
@@ -152,6 +156,8 @@ def _clean_env() -> dict[str, str]:
     # is caught by qmllint (measured: it accepts `function _pad2(final)`).
     env.pop("QMLLINT", None)
     env.pop("QMLTESTRUNNER", None)
+    env.pop("ONAIR_ACTIVE_MUTANT", None)
+    env.pop("ONAIR_MUTANT_OFFSET", None)
     return env
 
 
@@ -247,6 +253,9 @@ def main() -> int:
             tree = Path(tmp) / "tree"
             _copy_tree(tree)
             green, note = run_gate(tree, args.quick)
+        if green is None:
+            print(f"INCOMPLETE   {note}")
+            return 2
         if not green:
             print(f"RED      {note}")
             print("\nThe gate is red before any mutation. Fix that first —")
@@ -261,12 +270,15 @@ def main() -> int:
             # Copy the working tree, not a git checkout: the mutant has to face
             # the code as it stands right now, including uncommitted work.
             _copy_tree(tree)
-            err = apply_to(m, tree)
-            if err:
-                print(f"BROKEN   {err}")
-                broken.append((m, err))
+            offset = apply_to(m, tree)
+            if isinstance(offset, str):
+                print(f"BROKEN   {offset}")
+                broken.append((m, offset))
                 continue
-            green, note = run_gate(tree, args.quick, active=m.name)
+            green, note = run_gate(tree, args.quick, active=m.name, offset=offset)
+            if green is None:
+                print(f"INCOMPLETE   {note}")
+                return 2
             if green:
                 print(f"SURVIVED {note}")
                 survived.append((m, note))

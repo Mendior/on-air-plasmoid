@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A wheel notch during a start's or a stop's fade counts from the level the fade has reached.
+
+history:
+  A notch up a tenth of a second into a fade-in asked for the faded level plus one
+  step, and that was saved as the default volume.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          fadeInAnimation.complete(); fadeOutAnimation.complete();   // a notch counts from the level a fade was going to
+
+replace:
+          // the notch is counted from what the output shows
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_a_notch_during_the_fade_in_counts_from_where_it_was_going.

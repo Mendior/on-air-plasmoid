@@ -7,6 +7,85 @@
 // holds. The view itself is passed in: the trap is in Qt's own layout timing,
 // and a test that faked the view would fake exactly that away.
 .pragma library
+.import "ReorderLogic.js" as ReorderLogic
+
+// Put `rows` on the list. While the search and the filters (`asked`) stay the
+// same the listener keeps their place; a new question starts from the top.
+function showRows(owner, view, model, rows, asked) {
+    var key = JSON.stringify(asked)
+    var same = owner._listed === key
+    owner._listed = key
+    if (ReorderLogic.syncModelToRows(model, rows)) return
+    if (same) {
+        keepPlace(view, function(top, current) {
+            return ReorderLogic.reconcileModel(model, rows, top, current)
+        })
+        return
+    }
+    model.clear()
+    for (var r = 0; r < rows.length; r++) model.append(rows[r])
+}
+
+// Run `change` on what the view holds and leave what is on screen where it is.
+// ListView holds the first row in view by itself while rows come and go around
+// it, with two exceptions, both measured on Qt 6.12: it scrolls after the
+// current row when that row moves out of view, and with no row of the list in
+// view one more above moved the footer down by its height. `change` is told the
+// first row in view and the current one, and returns where the current one
+// went (-1 when gone).
+function keepPlace(view, change) {
+    var foot = view.footerItem
+    var from = view.count > 0 && foot && view.contentY >= foot.y ? foot.y - view.contentY : NaN
+    var x = view.contentX + view.leftMargin + 1
+    var top = view.indexAt(x, view.contentY)
+    if (top < 0) top = view.indexAt(x, view.contentY + view.spacing + 1)
+    var current = change(top, view.currentIndex)
+    view.forceLayout()
+    if (current >= 0) view.currentIndex = current
+    // Writing the position, even unchanged, stops the scroll after the current
+    // row. A flick under the listener's finger is left alone.
+    if (!view.moving) view.contentY = isNaN(from) ? view.contentY : foot.y - from
+    if (!isNaN(from)) view.returnToBounds()
+}
+
+// The Playing page at the popup's height. Measured at 378x576: with fonts at
+// 150% a My Music file was 106 px taller than the page, and the cover's own
+// floor kept the buttons under the footer. The rows come first and the cover
+// takes what they leave.
+
+// Height of the shown ones among `rows`, stacked under the cover: each takes
+// its gap, and so do the cover and the breather at the bottom. With no gap it
+// is the rows alone.
+function rowsHeight(gap, rows) {
+    var h = 2 * gap;
+    for (var i = 0; i < rows.length; i++)
+        if (rows[i].visible) h += rows[i].implicitHeight + gap;
+    return h;
+}
+
+// The cover's side. `fits` is what the rows leave of the page, `roomy` what the
+// cover takes when there is plenty, and `floor` what it wants on a tighter page.
+// Smaller than `smallest` it is not worth showing, and its gap goes with it. So
+// it does on a page too low for the rows alone: kept there, it was all that a
+// popup of 400 pixels showed, with the stop button below the edge.
+function coverSide(fits, roomy, floor, smallest) {
+    var wish = Math.max(roomy, floor);
+    var side = Math.min(fits, wish);
+    return side >= smallest ? side : 0;
+}
+
+// The song title gets two lines where the page has room for them.
+function titleLines(pageHeight, lineHeight) {
+    return pageHeight >= lineHeight * 9 ? 2 : 1;
+}
+
+// Whether a press belongs to the gesture of the one before it, a double click.
+// Never longer than half a second: KDE's double-click time goes up to two, and
+// two separate clicks a second apart then answered nothing.
+var GESTURE_MS = 500
+function sameGesture(lastPressMs, pressMs, doubleClickMs) {
+    return pressMs - lastPressMs < Math.min(doubleClickMs, GESTURE_MS)
+}
 
 // Open-and-type on the station page: which character a key press adds to the
 // search field. "" means the press is not text for the field, and the caller
@@ -61,6 +140,45 @@ function nextVisibleView(from, dir, shown) {
 // presses, four times Playing, popup still open.
 function firstVisibleView(shown) {
     return nextVisibleView(0, 1, shown);
+}
+
+// The keyboard opens on the header, so the first Up or Down has to take it to
+// the list: onto the playing station (`playing` is its place in the saved list,
+// -1 for none) or else the first row, or the first web result when the list is
+// empty. Any other key is left alone and nothing is returned.
+function enterList(event, view, playing, contain) {
+    if ((event.key !== Qt.Key_Up && event.key !== Qt.Key_Down)
+        || (event.modifiers & ~Qt.KeypadModifier)) return false
+    if (view.count > 0) {
+        var row = 0
+        for (var i = 0; i < view.count; i++)
+            if (view.model.get(i).originalIndex === playing) { row = i; break }
+        view.spaceIsPlay = true
+        view.currentIndex = row
+        view.positionViewAtIndex(row, contain)
+        // The row, not a button the keyboard once held inside the list, takes
+        // the keys: Return pressed that button instead of playing the row
+        view.currentItem.focus = true
+        view.forceActiveFocus()
+    } else if (view.webRows && view.webRows.count > 0) {
+        view.webRows.itemAt(0).forceActiveFocus()
+    } else {
+        return false
+    }
+    event.accepted = true
+    return true
+}
+
+// Enter on a word too short for the web to be asked by itself asks it then,
+// while neither the list nor the web has anything to land on. Returns whether
+// it asked; the caller jumps to the results otherwise.
+function askShortWord(face, typed, view) {
+    var word = typed.trim()
+    if (word === "" || word.length >= 3 || view.count > 0 || face.webSearching
+        || (view.webRows && view.webRows.count > 0)) return false
+    face._webEntered = word
+    face.runWebSearch(typed)
+    return true
 }
 
 // What an empty station list says:
@@ -124,6 +242,14 @@ function offlineWord(connected, local, active) {
     return connected === false && !(local === true && active === true);
 }
 
+// The footer says "Connecting…" about a loading player only while somebody is
+// starting it: it plays, or a station is awaited. A bare stop() leaves the
+// source loaded, and after Apply on the settings page the status alone read
+// "Connecting…" over a radio nobody had asked for.
+function startingUp(loading, playing, awaited) {
+    return loading === true && (playing === true || awaited === true);
+}
+
 // The decoder clock must advance between two samples of the same station.
 // A stalled FLAC decoder can retain both its first position and its title.
 function positionAdvanced(previous, posMs) {
@@ -150,4 +276,26 @@ function pressRow(event, row) {
     if (event.isAutoRepeat !== true && row.visible === true) row.clicked();
     event.accepted = true;
     return true;
+}
+
+// Whether a page of the popup takes input. The SwipeView keeps every page
+// side by side, and the ones off screen stayed in the Tab chain: Tab went to
+// buttons nobody could see and Space pressed them. The current page is live,
+// and so is any page that shows while the view slides, or a swipe would grey
+// the page it is bringing in.
+function pageLive(page, swipe) {
+    if (swipe.currentItem === page) return true;
+    return Math.abs(page.x - swipe.contentItem.contentX) < page.width - 1;
+}
+
+// The font size at which the longest word of some labels still fits `room`.
+// A tab breaks a longer word in the middle: the five labels are an equal
+// share of the bar each, and at 16 points the Ukrainian ones came out as
+// "Подкаст" and "и" under it (measured, 2026-12-22). `width` measures one
+// word at `size`. The size goes down by whole pixels, three quarters of a
+// point each: a font is drawn at none between them, and rounded up the word
+// was too long again. Below six tenths of the size nothing is gained any more.
+function labelSize(labels, width, room, size) {
+    const widest = Math.max(0, ...labels.join(" ").split(" ").map(width));
+    return widest > room ? Math.floor(Math.max(size * 0.6, size * room / widest) / 0.75) * 0.75 : size;
 }

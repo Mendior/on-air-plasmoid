@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Keep an obsolete directory ID for Christmas Vinyl.
+history:
+  The stream still works, but its old Radio Browser record has disappeared.
+target:
+  package/contents/ui/DoorLogic.js
+find:
+          row.uuid = "6675d9a2-382f-46c3-a894-ada62e688ddc";
+replace:
+          row.uuid = retired;
+expect:
+  Killed by tests/qml/tst_doorlogic.qml::test_correct_the_retired_directory_record_on_its_original_mount_only.

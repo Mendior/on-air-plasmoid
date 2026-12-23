@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The filler rule looks at songs with an artist too, so a song called
+  "PROMO" or "JINGLE" drops out of the history.
+
+history:
+  A record with a performer is a record, whatever its name. Only a line with
+  no artist can be a cart the playout system read out.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+      if (artist) return false;
+
+replace:
+      if (artist === null) return false;
+
+expect:
+  Killed by tests/qml/tst_tracklogic.qml::test_a_song_that_shares_a_word_with_station_filler_is_history.

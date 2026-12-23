@@ -570,6 +570,131 @@ TestCase {
 
     // ── Slice 3b: the per-episode memories and the scan round-trip ───────
 
+    function test_a_feed_move_reaches_the_download_in_progress_and_the_next_one() {
+        var e = makeEngine();
+        var old = "https://a.example/rss", fresh = "https://b.example/rss";
+        for (var guid of ["a", "b"])
+            e._podEnqueueDownload({ title: guid, guid: guid, feed: old, url: "https://cdn.example/" + guid + ".mp3" });
+        e._podFeedAdopt(old, fresh, 403);
+        compare(e._podDownloadMeta.feed, old);
+        compare(e._podDlQueue[0].feed, old);
+        e._podFeedAdopt(old, fresh, 404);
+        compare(e._podDownloadMeta.feed, fresh);
+        compare(e._podDlQueue[0].feed, fresh);
+        e.destroy();
+    }
+
+    function test_the_queued_show_plays_only_its_own_download() {
+        var e = makeEngine();
+        var pick = { key: "42", feed: "https://b.example/f", url: "https://files.example/b.mp3" };
+        e.downloads["a.mp3"] = { key: "42", feed: "https://a.example/f" };
+        e.downloads["unknown.mp3"] = { key: "42" };
+        compare(e.queuedSource(pick), pick.url);
+        e.downloads["b.mp3"] = { key: "42", feed: "http://B.example/f/" };
+        compare(e.queuedSource(pick), e._podFileUrl("b.mp3"));
+        e.destroy();
+    }
+
+    function test_the_same_guid_in_two_feeds_has_two_queue_slots() {
+        var e = makeEngine();
+        var a = { key: "42", feed: "https://a.example/f", url: "https://files.example/a.mp3" };
+        var b = { key: "42", feed: "https://b.example/f", url: "https://files.example/b.mp3" };
+        e.podcastQueueToggle(a);
+        verify(!e.podcastQueueHas("42", b.feed));
+        e.podcastQueueToggle(b);
+        e._loadPodUpNext();
+        compare(e._podUpNext.length, 2);
+        e.podcastQueueToggle({ key: "42", feed: "http://A.example/f/" });
+        compare(e._podUpNext.length, 1);
+        compare(e._podUpNext[0].feed, b.feed);
+        e.destroy();
+    }
+
+    function test_another_show_cannot_finish_or_remove_my_download() {
+        var e = makeEngine({ podcastAutoClean: true });
+        e.app._podPlayingUrl = "";
+        var a = "https://shows.example/rss?show=a";
+        var b = "https://shows.example/rss?show=b";
+        e.downloads["old.mp3"] = { feed: b, key: "42", at: Date.now() - 4 * 86400000 };
+        e.downloads["new.mp3"] = { feed: b, key: "43", at: Date.now() };
+        e.markEpisodePlayed("42", a);
+        e._podRefreshFinish();
+        verify(!execLog.some(c => c.indexOf(": POD_RM") === 0));
+        compare(e.episodeState("42", b), "unplayed");
+        e.markEpisodesPlayed(["42", "43"], b);
+        e._podRefreshFinish();
+        verify(execLog.some(c => c.indexOf(": POD_RM") === 0 && c.includes("old.mp3")));
+        e.toggleEpisodePlayed("42", b);
+        verify(e.isEpisodePlayed("42", a));
+        verify(!e.isEpisodePlayed("42", b));
+        e.destroy();
+    }
+
+    function test_history_and_queue_follow_a_permanent_feed_move() {
+        var e = makeEngine();
+        var a = "https://a.example/f", b = "https://b.example/f";
+        e.rememberPosition("1", a, 37, 220);
+        e.rememberPosition("1", b, 61, 110);
+        e.markEpisodePlayed("1", b);
+        e.markEpisodePlayed("2", a);
+        e.podcastQueueToggle({ key: "1", feed: a, url: "https://files.example/a.mp3" });
+        compare(e.podcastPositionSec("1", "http://A.example/f/"), 37);
+        compare(e.podcastPositionSec("1", b), 0);
+        var moved = "https://new.example/f";
+        e._podFeedAdopt(a, moved, 410);
+        e._loadPodPlayed();
+        e._loadPodPositions();
+        e._loadPodUpNext();
+        compare(e.podcastPositionSec("1", moved), 37);
+        compare(e.episodeState("1", moved), "in-progress");
+        verify(e.isEpisodePlayed("2", moved));
+        verify(!e.isEpisodePlayed("2", a));
+        verify(e.podcastQueueHas("1", moved));
+        verify(!e.podcastQueueHas("1", a));
+        e.destroy();
+    }
+
+    function test_old_bookmarks_need_one_owner_and_old_marks_cannot_delete_audio() {
+        var a = "https://a.example/f", b = "https://b.example/f";
+        var e = makeEngine({ podcastAutoClean: true, podcastPlayed: '{"1":11,"2":12}',
+                             podcastPositions: '{"3":{"sec":18},"4":{"sec":47}}' });
+        e.app._podPlayingUrl = "";
+        e.downloads = {
+            "first.mp3": { feed: a, key: "1", at: 1 },
+            "next.mp3": { feed: a, key: "2", at: 2 },
+            "third.mp3": { feed: a, key: "3", at: 3 },
+            "same.mp3": { feed: b, key: "2", at: 1 },
+            "four.mp3": { feed: a, key: "4", at: 4 },
+            "other.mp3": { feed: b, key: "4", at: 4 }
+        };
+        e._loadPodPositions();
+        e._loadPodPlayed();
+        e.restoreEpisodeHistory();
+        e._loadPodPositions();
+        e._loadPodPlayed();
+        compare(e.podcastPositionSec("3", a), 18);
+        compare(e.podcastPositionSec("3", b), 0);
+        compare(e.podcastPositionSec("4", a), 0);
+        compare(e.podcastPositionSec("4", b), 0);
+        verify(e.isEpisodePlayed("1", a));
+        verify(!e.isEpisodePlayed("2", a));
+        verify(!e.isEpisodePlayed("2", b));
+        e._podRefreshFinish();
+        verify(!execLog.some(c => c.indexOf(": POD_RM") === 0));
+        // Removing the other copy next week tells us nothing about who
+        // owned last week's bookmark. A later unmark must also stick.
+        e.markEpisodePlayed("2", b);
+        e.markEpisodeUnplayed("2", b);
+        delete e.downloads["next.mp3"];
+        delete e.downloads["four.mp3"];
+        e._loadPodPositions();
+        e._loadPodPlayed();
+        e.restoreEpisodeHistory();
+        compare(e.podcastPositionSec("4", b), 0);
+        verify(!e.isEpisodePlayed("2", b));
+        e.destroy();
+    }
+
     function test_the_up_next_queue_toggles_and_survives_a_reload() {
         var e = makeEngine({ podcastUpNext: "[]" });
         e._loadPodUpNext();
@@ -731,4 +856,272 @@ TestCase {
         e.destroy();
     }
 
+    readonly property string autoFeed: "https://feeds.example/auto.rss"
+
+    function refreshShow(q, xml) {
+        q.e.cfg.podcastLastRefresh = "0";
+        q.e._podRefreshMaybe();
+        q.req.step(4, xml, autoFeed);
+    }
+
+    function failedAutoDownload() {
+        var q = quietEngine();
+        var e = q.e;
+        e.cfg.podcastAutoDownload = true;
+        e.app._podUrlFile = "/run/x/url";
+        verify(e.addPodcastSub("Show", "", "", autoFeed));
+        e.seen[autoFeed] = "g0";
+        refreshShow(q, feedXml);
+        compare(e._podDownloadKey, "g1");
+        e.handleExec(": POD_URL;", "__POD_URL_OK__");
+        e.handleExec(": POD_DL;", "__POD_FAIL__", "curl: (28) Timed out");
+        compare(e._podDownloadKey, "");
+        compare(Object.keys(e.downloads).length, 0);
+        return q;
+    }
+
+    function test_the_next_refresh_retries_with_the_current_address_once() {
+        var q = failedAutoDownload();
+        var e = q.e;
+        e.seen = {};
+        e.loadSeen();
+        refreshShow(q, feedXml.replace("e1.mp3", "new.mp3"));
+        compare(e._podDownloadKey, "g1");
+        verify(tc.execLog[tc.execLog.length - 1].includes("new.mp3"));
+        compare(tc.notified.filter(n => n.startsWith("New podcast episodes")).length, 1);
+        e.handleExec(": POD_URL;", "__POD_URL_OK__");
+        e.handleExec(": POD_DL;", "__POD_FAIL__", "curl: (28) Timed out");
+        verify(tc.notified.some(n => n.startsWith("Episode download failed") && n.includes("Ep 1")));
+        refreshShow(q, feedXml);
+        compare(e._podDownloadKey, "");
+        e.destroy();
+    }
+
+    function test_a_retry_waits_for_a_readable_feed_and_follows_a_new_arrival() {
+        var q = failedAutoDownload();
+        var e = q.e;
+        refreshShow(q, "");
+        compare(e._podDownloadKey, "");
+        var extra = '<item><title>Ep 2</title><guid>g2</guid>'
+            + '<enclosure url="https://cdn.example/e2.mp3" type="audio/mpeg"/></item>';
+        refreshShow(q, feedXml.replace("<item>", extra + "<item>"));
+        compare(e._podDownloadKey, "g2");
+        e.handleExec(": POD_URL;", "__POD_URL_OK__");
+        e.handleExec(": POD_DL;", "__POD_OK__");
+        compare(e._podDownloadKey, "g1");
+        e.handleExec(": POD_URL;", "__POD_URL_OK__");
+        e.handleExec(": POD_DL;", "__POD_OK__");
+        compare(Object.keys(e.downloads).length, 2);
+        e.destroy();
+    }
+
+    function test_a_retry_respects_a_played_mark_and_the_download_switch() {
+        for (var option of ["heard", "disabled"]) {
+            var q = failedAutoDownload();
+            if (option === "heard") q.e.markEpisodePlayed("g1", autoFeed);
+            else q.e.cfg.podcastAutoDownload = false;
+            refreshShow(q, feedXml);
+            compare(q.e._podDownloadKey, "");
+            q.e.destroy();
+        }
+    }
+
+    function test_a_failed_retry_staging_the_address_also_notifies() {
+        var q = failedAutoDownload();
+        refreshShow(q, feedXml);
+        q.e.handleExec(": POD_URL;", "__POD_URL_FAIL__");
+        verify(tc.notified.some(n => n.startsWith("Episode download failed") && n.includes("Ep 1")));
+        compare(q.e._podDownloadKey, "");
+        q.e.destroy();
+    }
+
+    function test_a_saved_episode_stays_saved_when_its_title_changes_before_a_retry() {
+        var q = failedAutoDownload();
+        var e = q.e;
+        e.podcastEpisodesFor = autoFeed;
+        e.downloadEpisode("Ep 1", "https://cdn.example/e1.mp3", "g1");
+        e.handleExec(": POD_URL;", "__POD_URL_OK__");
+        e.handleExec(": POD_DL;", "__POD_OK__");
+        refreshShow(q, feedXml.replace("Ep 1", "Introduction"));
+        compare(e._podDownloadKey, "");
+        e.destroy();
+    }
+
+    function test_a_show_waits_until_the_next_refresh_if_the_download_queue_is_full() {
+        var q = quietEngine();
+        var e = q.e;
+        e.cfg.podcastAutoDownload = true;
+        e.app._podUrlFile = "/run/x/url";
+        verify(e.addPodcastSub("Show", "", "", autoFeed));
+        e.seen[autoFeed] = "g0";
+        for (var i = 0; i < 21; i++)
+            e.downloadEpisode("Busy", "https://cdn.example/other.mp3", "busy" + i);
+        refreshShow(q, feedXml);
+        compare(e._podDlQueue.length, 20);
+        for (var j = 0; j < 21; j++)
+            e.handleExec(": POD_URL;", "__POD_URL_FAIL__");
+        compare(e._podDownloadKey, "");
+        refreshShow(q, feedXml);
+        compare(e._podDownloadKey, "g1");
+        e.destroy();
+    }
+
+    // ── A metered connection ─────────────────────────────────────────────
+
+    function subscribedShow() {
+        var q = quietEngine();
+        q.e.cfg.podcastAutoDownload = true;
+        q.e.app._podUrlFile = "/run/x/url";
+        verify(q.e.addPodcastSub("Show", "", "", autoFeed));
+        q.e.seen[autoFeed] = "g0";
+        return q;
+    }
+
+    function twoEpisodes() {
+        var second = '<item><title>Ep 2</title><guid>g2</guid>'
+            + '<enclosure url="https://cdn.example/e2.mp3" type="audio/mpeg"/></item>';
+        return feedXml.replace("<item>", second + "<item>");
+    }
+
+    function finishDownload(e) {
+        e.handleExec(": POD_URL;", "__POD_URL_OK__");
+        e.handleExec(": POD_DL;", "__POD_OK__");
+    }
+
+    function test_a_metered_line_fetches_no_episode_until_it_is_an_ordinary_one_again() {
+        var q = subscribedShow(), e = q.e;
+        e.metered = true;
+        refreshShow(q, feedXml);
+        compare(e._podDownloadKey, "");
+        compare(tc.execLog.filter(c => c.startsWith(": POD_URL;")).length, 0);
+        compare(tc.notified.join(), "New podcast episodes|Show");
+        // Held over a restart.
+        e.seen = {};
+        e.loadSeen();
+        refreshShow(q, feedXml);
+        compare(e._podDownloadKey, "");
+        e.metered = false;
+        refreshShow(q, feedXml);
+        compare(e._podDownloadKey, "g1");
+        // An episode held back earns its one retry like any arrival.
+        e.handleExec(": POD_URL;", "__POD_URL_OK__");
+        e.handleExec(": POD_DL;", "__POD_FAIL__", "curl: (28) Timed out");
+        compare(tc.notified.filter(n => n.startsWith("Episode download failed")).length, 0);
+        refreshShow(q, feedXml);
+        compare(e._podDownloadKey, "g1");
+        finishDownload(e);
+        refreshShow(q, feedXml);
+        compare(e._podDownloadKey, "");
+        e.destroy();
+    }
+
+    function test_a_queued_episode_waits_when_the_line_turns_metered() {
+        var q = subscribedShow(), e = q.e;
+        refreshShow(q, twoEpisodes());
+        compare(e._podDownloadKey, "g2");
+        compare(e._podDlQueue.length, 1);
+        e.metered = true;
+        finishDownload(e);
+        compare(e._podDownloadKey, "");
+        compare(e._podDlQueue.length, 0);
+        e.metered = false;
+        refreshShow(q, twoEpisodes());
+        compare(e._podDownloadKey, "g1");
+        e.destroy();
+    }
+
+    function test_the_listeners_click_downloads_on_a_metered_line() {
+        var q = subscribedShow(), e = q.e;
+        e.metered = true;
+        e.podcastEpisodesFor = autoFeed;
+        e.downloadEpisode("Ep 1", "https://cdn.example/e1.mp3", "g1");
+        compare(e._podDownloadKey, "g1");
+        e.destroy();
+    }
+
+    function test_a_click_on_a_waiting_episode_takes_it_past_the_metered_line() {
+        var q = subscribedShow(), e = q.e;
+        refreshShow(q, twoEpisodes());
+        compare(e._podDownloadKey, "g2");
+        e.metered = true;
+        e.podcastEpisodesFor = autoFeed;
+        e.downloadEpisode("Ep 1", "https://cdn.example/e1.mp3", "g1");
+        finishDownload(e);
+        compare(e._podDownloadKey, "g1");
+        finishDownload(e);
+        compare(Object.keys(e.downloads).length, 2);
+        compare(tc.notified.filter(n => n.startsWith("Episode downloaded")).length, 1);
+        e.destroy();
+    }
+
+    // ── A refresh that runs into trouble ─────────────────────────────────
+
+    function twoShowsDue() {
+        var q = quietEngine(), e = q.e;
+        ["one", "two"].forEach(function(name) {
+            var feed = "https://feeds.example/" + name + ".rss";
+            verify(e.addPodcastSub(name, "", "", feed));
+            e.seen[feed] = "g0";
+        });
+        e.cfg.podcastLastRefresh = "0";
+        return q;
+    }
+
+    // The shell's event loop swallows what a handler throws, and the refresh
+    // is then only as far as it came.
+    function swallow(f) {
+        try { f(); } catch (e) {}
+    }
+
+    function answerTheAsked(q) {
+        swallow(function() { q.req.step(4, feedXml, q.req.opened[q.req.opened.length - 1].substring(4)); });
+    }
+
+    function refreshGoesOn(q) {
+        compare(q.req.opened.length, 2);
+        answerTheAsked(q);
+        verify(!q.e._podRefreshBusy);
+        q.e.cfg.podcastLastRefresh = "0";
+        q.e._podRefreshMaybe();
+        compare(q.req.opened.length, 3);
+        q.e.destroy();
+    }
+
+    function test_an_answer_that_cannot_be_handled_does_not_hold_up_the_refresh() {
+        var q = twoShowsDue(), calls = 0;
+        q.e.app._sanitizeDeviceName = function(s) {
+            if (calls++ === 0) throw new Error("broken answer");
+            return s;
+        };
+        q.e._podRefreshMaybe();
+        answerTheAsked(q);
+        // What could not be handled is still news the next time.
+        compare(q.e.seen[q.req.opened[0].substring(4)], "g0");
+        refreshGoesOn(q);
+    }
+
+    function test_an_answer_that_cannot_be_read_does_not_hold_up_the_refresh() {
+        var q = twoShowsDue(), reads = 0;
+        Object.defineProperty(q.req, "responseText", {
+            configurable: true,
+            get: function() { if (reads++ === 0) throw new Error("unreadable"); return tc.feedXml; },
+            set: function() {}
+        });
+        q.e._podRefreshMaybe();
+        answerTheAsked(q);
+        refreshGoesOn(q);
+    }
+
+    function test_a_request_that_cannot_be_made_does_not_hold_up_the_refresh() {
+        var q = twoShowsDue(), calls = 0, open = q.req.open;
+        q.req.open = function(m, u) {
+            if (calls++ === 0) throw new Error("no request");
+            open(m, u);
+        };
+        swallow(function() { q.e._podRefreshMaybe(); });
+        compare(q.req.opened.length, 1);
+        answerTheAsked(q);
+        verify(!q.e._podRefreshBusy);
+        q.e.destroy();
+    }
 }

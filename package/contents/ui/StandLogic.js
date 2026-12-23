@@ -41,17 +41,32 @@
 // whole shell standing still. After the player's own error the same stop
 // returns at once.
 //
+// So after that error the wait is ours, and five seconds of it seen on
+// five-second looks was most of the silence. Bench, 2026-12-14, MP3, AAC,
+// Vorbis and Opus alike: the station closes, the error comes within a
+// millisecond and again every 26 ms while the 2 to 3 s the player still
+// holds play out, and then the position stands. The verdict came 7 s
+// later and the room was silent for 9.5 to 10.7 s. While an error is fresh
+// the position is looked at four times a second, and three looks of
+// standing are the verdict.
+//
 // Pure functions; StandWatch.qml asks.
 .pragma library
 
 // One look every five seconds while a live stream plays.
 var TICK_MS = 5000;
-// The position has to be seen this much further on before it is a witness.
+// The startup timer retires at this position. Watch from the same
+// frame, even when the stream stops before the first five-second tick.
+var STARTUP_MS = 1500;
+// A watch resumed mid-stream still needs fresh movement of its own.
 var ARM_MS = 3000;
 // Standing this long ends the stream; this long once the player itself has
 // reported an error since the position last moved.
 var STAND_MS = 20000;
-var ERRED_STAND_MS = 5000;
+var ERRED_STAND_MS = 1250;
+// While the player's error is this fresh the position is looked at this often.
+var FAST_TICK_MS = 250;
+var FAST_WINDOW_MS = 15000;
 // What the doubling stops at, and the run of sound that forgives what
 // came before it.
 var STAND_CAP_MS = 300000;
@@ -103,6 +118,14 @@ function erred(mem, nowMs) {
     return m;
 }
 
+// How often the position is looked at.
+// Contract: FAST_TICK_MS while mem holds an error that came at nowMs or up
+// to FAST_WINDOW_MS before it, TICK_MS for everything else: no mem, no
+// error, an error from after nowMs, a clock that is no number. Never throws.
+function beatMs(mem, nowMs) {
+    return _fresh(mem, nowMs) ? FAST_TICK_MS : TICK_MS;
+}
+
 // How long the position may stand before the stream is taken for dead.
 // Contract: STAND_MS, or ERRED_STAND_MS when erred is true, doubled for
 // every strike and never more than STAND_CAP_MS. Strikes that are no whole
@@ -125,11 +148,15 @@ function limitMs(strikes, erred, waking) {
 //   stoodMs   0, or how long the position has stood when that is a verdict:
 //             the watch is armed, full is true and the position has stood
 //             limitMs(strikes, an error since it last moved, waking) or
-//             longer, less EARLY_MS
+//             longer, less EARLY_MS. While that error is fresh (beatMs is
+//             FAST_TICK_MS) only a look that follows another by two fast
+//             ticks or less gives one: the position read after a pause may
+//             be as old as the pause, and the next look has this one to
+//             stand on
 //   forgiven  true on a look that saw the position move HEALTHY_MS or more
 //             after the watch began, armed
-// The watch is armed by a look that sees the position ARM_MS or more past
-// where it began. A position that went back began again there, unarmed: the
+// The watch arms when the position crosses STARTUP_MS or advances
+// ARM_MS from where it began. A position that went back began again there, unarmed: the
 // same address was opened anew. A look that comes more than two ticks after
 // the last one (the machine slept, the panel hung) starts the standing
 // anew and forgets the error. An error is forgotten once the position has
@@ -143,13 +170,13 @@ function look(mem, posMs, nowMs, full, strikes, waking) {
         out.mem = begin(posMs, nowMs);
         return out;
     }
-    var m = _copy(mem), late = nowMs - m.tickAt > 2 * TICK_MS || nowMs < m.tickAt;
+    var m = _copy(mem), gap = nowMs - m.tickAt, late = gap > 2 * TICK_MS || gap < 0;
     m.tickAt = nowMs;
     out.mem = m;
     if (posMs > m.pos) {
         m.pos = posMs;
         m.since = nowMs;
-        if (posMs - m.low >= ARM_MS) m.armed = true;
+        if ((m.low < STARTUP_MS && posMs >= STARTUP_MS) || posMs - m.low >= ARM_MS) m.armed = true;
         if (m.erredAt > 0 && nowMs - m.erredAt > 2 * TICK_MS) m.erredAt = 0;
         out.forgiven = m.armed && nowMs - m.bornAt >= HEALTHY_MS;
         return out;
@@ -159,12 +186,39 @@ function look(mem, posMs, nowMs, full, strikes, waking) {
         m.since = nowMs;
         return out;
     }
+    if (_fresh(m, nowMs) && gap > 2 * FAST_TICK_MS) return out;
     if (m.armed && full === true && nowMs - m.since >= limitMs(strikes, m.erredAt > 0, waking) - EARLY_MS) out.stoodMs = nowMs - m.since;
     return out;
 }
 
+// Qt joins a live HLS list three segments from its end and holds the first
+// samples until the segments before that would have played: 9 s on a list of
+// six three-second segments, 20 to 38 s on real stations. Zero, set once after
+// buffering, releases them where they are.
+// Contract: true only for an HLS list that is buffered, can be sought, has no
+// length (it is live) and still stands at 0.
+function heldAtStart(hls, buffered, seekable, positionMs, durationMs) {
+    return hls === true && buffered === true && seekable === true && positionMs === 0 && durationMs === 0;
+}
+
+// A live relay can keep sending frames far too slowly to play. Two
+// consecutive five-second intervals below quarter speed count as a stall.
+// Ignore a jump between tracks, a late timer after sleep and short ticks.
+function relayLook(mem, posMs, nowMs) {
+    if (!_num(posMs) || posMs < 0 || !_num(nowMs)) return null;
+    const elapsed = mem ? nowMs - mem.at : 0;
+    const slow = elapsed >= TICK_MS - EARLY_MS && elapsed <= 2 * TICK_MS
+               && posMs >= mem.pos && (posMs - mem.pos) * 4 < elapsed;
+    return { pos: posMs, at: nowMs, slow: slow, stalled: slow && mem.slow };
+}
+
 function _num(x) {
     return typeof x === "number" && isFinite(x);
+}
+
+// Does mem hold an error that came at nowMs or up to FAST_WINDOW_MS before it?
+function _fresh(mem, nowMs) {
+    return !!mem && mem.erredAt > 0 && _num(nowMs) && nowMs >= mem.erredAt && nowMs - mem.erredAt < FAST_WINDOW_MS;
 }
 
 function _copy(mem) {

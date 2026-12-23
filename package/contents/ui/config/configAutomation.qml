@@ -13,6 +13,9 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.kcmutils as KCM
 
+import ".." as OnAir
+import "../RecLogic.js" as RecLogic
+
 KCM.SimpleKCM {
     id: root
 
@@ -51,7 +54,7 @@ KCM.SimpleKCM {
     // title property for Plasma to set, and no scroll area — so this page
     // alone came up without the header the others have, and its last
     // switch went out of reach in a shortened window.
-    Kirigami.FormLayout {
+    FittingForm {
 
         Kirigami.Separator {
             Kirigami.FormData.label: i18n("Podcasts")
@@ -132,6 +135,7 @@ KCM.SimpleKCM {
         RowLayout {
             visible: root._byEar
             spacing: Kirigami.Units.smallSpacing
+            Layout.fillWidth: true
             Kirigami.Icon {
                 source: "dialog-information"
                 implicitWidth: Kirigami.Units.iconSizes.small
@@ -142,6 +146,7 @@ KCM.SimpleKCM {
                 text: i18n("Set the delay by ear (no microphone)")
                 font: Kirigami.Theme.smallFont
                 wrapMode: Text.WordWrap
+                Layout.fillWidth: true
                 Layout.maximumWidth: Kirigami.Units.gridUnit * 22
             }
         }
@@ -173,7 +178,7 @@ KCM.SimpleKCM {
         // The count the text above describes. It was a setting with no control:
         // the release notes told people to set autoRetryKnocks to 0 "in the
         // widget's configuration", and there was nowhere to do it.
-        QQC2.SpinBox {
+        OnAir.NumberBox {
             id: autoRetryKnocks
             Kirigami.FormData.label: i18n("Tries:")
             enabled: autoRetryCheck.checked
@@ -191,7 +196,7 @@ KCM.SimpleKCM {
         // Never shown. The style decides how wide a spin box is, and the
         // only honest measure of "wide enough for Until it answers" is a
         // spin box saying it.
-        QQC2.SpinBox {
+        OnAir.NumberBox {
             id: triesWidest
             visible: false
             from: autoRetryKnocks.from
@@ -213,15 +218,16 @@ KCM.SimpleKCM {
             Layout.maximumWidth: Kirigami.Units.gridUnit * 24
         }
 
-        QQC2.SpinBox {
+        OnAir.NumberBox {
             id: tsWindow
             Kirigami.FormData.label: i18n("Buffer up to:")
+            Accessible.name: i18n("Buffer up to")
             enabled: tsEnabled.checked
             from: 5
             to: 240
             stepSize: 5
             textFromValue: function(v) { return i18n("%1 min", v) }
-            valueFromText: function(t) { return parseInt(t) || 60 }
+            valueFromText: function(t) { return RecLogic.typedMinutes(t, 60) }
         }
     }
 }

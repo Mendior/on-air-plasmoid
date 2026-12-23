@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A break keeps the run already counted, so audio from before and after a
+  stall adds up to ten seconds no listener heard in one piece.
+
+history:
+  The run must be unbroken: a station stalling every few seconds would
+  otherwise collect its ten seconds and be forgiven.
+
+target:
+  package/contents/ui/PlayProofLogic.js
+
+find:
+      s.pos = -1;
+      s.run = 0;
+
+replace:
+      s.pos = -1;
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_a_break_starts_the_ten_seconds_over.

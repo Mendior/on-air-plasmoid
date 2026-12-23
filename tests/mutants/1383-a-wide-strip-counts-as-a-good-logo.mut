@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A wide strip counts as a good logo.
+
+history:
+  The row crops the picture to a square. Of a 300x100 strip only the middle
+  third shows, so the name in it is cut off.
+
+target:
+  package/contents/ui/FaviconLogic.js
+
+find:
+      return side < THIN_SIDE || Math.max(size.width, size.height) > 2 * side;
+
+replace:
+      return side < THIN_SIDE;
+
+expect:
+  Killed by tests/qml/tst_logobackfill.qml::test_a_poor_logo_gets_the_homepages_square_icon.

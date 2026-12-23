@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let the tap wait 30 s for a station's first byte again.
+
+history:
+  The direct road gives up on a station that sends nothing after 15 s. The relay held the
+  player for 30 s first.
+
+target:
+  package/contents/ui/relayserve.py
+
+find:
+  FIRST_BYTE_SEC = 15.0
+
+replace:
+  FIRST_BYTE_SEC = 30.0
+
+expect:
+  Killed by tests/test_relayserve.py::test_a_station_that_gives_no_byte_is_given_up_inside_the_direct_roads_limit.
+  Line-neutral.

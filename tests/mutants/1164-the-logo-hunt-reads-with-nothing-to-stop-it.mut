@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The logo hunt reads pages and pictures with XMLHttpRequest again.
+history:
+  A homepage or icon with no end, honest headers and all, held its connection
+  until the server hung up.
+target:
+  package/contents/ui/LogoHunt.qml
+find:
+          return hunt.headers ? hunt.headers.bounded(limit, keepHead, ms) : new XMLHttpRequest();
+replace:
+          return new XMLHttpRequest();
+expect:
+  Killed by tests/test_header_ask.py::test_an_endless_page_picture_or_list_is_let_go.
