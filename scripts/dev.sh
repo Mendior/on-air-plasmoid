@@ -359,10 +359,12 @@ for p in sys.argv[1:]: compile(open(p).read(), p, "exec")' "$PKG/contents/ui/rea
       # reason this one exists. Sting is an artist, versioon marks an
       # Estonian recording version, and foto is a station's logo filename.
       # inFront and onTop are properties, Maco is part of an artist's name.
+      # Creedence and Gracin are artists too, and oficial, tekst and Sie are
+      # words from the titles of Spanish and Polish videos.
       if (cd "$REPO_DIR" && git ls-files \
             | grep -vE '^(po/|LICENSES/|LICENSE$|screenshots/)' \
             | grep -vE '\.(png|ogg)$' \
-            | xargs -d '\n' codespell --ignore-words-list='unparseable,retuned,te,derails,parem,nd,hart,alph,rade,caf,setts,Sting,versioon,foto,inFront,onTop,Maco' -q 3); then
+            | xargs -d '\n' codespell --ignore-words-list='unparseable,retuned,te,derails,parem,nd,hart,alph,rade,caf,setts,Sting,versioon,foto,inFront,onTop,Maco,Creedence,Gracin,oficial,tekst,Sie' -q 3); then
         echo "codespell OK"
       else echo "preflight FAILED: codespell"; fail=1; fi
     else echo "NB: codespell not installed"; fi

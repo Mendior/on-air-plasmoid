@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only an abandoned episode is cleared from the music folder.
+
+history:
+  A FLAC copy cut off by a logout stayed hidden there, as long as the recording.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  -name '.onair-flac-*'"
+
+replace:
+  -name '.onair-flac-none'"
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_what_a_killed_helper_left_in_the_music_folder_is_cleared.

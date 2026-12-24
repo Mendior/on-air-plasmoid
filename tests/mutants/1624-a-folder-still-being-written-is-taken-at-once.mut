@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A folder is saved while a writer still names it.
+
+history:
+  A writer can outlive the panel, and one the start has just ended still
+  needs a moment to finish its file. Taking the folder from under it would
+  publish half a file and leave the capture to report a failure.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+          + "i=0; while printf %s \"${d##*/}/\" | grep -qsFf - /proc/[0-9]*/cmdline; do "
+
+replace:
+          + "i=0; while false; do "
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_a_folder_a_writer_still_names_is_left_for_a_later_start
+  and test_a_writer_that_is_slow_to_end_is_waited_for.
+  Line-neutral.

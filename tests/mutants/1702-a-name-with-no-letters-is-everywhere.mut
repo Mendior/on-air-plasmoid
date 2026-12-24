@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A name with nothing to read in it is found in every title.
+
+history:
+  "!!! - Heart Of Hearts" was answered with any video at all.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  return letters !== "" && offered.some(
+
+replace:
+  return offered.some(
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

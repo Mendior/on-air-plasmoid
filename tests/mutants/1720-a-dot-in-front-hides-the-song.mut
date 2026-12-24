@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A song keeps the dots its title begins with in the name of its file.
+
+history:
+  "... And Justice for All" was called downloaded, and My Music did not have it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  to=$base; n=1; "
+
+replace:
+  to=$name; n=1; "
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_name_that_begins_with_dots_is_not_hidden.

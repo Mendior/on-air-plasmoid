@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The listener pressed stop between the look and its verdict, and the stopped
+  station is still reported as one that died.
+
+history:
+  The verdict waits for the end of the step and has to look once more.
+
+target:
+  package/contents/ui/PlayProof.qml
+
+find:
+          if (proof.player.source.toString() !== src || proof.player.hasAudio !== false
+              || proof.player.playbackState !== MediaPlayer.PlayingState) return
+
+replace:
+          if (proof.player.source.toString() !== src || proof.player.hasAudio !== false) return
+          // playing or not
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_a_station_that_only_looks_like_a_list_plays_on (stopped meanwhile).

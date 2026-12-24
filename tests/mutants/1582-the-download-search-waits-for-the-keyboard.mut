@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The search keeps the input of the panel.
+
+history:
+  A question nobody can answer would hold it until it times out.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  + safeProbeQuery + "' </dev/null");
+
+replace:
+  + safeProbeQuery + "'");
+
+expect:
+  Killed by
+  tests/test_invariants.py::test_the_download_search_does_not_wait_for_a_keyboard.

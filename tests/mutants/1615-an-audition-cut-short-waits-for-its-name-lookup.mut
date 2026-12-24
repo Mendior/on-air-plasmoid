@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The search page takes the address from an audition that is still opening.
+
+history:
+  The player waits for the name lookup it cuts short. With a slow name server, clearing the results or a second press on Play held the settings window, and Plasma with it, for ten seconds.
+
+target:
+  package/contents/ui/config/configSearch.qml
+
+find:
+      function _endAudition() {
+          testPlay.stop()
+          if (testPlay.mediaStatus !== MediaPlayer.LoadingMedia) testPlay.source = ""
+
+
+replace:
+      function _endAudition() {
+          testPlay.stop()
+          testPlay.source = ""
+
+
+expect:
+  Killed by tests/qml/tst_configaudiosearch.qml, in test_an_audition_still_opening_is_only_stopped. Line-neutral.

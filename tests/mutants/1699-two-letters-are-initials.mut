@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Two letters are enough to stand for a whole name.
+
+history:
+  Any two words in a row can begin with them.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  /^[a-z]{3,5}$/.test(name)
+
+replace:
+  /^[a-z]{2,5}$/.test(name)
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

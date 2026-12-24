@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The player that stopped by itself is stopped without the pause that makes the stop count.
+
+history:
+  On GStreamer the station opened next stood at zero without a sound, by the widget or by a hand on Play.
+
+target:
+  package/contents/ui/StandWatch.qml
+
+find:
+          player.pause();
+          player.stop();
+          return _directDied();
+
+replace:
+          player.stop();
+          return _directDied();
+
+expect:
+  Killed by
+  tests/qml/tst_standwatch.qml::test_a_player_that_stops_without_a_word_leaves_a_dead_station.

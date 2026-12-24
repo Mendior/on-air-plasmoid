@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An old file is taken for a leftover wherever it is.
+
+history:
+  yt-dlp can date a file by its upload, and the song another widget was working on went.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  find .onair-incoming -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} +
+
+replace:
+  find .onair-incoming -mindepth 1 -mtime +7 -delete
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_leftovers_of_broken_downloads_go_after_a_week.

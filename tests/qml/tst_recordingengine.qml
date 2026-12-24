@@ -991,11 +991,17 @@ TestCase {
         e.start();
         var takes = RecLogic.olderFilesLine("'/run/user/1000/arp-rec-url-42-'", e._recBornMs);
         verify(takes !== "");
-        // Files of several old recordings, the one name older versions
-        // used, and then the pid and the mark as before.
-        verify(_lastExec().indexOf("fi; " + takes + "rm -f '/run/user/1000/arp-rec-url-42'; "
-                                   + "rm -f '/run/user/1000/arp-rec-42.pid' '/run/user/1000/arp-rec-stop-42'; true") !== -1,
-               _lastExec());
+        // The pid and the mark go first: what follows may wait for a writer
+        // to end, and a recording started meanwhile has files of its own.
+        var cleared = _lastExec().indexOf("fi; rm -f '/run/user/1000/arp-rec-42.pid' '/run/user/1000/arp-rec-stop-42'; true; ");
+        // What was left unfinished is saved next, while its track list is
+        // still there.
+        var recovery = RecLogic.recoverLine("/home/x/Music/OnAir", "/run/user/1000/arp-rec-url-42", "42", e._recBornMs);
+        verify(recovery !== "");
+        var saved = _lastExec().indexOf(recovery);
+        // Files of several old recordings, and the one name older versions used.
+        var swept = _lastExec().indexOf(takes + "rm -f '/run/user/1000/arp-rec-url-42'; true");
+        verify(cleared !== -1 && saved > cleared && swept > saved, _lastExec());
         // Nothing this session writes is older than the session.
         e._recStart("Radio", "https://s.example/stream", 3600, false);
         verify(_startedMs(e._recToken) >= e._recBornMs);

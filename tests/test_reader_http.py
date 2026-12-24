@@ -378,10 +378,20 @@ def test_the_cover_address_comes_along_and_an_unchanged_line_is_not_repeated(sta
     assert read(live.url(), previous="Artist - Song\thttp://covers.example/1.jpg").stdout == ""
 
 
-def test_a_placeholder_is_no_title(station, read):
-    live = station({"*": titled(b"Unknown")})
+@pytest.mark.parametrize("filler", [b"Unknown", b"UNKNOWN", b"Unknown - Unknown", b"-", b" -- ", b"n/a", b"None", b"null"])
+def test_a_placeholder_ends_the_song_as_an_empty_title_does(station, read, filler):
+    """Boom Radio UK says "Unknown" between two songs (2026-12-24). It was
+    passed over in silence, so the song before stayed on the header, and the
+    download button fetched that one."""
+    live = station({"*": titled(filler)})
     got = read(live.url())
-    assert got.stdout == "" and got.stderr == ""
+    assert got.stdout == "__ICY_CLEAR__\n" and got.stderr == ""
+
+
+@pytest.mark.parametrize("song", [b"Unknown Pleasures", b"Joy Division - Unknown", b"Unknown - Beam Complete", b"None of Your Business"])
+def test_a_song_with_a_placeholders_word_in_it_is_a_song(station, read, song):
+    live = station({"*": titled(song)})
+    assert read(live.url()).stdout == song.decode() + "\t\n"
 
 
 def _raw_deflate(data: bytes) -> bytes:

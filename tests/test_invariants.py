@@ -1103,8 +1103,8 @@ def test_a_standing_order_cannot_outlive_a_night_asleep():
     assert "_orderQuietSince = 0" in _code_only(_function_body(src, "_outageOver")), (
         "sound arriving does not clear the stamp: the next outage would be "
         "judged by the age of the last one")
-    assert re.search(r"BufferedMedia\) \{\s+root\._outageOver\(\);", _code_only(src)), (
-        "a filled buffer no longer ends the outage")
+    assert re.search(r"BufferedMedia && isPlaying\(\)\) \{\s+root\._outageOver\(\);", _code_only(src)), (
+        "a filled buffer no longer ends the outage, or one under a silent player does")
 
 
 def test_the_deadline_counts_from_when_the_order_was_last_heard():
@@ -2292,7 +2292,7 @@ def test_the_mpris_start_empties_the_command_file():
 
 def test_the_title_cleaner_starts_without_tools():
     body = _code_only(_function_body((UI / "main.qml").read_text(encoding="utf-8"), "downloadTrack"))
-    invocation = next(line for line in body.splitlines() if "timeout 15 claude -p " in line)
+    invocation = next(line for line in body.splitlines() if " 15 $apart claude -p " in line)
     options = re.search(r" (--[A-Za-z][^\n]+?) 2>/dev/null", invocation)
     assert options
     args = shlex.split(options[1])
@@ -2309,7 +2309,7 @@ def _run_download_search(tmp_path, engine_script):
     engine = tmp_path / "yt-dlp"
     engine.write_text(engine_script)
     engine.chmod(0o700)
-    return subprocess.run(["sh", "-c", command], capture_output=True, text=True, check=False,
+    return subprocess.run(["sh", "-c", command], input="", capture_output=True, text=True, check=False,
                           env={**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"]})
 
 
@@ -2319,12 +2319,29 @@ def test_a_failed_download_search_preserves_the_downloader_status(tmp_path):
     assert "ERROR: search unavailable" in result.stderr
 
 
+def test_the_download_search_does_not_wait_for_a_keyboard(tmp_path):
+    result = _run_download_search(tmp_path, "#!/bin/sh\nreadlink /proc/self/fd/0\n")
+    assert result.stdout.strip() == "/dev/null", "a question from the engine would hold the search until it times out"
+
+
 def test_the_download_search_reads_the_result_list_without_opening_every_video(tmp_path):
     """Opening all five results took 12 to 13 s here, and past the 45 s limit on a slower machine."""
     result = _run_download_search(tmp_path, "#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
     asked = result.stdout.splitlines()
     assert "--flat-playlist" in asked, "every search result is opened before one of them is picked"
-    assert "%(id)s\t%(title)s" in asked and "ytsearch5:known song" in asked
+    assert "%(id)s\t%(live_status)s\t%(channel,uploader)s\t%(title)s" in asked and "ytsearch5:known song" in asked
+    assert "--no-download-archive" in asked, "a song the listener fetched before elsewhere is not found"
+
+
+def test_the_download_search_and_the_title_cleaner_end_when_their_time_is_up(tmp_path):
+    """Told to stop and not listening, either would answer long after the button was given back."""
+    clock = tmp_path / "timeout"
+    clock.write_text("#!/bin/sh\necho \"$1 $2\"\n")
+    clock.chmod(0o700)
+    result = _run_download_search(tmp_path, "#!/bin/sh\n")
+    assert result.stdout.split() == ["-k", "5"]
+    cleaner = _code_only(_function_body((UI / "main.qml").read_text(encoding="utf-8"), "downloadTrack"))
+    assert "timeout -k 5 15 $apart claude -p " in cleaner
 
 
 def test_the_title_cleanup_verdict_does_not_lean_on_english():
@@ -7027,3 +7044,11 @@ def test_a_recordings_disk_check_hears_the_measured_rates():
     block = block[:block.index("\n    }\n")]
     assert re.search(r"\brates:\s*timeshift\._rateKiB\b", block), (
         "a recording never hears what a station was measured at")
+
+
+def test_a_finger_can_reach_the_delete_button_in_my_music():
+    """It showed under a pointer only. A touch screen has none, and a file could not be deleted there."""
+    page = (UI / "FullRepresentation.qml").read_text(encoding="utf-8")
+    button = page[page.index("id: fileRemoveBtn") :]
+    at_rest = re.search(r"\n +opacity: [^\n]* : (\d\.\d+)\)\n", button)
+    assert at_rest and float(at_rest[1]) > 0.2

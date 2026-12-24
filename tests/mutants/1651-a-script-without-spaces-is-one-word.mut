@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A Japanese name inside a longer run of letters is not found.
+
+history:
+  Japanese sets no spaces, so the act's name and the word after it are one token.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  ((word.length >= 5 || /[\u0e00-\u0e7f\u1100-\u11ff\u3040-\u9fff]/.test(word)) && offered.join("").includes(word));
+
+replace:
+  (word.length >= 5 && offered.join("").includes(word));
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

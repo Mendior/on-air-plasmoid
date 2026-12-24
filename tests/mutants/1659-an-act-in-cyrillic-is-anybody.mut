@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An act written in Cyrillic is not compared at all.
+
+history:
+  Another band's song of the same name passed, though both names could be read.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  (!/[a-z0-9]/.test(fold(asked.artist)) && /^[\x00-\u024f]*$/.test(channel))
+
+replace:
+  !/[a-z0-9]/.test(fold(asked.artist))
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

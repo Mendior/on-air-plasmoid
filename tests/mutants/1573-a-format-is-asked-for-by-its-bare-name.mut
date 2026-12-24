@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A file that is called what the finished song would be is taken for it.
+
+history:
+  Half an MP3 from a try that was cut off replaced the whole song in the folder.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  " + fmt + "/" + fmt + " --audio-quality 0
+
+replace:
+  " + fmt + " --audio-quality 0
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_half_a_song_in_the_listeners_own_working_folder_is_not_the_song[mp3].

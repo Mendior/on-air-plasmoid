@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The field may be followed by any amount of other words.
+
+history:
+  A talk on the second full moon of a month passed for "Blue Moon".
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  rest.length - _dlWords(song).length <= 6
+
+replace:
+  true
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A title that only says "Unknown" says nothing about the song before it.
+
+history:
+  Boom Radio UK sends it between every two songs. The finished song stayed in the
+  header, and the download button fetched that one.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+  in {"-", "--", "unknown", "unknown - unknown", "n/a", "none", "null"}:
+                      print("__ICY_CLEAR__")
+                      return
+
+replace:
+  in {"-", "--", "unknown", "unknown - unknown", "n/a", "none", "null"}:
+                      return
+
+expect:
+  Killed by
+  tests/test_reader_http.py::test_a_placeholder_ends_the_song_as_an_empty_title_does.

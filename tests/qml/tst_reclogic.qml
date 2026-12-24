@@ -351,6 +351,28 @@ TestCase {
         verify(line.length > deep.length && line.length < deep.length + 100)
     }
 
+    // What the recovery does is tried under sh in test_recording_recovery.py;
+    // here is only what it refuses to be built from.
+    function test_the_recovery_is_built_only_from_what_it_can_trust() {
+        var folder = "/home/x/Music/OnAir", base = "/run/user/1000/arp-rec-url-42", born = 1794300000000
+        verify(RecLogic.recoverLine(folder, base, "42", born).indexOf("/.onair-42-*") !== -1)
+        compare(RecLogic.recoverLine("Music", base, "42", born), "")
+        compare(RecLogic.recoverLine("", base, "42", born), "")
+        compare(RecLogic.recoverLine(null, base, "42", born), "")
+        compare(RecLogic.recoverLine(folder, "arp-rec-url-42", "42", born), "")
+        compare(RecLogic.recoverLine(folder, "", "42", born), "")
+        compare(RecLogic.recoverLine(folder, base, "", born), "")
+        compare(RecLogic.recoverLine(folder, base, "4*", born), "")
+        compare(RecLogic.recoverLine(folder, base, "42; rm -rf ~", born), "")
+        compare(RecLogic.recoverLine(folder, base, 42, born), "")
+        compare(RecLogic.recoverLine(folder, base, "42", NaN), "")
+        compare(RecLogic.recoverLine(folder, base, "42", -1), "")
+        compare(RecLogic.recoverLine(folder, base, "42", 1.5), "")
+        compare(RecLogic.recoverLine(folder, base, "42", 1e21), "")
+        compare(RecLogic.recoverLine(folder, base, "42", "1794300000000"), "")
+        compare(RecLogic.recoverLine(folder, base, "42"), "")
+    }
+
     function test_only_plain_http_streams_are_recordable() {
         verify(RecLogic.canRecordUrl("http://s1.radio.ee/live.mp3"))
         verify(RecLogic.canRecordUrl("https://s1.radio.ee/live"))

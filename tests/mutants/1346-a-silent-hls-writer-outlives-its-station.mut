@@ -11,10 +11,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-  if (timeshift.hlsRelay) timeshift.dropSilentTap(); }
+  if (loadingUrl && timeshift.hlsRelay) timeshift.dropSilentTap();
 
 replace:
-  }
+  if (loadingUrl && timeshift.hlsRelay) root.isError = true;
 
 expect:
   Killed by tests/test_relay_roads.py::test_relay_roads, in test_a_silent_hls_tap_takes_the_station_down. Line-neutral.

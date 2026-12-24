@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A connection found dead while the listener's next start is still being looked
+  up counts a knock against that start and sets the retry on it.
+
+history:
+  The recovery asks for the station the order is about, and until a playlist
+  address has answered that is still the one before it. Read from the code
+  2026-12-24: a pick whose .pls or .m3u took over 2.5 s to open lost its place.
+  Another station's place is now held by 1725 as well; the same station asked
+  for again has only this line.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (!_recoveryWanted() || isPlaying() || root._lookingUp !== "") return;
+
+replace:
+          if (!_recoveryWanted() || isPlaying()) return;
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes, in the case
+  test_the_station_before_does_not_come_back_over_the_one_being_opened (the same
+  station again).

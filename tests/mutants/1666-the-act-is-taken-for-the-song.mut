@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A line that is only the act's name takes any song of theirs.
+
+history:
+  On its own channel the field that matched was the act, and the song was "One".
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  return !isAct && _dlTokens(channel).join("") !== want.join("")
+
+replace:
+  return !isAct
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

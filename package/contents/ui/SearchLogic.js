@@ -831,41 +831,141 @@ function countryFlag(cc) {
                                 0x1F1E6 + c.charCodeAt(1) - 65)
 }
 
-// Which of the found titles is the track the query asked for — or none.
+// Words that say nothing about which song it is: those that join names, those a
+// video title is wrapped in, and those that mark another take of the song.
+const _DL_JOINING = "and the a an of feat ft featuring with vs x".split(" ");
+const _DL_WRAPPING = ("official officiel oficial music video videoclip clip audio lyric lyrics visualizer visualiser "
+                      + "hd hq 4k mv remaster remastered original full version song theme").split(" ");
+const _DL_OTHER_TAKE = ("live concert koncert konzert unplugged acoustic cover karaoke instrumental backing tutorial lesson "
+                        + "reaction transcription remix mashup slowed sped nightcore hour hours trailer teaser").split(" ");
+
+// Emoji and the marks Chinese and Japanese set between words. _nameTokens takes
+// them for letters.
+const _DL_MARKS = /[\u3000-\u303f\u30fb\ud800-\udfff\ufe00-\ufe0f\uff00-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]/g;
+
+// Letters fold() leaves as they are. Many stations send none of them.
+const _DL_PLAIN = {"ø": "o", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe"};
+
+// The 'n' of "Rock'n'Roll" is a word, and "Maenner" is "Männer".
+function _dlTokens(s) {
+    return _nameTokens(artSpelling(artLetters(s)).replace(/'n'/g, " n ").replace(/[øłđðþıßæœ]/g, c => _DL_PLAIN[c])
+                       .replace(/([aou])e/g, "$1").replace(_DL_MARKS, " "));
+}
+
+function _dlWords(s) {
+    return _dlTokens(s).filter(w => !_DL_JOINING.includes(w));
+}
+
+// Whole words that make up the letters: "R.E.M." is REM, "a-ha" is AHA.
+function _dlRun(offered, letters) {
+    return letters !== "" && offered.some((_, from) => {
+        let run = "";
+        for (let i = from; i < offered.length && run.length < letters.length; i++) run += offered[i];
+        return run === letters;
+    });
+}
+
+// A longer word also counts where it is run together with the next one
+// ("billyjoelfan"). Chinese, Japanese, Korean and Thai set no spaces at all.
+function _dlHolds(offered, word) {
+    return offered.includes(word)
+           || ((word.length >= 5 || /[\u0e00-\u0e7f\u1100-\u11ff\u3040-\u9fff]/.test(word)) && offered.join("").includes(word));
+}
+
+function _dlShare(wanted, offered) {
+    return wanted.length ? wanted.filter(w => _dlHolds(offered, w)).length / wanted.length : 0;
+}
+
+// The share of a name's words that are there, all of them if its letters are.
+function _dlSaid(name, offered) {
+    return _dlRun(offered, _dlTokens(name).join("")) ? 1 : _dlShare(_dlWords(name), offered);
+}
+
+// "CCR" is Creedence Clearwater Revival. For the act only: another song of
+// theirs can have the initials of the one that was asked for.
+function _dlInitials(artist, offered) {
+    const name = _dlTokens(artist).join("");
+    return /^[a-z]{3,5}$/.test(name)
+           && offered.some((_, i) => offered.slice(i, i + name.length).map(w => w[0]).join("") === name);
+}
+
+function _dlNumbersIn(said, offered) {
+    const there = fold(offered).match(/\d+/g) || [];
+    return (fold(said).match(/\d+/g) || []).every(n => there.includes(n));
+}
+
+// Both names are said: the song in the title, the act there or as the channel.
+// Guests are left out. enough is the share of the act's words that will do.
+function _dlFits(song, artist, title, channel, enough) {
+    const lead = TrackLogic.photoArtist;
+    const inTitle = _dlTokens(title), near = inTitle.concat(_dlTokens(channel));
+    return _dlNumbersIn(song, title) && _dlNumbersIn(artist, `${title} ${channel}`)
+           && _dlSaid(lead(TrackLogic.cleanQueryLocal(song)), inTitle) >= 0.6
+           && Math.max(_dlSaid(artist, near), _dlSaid(lead(artist), near)) >= enough;
+}
+
+// The names a video title is made of: "Paul & Paula - Hey Paula" is two.
+function _dlFields(title) {
+    return TrackLogic.cleanQueryLocal(title).split(/\s+[-–—]\s+|[|"«»“”„]/).map(part => _dlTokens(part).join(""));
+}
+
+// Only the song's name to go by, so the title has to be that name and little
+// else: "Pontiac GTO" is also a car being restored. A field of its own will do
+// too, unless that field is the channel's name: it is the act then, and the
+// rest of the title some song of theirs.
+function _dlNamed(song, title, channel, isAct) {
+    const want = _dlTokens(song), offered = _dlTokens(title);
+    if (!_dlNumbersIn(song, title)) return false;
+    const rest = offered.filter(w => !_DL_JOINING.includes(w)
+                                && (want.includes(w) || !(_DL_WRAPPING.includes(w) || /^(?:19|20)\d\d$/.test(w))));
+    if (_dlSaid(song, offered) >= 0.75 && _dlShare(rest, want) >= 0.7) return true;
+    return !isAct && _dlTokens(channel).join("") !== want.join("") && rest.length - _dlWords(song).length <= 6
+           && _dlFields(title).includes(want.join(""));
+}
+
+// Which of the found videos is the track the query asked for — or none.
 // Numbers are identity, not flavor: an episode or mix number that differs
 // is a DIFFERENT show however similar the words read (measured live: the
 // stream said "Uplifting Only Episode 659", YouTube's #1 was the more
 // famous "Uplifting Only 600 Special", and two hours of the wrong episode
-// arrived). Every number in the query must appear in the title as its own
-// token; among the qualifiers the most query words wins, and the search
-// engine's own order breaks ties. -1 means nothing qualifies — refusing
-// beats delivering the wrong show.
-function downloadPick(query, titles) {
-    var qf = fold(query)
-    var qNums = qf.match(/\d+/g) || []
-    var qWords = words(query).filter(function(w) {
-        return w.length >= 3 && !/^\d+$/.test(w)
-    })
-    var best = -1, bestScore = -1
-    const required = TrackLogic.downloadTitleParts(query).map(part => ` ${_nameTokens(artSpelling(part)).join(" ")} `);
-    for (var i = 0; i < titles.length; i++) {
-        var tf = fold(titles[i])
-        if (required.length) {
-            const wordsInTitle = ` ${_nameTokens(artSpelling(tf)).join(" ")} `;
-            if (!required.every(part => wordsInTitle.includes(part))) continue;
-        }
-        var tNums = tf.match(/\d+/g) || []
-        var ok = true
-        for (var n = 0; n < qNums.length; n++)
-            if (tNums.indexOf(qNums[n]) === -1) { ok = false; break }
-        if (!ok) continue
-        var score = 0
-        for (var w = 0; w < qWords.length; w++)
-            if (tf.indexOf(qWords[w]) !== -1) score++
-        if (qWords.length > 0 && score === 0) continue
-        if (score > bestScore) { bestScore = score; best = i }
-    }
-    return best
+// arrived). So is the act: one shared word used to be enough, and of 392
+// picks for lines the stations sent on 2026-12-24 some 45 were another
+// song, "Snowbird - Joy To The World" a Korean carol among them. Among the
+// videos that are the song the most words of the query win, then a plain
+// recording over a concert, a cover or an hour of it, then the search
+// engine's own order. -1 means nothing qualifies — refusing beats
+// delivering the wrong show.
+function downloadPick(query, titles, channels) {
+    const asked = TrackLogic.downloadHalves(query);
+    // "A Merry Jingle by The Greedies", unless a song is called just that ("Stand By Me").
+    const turned = asked.artist === "" ? TrackLogic._byArtist(asked.title) : "";
+    if (turned && !titles.some(title => _dlFields(title).includes(_dlTokens(asked.title).join(""))))
+        return downloadPick(turned, titles, channels);
+    const required = TrackLogic.downloadTitleParts(query).map(part => ` ${_dlTokens(part).join(" ")} `);
+    const isAct = asked.artist !== "" && _dlTokens(asked.artist).join("") === _dlTokens(asked.title).join("");
+    // An act with no name to read ("!!!"), or one written in another alphabet
+    // than the channel's: only the song can be compared.
+    const unread = channel => _dlTokens(asked.artist).length === 0
+                              || (!/[a-z0-9]/.test(fold(asked.artist)) && /^[\x00-\u024f]*$/.test(channel));
+    let best = -1, bestScore = -1;
+    titles.forEach((title, i) => {
+        const channel = String(channels && channels[i] || "").replace(/VEVO$/, "");
+        const offered = _dlTokens(title), near = offered.concat(_dlTokens(channel));
+        if (!required.every((part, n) => ` ${offered.join(" ")} `.includes(part)
+                            || (n === 0 && ` ${_dlTokens(channel).join(" ")} `.includes(part)))) return;
+        // Half an act's name will do, "Paul McCartney & Wings" is filed under either
+        // one. Not where the line is read as song first ("I'd Rather Go Blind - Etta
+        // James"): "Dancing Shoes" would do for "Dancing Queen" then.
+        const byInitials = _dlInitials(asked.artist, near);
+        const isSong = !isAct && (_dlFits(asked.title, asked.artist, title, channel, byInitials ? 0 : 0.5)
+                                  || _dlFits(asked.artist, asked.title, title, channel, 0.6));
+        if (!isSong && !((isAct || unread(channel)) && _dlNamed(asked.title, title, channel, isAct))) return;
+        const heard = name => _dlWords(name).length * _dlSaid(name, near);
+        const score = (byInitials ? _dlWords(asked.artist).length : heard(asked.artist)) + heard(asked.title)
+                      + (offered.some(w => _DL_OTHER_TAKE.includes(w)) ? 0 : 0.5);
+        if (score > bestScore) { bestScore = score; best = i; }
+    });
+    return best;
 }
 
 // Two names for the same act. "Anaconda" and "Anaconda feat. Someone" are

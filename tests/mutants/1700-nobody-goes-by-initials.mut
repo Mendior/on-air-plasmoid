@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An act known by its initials is not recognised by its full name.
+
+history:
+  "CCR - Bad Moon Rising" was refused with Creedence Clearwater Revival at the top.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  const byInitials = _dlInitials(asked.artist, near);
+
+replace:
+  const byInitials = false;
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

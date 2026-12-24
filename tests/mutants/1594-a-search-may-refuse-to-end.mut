@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The search is only asked to stop.
+
+history:
+  One that did not listen answered after the button had been given back.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  timeout -k 5 45 $apart yt-dlp
+
+replace:
+  timeout 45 $apart yt-dlp
+
+expect:
+  Killed by
+  tests/test_invariants.py::test_the_download_search_and_the_title_cleaner_end_when_their_time_is_up.

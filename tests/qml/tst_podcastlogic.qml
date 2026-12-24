@@ -1182,4 +1182,151 @@ TestCase {
         // A list where the list should be is the only shape rows come in.
         compare(PL.directoryAnswer(200, '{"results":"nope"}', "results"), [])
     }
+
+    // ── History from before it named its show ──────────────────────────────
+
+    function listed(keys) {
+        return keys.map(k => ({ guid: k, url: "https://cdn.example/a.mp3" }))
+    }
+
+    function claim(positions, played, episodes) {
+        return PL.claimHistory(positions, played, "https://a.example/f", episodes, Object.create(null))
+    }
+
+    function filedAs(key) { return PL.historyKey(key, "https://a.example/f") }
+
+    function test_a_show_claims_the_history_set_aside_under_its_episodes() {
+        var played = { "\u001f?g1": { at: 100 }, "\u001f?not-listed": { at: 5 } }
+        var positions = { "\u001f?g2": { sec: 30, dur: 100, at: 90 } }
+        var changed = claim(positions, played, listed(["g1", "g2"]))
+        verify(changed.played)
+        verify(changed.positions)
+        compare(JSON.stringify(played[filedAs("g1")]), '{"at":100}')
+        compare(JSON.stringify(positions[filedAs("g2")]), '{"sec":30,"dur":100,"at":90}')
+        compare(Object.keys(played).sort().join("|"), [filedAs("g1"), "\u001f?not-listed"].sort().join("|"))
+        compare(Object.keys(positions).join(), filedAs("g2"))
+    }
+
+    // Keys from before the upgrade name no show at all. A claimed mark is an
+    // {at} one, whatever it was, so the cleanup cannot act on it.
+    function test_a_bare_key_is_claimed_and_its_mark_stays_inferred() {
+        var played = { "g1": 11, "g3": { at: 13 } }
+        var positions = { "g2": { sec: 5, dur: 9, at: 3 } }
+        var changed = claim(positions, played, listed(["g1", "g2", "g3"]))
+        compare(JSON.stringify(played[filedAs("g1")]), '{"at":11}')
+        compare(JSON.stringify(played[filedAs("g3")]), '{"at":13}')
+        compare(positions[filedAs("g2")].sec, 5)
+        compare(Object.keys(played).length, 2)
+        compare(Object.keys(positions).join(), filedAs("g2"))
+        verify(changed.played && changed.positions)
+    }
+
+    function test_a_key_another_show_answers_to_is_taken() {
+        var mine = "https://a.example/f", other = "https://b.example/f"
+        var positions = {}, played = {}
+        positions[PL.historyKey("filed", other)] = { sec: 1, at: 1 }
+        played[PL.historyKey("heard", other)] = 7
+        played[PL.historyKey("unnamed", "")] = 7
+        played[PL.historyKey("own", "http://A.example/f/")] = 7
+        played["\u001f?set-aside"] = { at: 1 }
+        played["bare"] = 1
+        var downloads = { "d.mp3": { key: "downloaded", feed: other },
+                          "own.mp3": { key: "own-download", feed: "http://A.example/f/" },
+                          "broken.mp3": null }
+        var queue = [{ key: "queued", feed: other }]
+        var seen = { "https://c.example/f": "newest-string" }
+        seen[other] = { newest: "newest", retry: ["retried"], held: ["held"] }
+        seen["https://d.example/f"] = null
+        seen[mine] = { newest: "own-newest", retry: ["own-retry"] }
+        var rows = [{ guid: "searched", url: "https://x.example/1.mp3", feed: other },
+                    { guid: "", url: "https://x.example/2.mp3", feed: "https://e.example/f" },
+                    { key: "waiting", feed: other },
+                    { key: "nameless", feed: "" },
+                    { key: "", feed: "" }]
+        var taken = PL.keysOfOtherShows(mine, [positions, played], downloads, queue, seen, rows)
+        var theirs = ["filed", "heard", "unnamed", "downloaded", "queued", "newest-string", "newest",
+                      "retried", "held", "searched", "https://x.example/2.mp3", "waiting", "nameless"]
+        for (var k of theirs) verify(taken[k], k)
+        for (var free of ["own", "set-aside", "bare", "own-download", "own-newest", "own-retry", "constructor"])
+            verify(!taken[free], free)
+    }
+
+    function test_a_taken_key_is_left_set_aside() {
+        var played = { "\u001f?g1": { at: 1 }, "\u001f?g2": { at: 2 } }
+        var taken = Object.create(null)
+        taken["g1"] = true
+        PL.claimHistory({}, played, "https://a.example/f", listed(["g1", "g2"]), taken)
+        verify(played["\u001f?g1"] !== undefined)
+        verify(played[filedAs("g1")] === undefined)
+        verify(played[filedAs("g2")] !== undefined)
+    }
+
+    function test_a_record_made_since_the_upgrade_outranks_the_old_one() {
+        var positions = {}, played = {}
+        positions[filedAs("p")] = { sec: 40, at: 200 }
+        positions["\u001f?p"] = { sec: 5, at: 100 }
+        played[filedAs("m")] = 300
+        played["\u001f?m"] = { at: 100 }
+        // Finished since the upgrade: the old bookmark stays gone.
+        played[filedAs("done")] = 300
+        positions["\u001f?done"] = { sec: 7, at: 100 }
+        // Listening again to a heard episode: both stand, as they did before.
+        positions[filedAs("again")] = { sec: 9, at: 300 }
+        played["\u001f?again"] = { at: 100 }
+        // A mark that was itself claimed says nothing about finishing.
+        played[filedAs("half")] = { at: 100 }
+        positions["\u001f?half"] = { sec: 3, at: 100 }
+        claim(positions, played, listed(["p", "m", "done", "again", "half"]))
+        compare(JSON.stringify(positions[filedAs("p")]), '{"sec":40,"at":200}')
+        compare(played[filedAs("m")], 300)
+        verify(positions[filedAs("done")] === undefined)
+        compare(JSON.stringify(played[filedAs("again")]), '{"at":100}')
+        compare(JSON.stringify(positions[filedAs("half")]), '{"sec":3,"at":100}')
+        compare(Object.keys(positions).sort().join("|"), [filedAs("again"), filedAs("half"), filedAs("p")].sort().join("|"))
+        compare(Object.keys(played).sort().join("|"),
+                [filedAs("again"), filedAs("done"), filedAs("half"), filedAs("m")].sort().join("|"))
+    }
+
+    // A guid is whatever the publisher wrote, the store's own spelling too.
+    function test_claiming_takes_nothing_it_cannot_name() {
+        var positions = {}, played = {}
+        played[PL.historyKey("x", "https://b.example/f")] = { at: 1 }
+        played["\u001f?y"] = { at: 2 }
+        positions["\u001f?n"] = null
+        positions["\u001f?s"] = 12
+        played[""] = 1
+        var before = JSON.stringify([positions, played])
+        var changed = claim(positions, played,
+                            listed([PL.historyKey("x", "https://b.example/f"), "\u001f?y",
+                                    "constructor", "__proto__", "toString", "n", "s"])
+                            .concat([{ guid: "", url: "" }, {}]))
+        compare(JSON.stringify([positions, played]), before)
+        verify(!changed.positions && !changed.played)
+        verify(!claim({}, {}, []).played)
+        var stored = JSON.parse('{"__proto__":7,"constructor":8}')
+        claim({}, stored, listed(["__proto__", "constructor"]))
+        compare(JSON.stringify(stored[filedAs("__proto__")]), '{"at":7}')
+        compare(JSON.stringify(stored[filedAs("constructor")]), '{"at":8}')
+        compare(Object.keys(stored).length, 2)
+    }
+
+    function test_a_guid_too_long_to_keep_is_claimed_under_its_capped_key() {
+        var guid = "g".repeat(400) + "-tail"
+        var played = {}
+        played["\u001f?" + PL.episodeKey(guid, "")] = { at: 4 }
+        claim({}, played, listed([guid]))
+        compare(JSON.stringify(played[filedAs(PL.episodeKey(guid, ""))]), '{"at":4}')
+    }
+
+    function test_thousands_of_episodes_are_claimed() {
+        var played = {}, keys = []
+        for (var i = 0; i < 5000; i++) {
+            keys.push("ep-" + i)
+            if (i % 5 === 0) played["\u001f?ep-" + i] = { at: i }
+        }
+        claim({}, played, listed(keys))
+        compare(Object.keys(played).length, 1000)
+        compare(JSON.stringify(played[filedAs("ep-4995")]), '{"at":4995}')
+        verify(played["\u001f?ep-4995"] === undefined)
+    }
 }

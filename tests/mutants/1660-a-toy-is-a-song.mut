@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A title may hold anything besides the song's name.
+
+history:
+  "Barbie Doll" was answered with a test of doll hacks.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  _dlShare(rest, want) >= 0.7
+
+replace:
+  _dlShare(rest, want) >= 0.2
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

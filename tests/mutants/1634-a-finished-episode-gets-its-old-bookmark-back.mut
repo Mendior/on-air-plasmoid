@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An episode finished since the upgrade offers to resume in the middle.
+
+history:
+  Finishing clears the bookmark, and the one set aside at the upgrade is
+  older than that.
+
+target:
+  package/contents/ui/PodcastLogic.js
+
+find:
+          const finished = typeof played[id] === "number"
+
+replace:
+          const finished = false
+
+expect:
+  Killed by tests/qml/tst_podcastlogic.qml::test_a_record_made_since_the_upgrade_outranks_the_old_one.

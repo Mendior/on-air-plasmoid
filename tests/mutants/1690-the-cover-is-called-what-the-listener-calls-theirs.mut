@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The listener's own name for thumbnails reaches the engine.
+
+history:
+  The cover is looked up by the song's name, and none was found.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  -P thumbnail:.covers -o 'thumbnail:%(title).200B.%(ext)s'"
+
+replace:
+  -P thumbnail:.covers"
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_cover_is_found_whatever_the_listener_calls_theirs.

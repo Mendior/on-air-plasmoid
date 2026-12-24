@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A feed can name another show's stored record in a guid and take it.
+
+history:
+  The separator is what keeps shows apart in the stored history, and a feed
+  can write it as an entity.
+
+target:
+  package/contents/ui/PodcastLogic.js
+
+find:
+          if (!key || key.indexOf("\u001f") >= 0 || taken[key]) continue
+
+replace:
+          if (!key || taken[key]) continue
+
+expect:
+  Killed by tests/qml/tst_podcastlogic.qml::test_claiming_takes_nothing_it_cannot_name.

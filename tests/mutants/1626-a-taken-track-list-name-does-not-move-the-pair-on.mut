@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only the audio name is checked when a free name is looked for.
+
+history:
+  The audio and its track list share a name. With the list's name taken and
+  the audio's free, the audio got the name and the list stayed behind, to be
+  swept away a moment later.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+          + "if ! { [ -e \"$c.$e\" ] || [ -L \"$c.$e\" ] || [ -e \"$c.tracks.txt\" ] || [ -L \"$c.tracks.txt\" ]; }; then "
+
+replace:
+          + "if ! { [ -e \"$c.$e\" ] || [ -L \"$c.$e\" ]; }; then "
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_a_track_list_of_that_name_moves_the_pair_on.
+  Line-neutral.

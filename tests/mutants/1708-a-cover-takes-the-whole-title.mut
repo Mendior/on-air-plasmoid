@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The cover's file name takes the whole title.
+
+history:
+  The song was saved under a name cut to fit, and its cover was not found beside it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  -o 'thumbnail:%(title).200B.%(ext)s'
+
+replace:
+  -o 'thumbnail:%(title)s.%(ext)s'
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_title_longer_than_a_file_name_still_downloads.

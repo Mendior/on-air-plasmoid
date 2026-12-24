@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A folder that is there already is left as it is.
+
+history:
+  Descriptions kept in a folder of their own were lost from the second song on.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  "cp -Rn " + staging
+
+replace:
+  "mv -n " + staging
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_side_files_go_into_the_folder_the_listener_gave_them.

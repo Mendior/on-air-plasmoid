@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The network is back, and the station waits for a playlist question asked while
+  it was away.
+
+history:
+  Such a question ends in the list itself: 24 s of silence with the widget
+  playing (bench, 2026-12-24).
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  _lookingUp !== "" && _lookingUp !== _currentOrigUrl   // another station
+
+replace:
+  _lookingUp !== ""   // another station
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes, in the case
+  test_the_networks_return_asks_again_for_the_same_station.

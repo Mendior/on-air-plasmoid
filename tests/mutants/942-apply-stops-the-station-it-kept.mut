@@ -13,10 +13,12 @@ target:
 
 find:
                   var wasAudible = !kept.keeps && isPlaying(); if (!kept.keeps) playMusic.stop();
+                  if (letGo) playMusic.source = "";
                   reloadStationsModel(kept.keeps);
 
 replace:
                   var wasAudible = !kept.keeps && isPlaying(); playMusic.stop();
+                  if (letGo) playMusic.source = "";
                   reloadStationsModel();
 
 expect:

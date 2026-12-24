@@ -185,6 +185,7 @@ TestCase {
     property int _previewSeq: 0
     property int _resolveCallSeq: 0
     property string _lookingUp: ""
+    readonly property bool _pickPending: false
     property int lastPlay: 0
     // The saved list, what Apply on the settings page reads and writes around it.
     StationsModel { id: stationsModel }
@@ -506,6 +507,7 @@ TestCase {
     function test_the_listeners_play_is_not_overtaken_by_the_networks_restart() {
         netResumeTimer.interval = 40; netResumeTimer.restart()
         refreshServer(0)                                  // the playlist is still being unwrapped
+        verify(!netResumeTimer.running, "the restart still waits, and the playlist may answer before it is due")
         wait(200)
         compare(replays, 0, "the network's restart ran over the listener's Play")
     }
@@ -679,6 +681,62 @@ TestCase {
         verify(isPlaying(), "Apply silenced the wake-up")
         compare(currentStation, "B")
         compare(stationsModel.get(lastPlay).name, "B")
+    }
+
+    // The popup's star rewrites the list under a station that is parked on its tap. The stop
+    // takes the player off the tap, and Play brings the listener back to where they stopped.
+    function test_a_parked_station_comes_back_after_the_list_is_rewritten_data() {
+        return [{tag: "FLAC", hls: false}, {tag: "HLS", hls: true}]
+    }
+    function test_a_parked_station_comes_back_after_the_list_is_rewritten(data) {
+        const address = data.hls ? hls : flac
+        cfg.servers = JSON.stringify([row("Gold", address)])
+        reloadStationsModel(true)
+        if (data.hls) listenHls(); else listen()
+        _currentOrigUrl = address; lastPlay = 0
+        timeshift.bufStartMs = Date.now() - 60000; playMusic.position = 30000; timeshift.parkable = true
+        transport("Pause")
+        verify(_tsPaused); compare(playMusic.playbackState, MediaPlayer.PausedState)
+        _popupWrite = true
+        apply([row("Gold", address), row("New", "http://n.example/live")])
+        _popupWrite = false
+        compare(playMusic.playbackState, MediaPlayer.StoppedState)
+        compare(playMusic.source, "", "the player was stopped and still holds the tap")
+        verify(_tsPaused); verify(timeshift.active)
+        transport("Play")
+        verify(isPlaying(), "the parked station is gone")
+        compare(playMusic.source, "file://" + timeshift.bufPath)
+        compare(_tsPendingSeekMs, 30000)
+    }
+
+    // A silent address is left after fifteen seconds, for there are other doors to try. A retry
+    // comes when those have been tried, and a server that is slow to answer has a chance there.
+    // A silent tap is left as early as before: the start after it is the direct player's.
+    function test_how_long_an_address_is_waited_for_data() {
+        const saved = "http://radio.example/slow.mp3"
+        return [
+            {tag: "the first try", tries: 0, least: 12, most: 15},
+            {tag: "a retry of the saved address", tries: 1, least: 25, most: 30},
+            {tag: "every later one", tries: 5, least: 25, most: 30},
+            {tag: "a retry over an HLS tap", tries: 1, address: hls, least: 12, most: 15},
+            {tag: "the direct start after a silent tap", tries: 1, address: hls, silent: true, least: 25, most: 30},
+            {tag: "a replacement on trial", tries: 1, trial: saved, least: 12, most: 15},
+            {tag: "a search result", tries: 0, preview: saved, least: 6, most: 8},
+            {tag: "a search result after an outage", tries: 2, preview: saved, least: 6, most: 8}
+        ]
+    }
+    function test_how_long_an_address_is_waited_for(data) {
+        ogg = false
+        _healRetryAttempts = data.tries
+        _healPendingUrl = data.trial || ""; _previewUrl = data.preview || ""
+        if (data.silent) timeshift._silentTapUrl = data.address
+        startWithFade({name: "Slow", hostname: data.address || "http://radio.example/slow.mp3"})
+        compare(timeshift.waitingForTap, data.address !== undefined && !data.silent)
+        _healRetryAttempts = 0; _healPendingUrl = ""; _previewUrl = ""
+        verify(connectWatchdog.running, "nothing ends a connection that never answers")
+        const waits = "the address is given up after " + connectWatchdog.interval + " ms"
+        verify(connectWatchdog.interval >= data.least * 1000, waits)
+        verify(connectWatchdog.interval <= data.most * 1000, waits)
     }
 
     function test_a_player_already_past_startup_when_armed_is_left_alone() {

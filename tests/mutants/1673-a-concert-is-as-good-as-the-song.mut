@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A concert, a cover or an hour of it ranks with the plain recording.
+
+history:
+  The search engine puts those first often enough, and they were taken.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  (offered.some(w => _DL_OTHER_TAKE.includes(w)) ? 0 : 0.5)
+
+replace:
+  0
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_prefers_the_song_to_another_take.

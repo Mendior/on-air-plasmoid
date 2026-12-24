@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The short "and" between two apostrophes is swallowed by its neighbours.
+
+history:
+  "Rock'n'Roll" became one long word that no title has.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  .replace(/'n'/g, " n ").replace(/[øłđðþıßæœ]/g, c => _DL_PLAIN[c])
+
+replace:
+  .replace(/[øłđðþıßæœ]/g, c => _DL_PLAIN[c])
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

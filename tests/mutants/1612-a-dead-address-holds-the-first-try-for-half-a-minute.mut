@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The first try of an address waits as long as a retry.
+
+history:
+  The other doors of a dead station were tried half a minute later.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                                         : !onRelay && root._healPendingUrl === "" && root._healRetryAttempts > 0 ? 30000 : 15000;
+
+replace:
+                                         : !onRelay && root._healPendingUrl === "" ? 30000 : 15000;
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_how_long_an_address_is_waited_for. Line-neutral.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A file of the listener's is written over by what comes with a song.
+
+history:
+  A description they had edited was back to what it was.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  "cp -Rn " + staging
+
+replace:
+  "cp -R " + staging
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_what_the_listener_has_asked_for_besides_the_song_comes_along.

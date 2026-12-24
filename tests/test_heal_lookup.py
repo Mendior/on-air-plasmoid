@@ -41,6 +41,7 @@ TestCase {
     }})
     property string twin: ""
     property string _previewUrl: ""
+    property string _lookingUp: ""
     property bool _alarmStandingOrder: false
     property int _healSeq: 0
     property var _healRun: null

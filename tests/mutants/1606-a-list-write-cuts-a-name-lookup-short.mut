@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A settings change clears the address of a station that is still opening.
+
+history:
+  Clearing it waits for the name lookup under way, nine seconds with a slow name server. A stop does not.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  const letGo = !kept.keeps && playMusic.playbackState !== MediaPlayer.StoppedState
+
+replace:
+                  const letGo = !kept.keeps
+
+expect:
+  Killed by tests/test_settings_apply.py::test_apply_keeps_the_station_on_the_air, in test_what_the_stop_leaves_in_the_player. Line-neutral.

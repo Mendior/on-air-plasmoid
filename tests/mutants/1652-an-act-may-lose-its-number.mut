@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The number in an act's name is not looked for.
+
+history:
+  "Blink 182" was matched by a channel called Blink.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  return _dlNumbersIn(song, title) && _dlNumbersIn(artist, `${title} ${channel}`)
+
+replace:
+  return _dlNumbersIn(song, title)
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

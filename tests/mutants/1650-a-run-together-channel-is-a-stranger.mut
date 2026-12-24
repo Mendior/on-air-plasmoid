@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A name run together with the next word is not seen.
+
+history:
+  The channel "billyjoelfan" did not pass for Billy Joel, and the song was refused.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  || ((word.length >= 5 || /[\u0e00-\u0e7f\u1100-\u11ff\u3040-\u9fff]/.test(word))
+
+replace:
+  || (/[\u0e00-\u0e7f\u1100-\u11ff\u3040-\u9fff]/.test(word)
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

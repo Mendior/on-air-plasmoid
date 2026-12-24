@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Starring the search result that plays does not date the order it gives.
+
+history:
+  The order counted as old as the listen, and twelve minutes in the star put the station off.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                      _orderDated();   // the star is an order given now
+
+replace:
+                      root._previewSeq = previewSeq;   // the star is an order given now
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes, in test_a_star_after_a_long_listen_keeps_the_station_on. Line-neutral.

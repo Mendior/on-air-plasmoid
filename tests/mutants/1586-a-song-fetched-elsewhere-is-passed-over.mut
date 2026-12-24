@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The listener's own archive decides what is fetched.
+
+history:
+  A song in it ended in "Nothing found to download".
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  --no-playlist --no-download-archive --no-exec --part"
+
+replace:
+  --no-playlist --no-exec --part"
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_the_listeners_own_settings_do_not_lose_the_song[archive-best].

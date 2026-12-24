@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A name is compared word by word, whatever its letters say.
+
+history:
+  "REM" found nothing of R.E.M., nor "AHA" of a-ha.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  return _dlRun(offered, _dlTokens(name).join("")) ? 1 : _dlShare(_dlWords(name), offered);
+
+replace:
+  return _dlShare(_dlWords(name), offered);
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An act written with dots counts for one word when the results are ranked.
+
+history:
+  Asked for "R.E.M.", a fan's "REM" rehearsal won over the band's own video.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  byInitials ? _dlWords(asked.artist).length :
+
+replace:
+  byInitials ? 1 :
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_prefers_the_song_to_another_take.

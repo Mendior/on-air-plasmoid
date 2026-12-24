@@ -13,10 +13,10 @@ target:
   package/contents/ui/PlayProof.qml
 
 find:
-              else if (proof.player.mediaStatus === MediaPlayer.BufferedMedia) proof._run.heard = true
+              else if (proof.player.mediaStatus === MediaPlayer.BufferedMedia && proof.player.playbackState === MediaPlayer.PlayingState) proof._run.heard = true
 
 replace:
-              else if (proof.player.mediaStatus === MediaPlayer.BufferedMedia) proof._run.steady = false
+              else if (proof.player.mediaStatus === MediaPlayer.BufferedMedia && proof.player.playbackState === MediaPlayer.PlayingState) proof._run.steady = false
 
 expect:
   Killed by tests/test_play_proof.py::test_play_proof, in the case

@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The unplayed filter keeps listing episodes that were heard.
+
+history:
+  The list filters itself as rows arrive and does not look again when a mark
+  changes under it.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+              if (isPodcastSubscribed(feedUrl))
+                  claimOldHistory(feedUrl, feed.episodes);
+              for (var i = 0; i < feed.episodes.length; i++)
+                  podcastEpisodesModel.append(feed.episodes[i]);
+
+replace:
+              for (var i = 0; i < feed.episodes.length; i++)
+                  podcastEpisodesModel.append(feed.episodes[i]);
+              if (isPodcastSubscribed(feedUrl))
+                  claimOldHistory(feedUrl, feed.episodes);
+
+expect:
+  Killed by tests/qml/tst_podcastengine.qml::test_opening_a_show_claims_what_was_set_aside_at_the_upgrade.

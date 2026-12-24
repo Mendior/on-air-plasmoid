@@ -505,8 +505,10 @@ def _report(status: int, metaint: str, chunks: Iterable[bytes], started: float):
                     if re.search(rb"(?:^|;)\s*StreamTitle='\s*'(?:;|$)", raw_meta):
                         print("__ICY_CLEAR__")
                     return
-                placeholders = {"-", "--", "unknown", "n/a", "none", "null"}
-                if cleaned_title.lower() in placeholders:
+                # Boom Radio UK says "Unknown" where others send an empty
+                # title. The song before it is over all the same.
+                if cleaned_title.lower() in {"-", "--", "unknown", "unknown - unknown", "n/a", "none", "null"}:
+                    print("__ICY_CLEAR__")
                     return
 
                 # TAB separator: '::' appeared in real titles and broke the

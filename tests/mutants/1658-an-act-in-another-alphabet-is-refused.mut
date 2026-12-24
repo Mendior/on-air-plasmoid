@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An act written in another alphabet than its channel is never found.
+
+history:
+  The station says Мачете and the channel is MACHETE: nothing was ever theirs.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  || (!/[a-z0-9]/.test(fold(asked.artist)) && /^[\x00-\u024f]*$/.test(channel));
+
+replace:
+  ;
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

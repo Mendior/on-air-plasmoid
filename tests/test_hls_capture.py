@@ -450,6 +450,26 @@ def test_stop_while_the_next_segment_is_blocked(
     subprocess.run(["ffmpeg", "-xerror", "-v", "error", "-i", cmds["out"], "-f", "null", "-"], check=True)
 
 
+def test_a_listed_recording_cut_off_by_a_logout_is_saved_at_the_next_start(tmp_path: Path, station: str) -> None:
+    cmds = _commands(tmp_path, station.replace("live.m3u8", "steady.m3u8"), "original")
+    _shell(cmds["write"])
+    with subprocess.Popen(["sh", "-c", cmds["run"]], stdout=subprocess.PIPE, start_new_session=True) as capture:
+        try:
+            deadline = time.monotonic() + 10
+            while "__REC_ON_DISK__" not in _shell(cmds["probe"]):
+                assert capture.poll() is None and time.monotonic() < deadline
+                time.sleep(0.05)
+        finally:
+            # What a session manager does to the whole of Plasma.
+            os.killpg(capture.pid, signal.SIGTERM)
+        capture.wait(timeout=10)
+    part, out = Path(cmds["part"]), Path(cmds["out"])
+    assert part.stat().st_size > 1024 and not out.exists()
+    _shell(_commands(tmp_path, station, "original")["clean"])
+    assert out.exists() and out.stat().st_size > 1024 and not part.parent.exists()
+    subprocess.run(["ffmpeg", "-xerror", "-v", "error", "-i", out, "-f", "null", "-"], check=True)
+
+
 @pytest.mark.parametrize("mode", ["original", "buffer"])
 def test_stop_before_the_writer_launches_cancels_the_capture(tmp_path: Path, station: str, mode: str) -> None:
     cmds = _commands(tmp_path, station, mode)

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The song's name standing by itself beside the act's is not recognised.
+
+history:
+  "Paul & Paula - Hey Paula" was refused for "Hey Paula", a line with no act.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  && _dlFields(title).includes(want.join(""));
+
+replace:
+  && false;
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The listener's own archive applies to the search.
+
+history:
+  The song that was asked for was missing from the answer.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  --no-playlist --no-download-archive"
+
+replace:
+  --no-playlist"
+
+expect:
+  Killed by
+  tests/test_invariants.py::test_the_download_search_reads_the_result_list_without_opening_every_video.

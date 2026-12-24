@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The search asks for the channels and the choice never sees them.
+
+history:
+  Every song on its act's own channel was refused.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  SearchLogic.downloadPick(root._dlCurrentQuery, candTitles, candChannels);
+
+replace:
+  SearchLogic.downloadPick(root._dlCurrentQuery, candTitles);
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_the_search_answer_is_read_for_what_can_be_downloaded.

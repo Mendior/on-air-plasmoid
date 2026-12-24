@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every opening of a show writes the whole played map again.
+
+history:
+  The shell rewrites its whole config file for each change, so an opening
+  with nothing to claim must write nothing.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+          if (changed.played) {
+              _savePodPlayed();
+
+replace:
+          if (true) {
+              _savePodPlayed();
+
+expect:
+  Killed by tests/qml/tst_podcastengine.qml::test_opening_a_show_writes_only_what_it_changed.

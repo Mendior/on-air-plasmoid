@@ -237,7 +237,7 @@ KCM.ScrollViewKCM {
         if (directoriesAvailable) return
         searchDirectory.currentIndex = 0
         if (_directorySpec) {
-            testPlay.stop()
+            _endAudition()
             searchModel.clear()
             getStations(_directorySpec.by, _directorySpec.typed)
         }
@@ -277,7 +277,7 @@ KCM.ScrollViewKCM {
     }
 
     function setHeaders(xhr) {
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46")
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47")
     }
 
     function getStations(by, val, extra) {
@@ -585,7 +585,7 @@ KCM.ScrollViewKCM {
     // The settings window can be torn down with a preview still sounding, or
     // with answers still on the way.
     Component.onDestruction: {
-        testPlay.stop()
+        _endAudition()
         OpenRequests.close(_openRequests)
     }
 
@@ -707,7 +707,7 @@ KCM.ScrollViewKCM {
                         const cleaned = text.trim()
                         if (cleaned !== "") {
                             const filter = by.currentValue || "byname"
-                            testPlay.stop()
+                            root._endAudition()
                             searchModel.clear()
                             root.currentUrl = ""
                             root.getStations(filter, cleaned, searchDirectory.currentIndex === 1)
@@ -718,7 +718,7 @@ KCM.ScrollViewKCM {
                                 // being auditioned is about to vanish with the
                                 // reload, and audio without a visible stop
                                 // control kept sounding until the dialog closed.
-                                testPlay.stop()
+                                root._endAudition()
                                 searchModel.clear()
                                 root.currentUrl = ""
                                 root.getStations()
@@ -841,7 +841,7 @@ KCM.ScrollViewKCM {
                         onClicked: {
                             listItem.ListView.view.currentIndex = listItem.index
                             if (testPlay.source != listItem.model.url_resolved) {
-                                testPlay.stop()
+                                root._endAudition()
                             }
                             message.visible = false
                             infoSheet.open()
@@ -862,7 +862,7 @@ KCM.ScrollViewKCM {
                         onClicked: {
                             listItem.ListView.view.currentIndex = listItem.index
                             if (testPlay.source != listItem.model.url_resolved) {
-                                testPlay.stop()
+                                root._endAudition()
                             }
                             searchModel.setProperty(listItem.index,
                                                     "added", true)
@@ -933,7 +933,7 @@ KCM.ScrollViewKCM {
                             } else {
                                 // The widget goes quiet before this is heard.
                                 if (root._gate) root._gate.trigger()
-                                testPlay.stop()
+                                root._endAudition()
                                 testPlay.source = currentUrl
                                 previewClock.open(currentUrl)
                                 root._released = false
@@ -1100,7 +1100,7 @@ KCM.ScrollViewKCM {
                     // The row being auditioned is about to vanish from the
                     // list — a preview nobody can see (or stop) must not
                     // keep playing.
-                    testPlay.stop()
+                    root._endAudition()
                     // Reload the default list DIRECTLY — routing through
                     // search.accepted() is a no-op when no search had been run
                     // (isNoSearch still true) and left the page blank forever.
@@ -1338,6 +1338,15 @@ KCM.ScrollViewKCM {
 
     function isPlaying() {
         return testPlay.playbackState === MediaPlayer.PlayingState
+    }
+
+    // A player that is only stopped keeps its connection: one that has gone silent holds this window,
+    // and Plasma behind it, until the read gives up. And the row it came from could not be played
+    // again, the same address being no change to the player. One still opening keeps its address:
+    // stop() does not wait for it, but clearing it waits for the name lookup it cuts short.
+    function _endAudition() {
+        testPlay.stop()
+        if (testPlay.mediaStatus !== MediaPlayer.LoadingMedia) testPlay.source = ""
     }
 
     // The whole saved list: what is still filling in goes in first.

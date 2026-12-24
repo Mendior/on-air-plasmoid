@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A search result is picked before the full station's tap is up. The player is
+  left on that tap, and its error is taken for the pick's: the row says that the
+  station did not answer, or it plays on under the full station's name.
+
+history:
+  The first shape of 1736 did this. Three out of three on the bench with a
+  directory that answers after five seconds (2026-12-24); 2026.46 did not.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (root._pickPending) { playMusic.source = ""; playMusic.stop(); return; }   // the listener has left the full one
+
+replace:
+          if (root._pickPending) return;   // the listener has left the full one
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes, in the case
+  test_nothing_automatic_runs_over_the_pick_being_opened (the station before is
+  full).

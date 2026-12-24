@@ -47,7 +47,7 @@ def fetch_feed(source: str) -> bytes:
     request = urllib.request.Request(
         FEEDS[source],
         headers={
-            "User-Agent": "OnAir/2026.46",
+            "User-Agent": "OnAir/2026.47",
             "Accept-Encoding": "gzip",
         },
     )

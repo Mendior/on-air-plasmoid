@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station found dead while it played is stopped and keeps its connection.
+
+history:
+  Only stopped, the player waited for a silent connection, and Plasma with it for up to twenty seconds.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          playMusic.source = "";   // in the same step: only stopped,
+
+replace:
+          if (loadingUrl) playMusic.source = "";   // in the same step: only stopped,
+
+expect:
+  Killed by tests/test_connect_watchdog.py::test_connect_watchdog, in test_a_silent_station_is_let_go_as_it_is_stopped. Line-neutral.

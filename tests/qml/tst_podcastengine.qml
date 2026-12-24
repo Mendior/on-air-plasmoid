@@ -7,6 +7,7 @@
 import QtQuick
 import QtTest
 import "../../package/contents/ui"
+import "../../package/contents/ui/PodcastLogic.js" as PL
 
 TestCase {
     id: tc
@@ -1123,5 +1124,187 @@ TestCase {
         answerTheAsked(q);
         verify(!q.e._podRefreshBusy);
         q.e.destroy();
+    }
+
+    // ── Opening a show claims its old marks ───────────────────────────────
+
+    readonly property string showFeed: "https://feeds.example/show.rss"
+
+    function itemsFor(guids) {
+        return '<rss><channel><title>Show</title>' + guids.map(g =>
+            '<item><title>' + g + '</title><guid>' + g + '</guid>'
+            + '<enclosure url="https://cdn.example/' + g + '.mp3" type="audio/mpeg"/></item>').join("")
+            + '</channel></rss>'
+    }
+
+    function openShow(q, guids) {
+        q.e.addPodcastSub("Show", "", "", showFeed)
+        q.e.loadPodcastFeed(showFeed, "Show", "")
+        q.req.step(XMLHttpRequest.DONE, itemsFor(guids || ["g2", "g1"]))
+    }
+
+    // What 46 left behind: a heard episode and a half-heard one, set aside.
+    function engineWithSetAside() {
+        var q = quietEngine()
+        q.e.cfg.podcastPlayed = JSON.stringify({ "\u001f?g1": { at: 100 } })
+        q.e.cfg.podcastPositions = JSON.stringify({ "\u001f?g2": { sec: 30, dur: 100, at: 90 } })
+        q.e._loadPodPlayed()
+        q.e._loadPodPositions()
+        return q
+    }
+
+    function test_opening_a_show_claims_what_was_set_aside_at_the_upgrade() {
+        var q = engineWithSetAside(), e = q.e, atFirstRow = []
+        var revs = [e._podPlayedRev, e._podPosRev]
+        // The list filters itself as rows arrive, so the marks must be there first.
+        e.episodesModel.countChanged.connect(function() {
+            if (e.episodesModel.count === 1) atFirstRow.push(e.episodeState("g1", showFeed))
+        })
+        openShow(q)
+        compare(e.episodesModel.count, 2)
+        verify(e.isEpisodePlayed("g1", showFeed))
+        compare(e.podcastPositionSec("g2", showFeed), 30)
+        compare(atFirstRow.join(), "played")
+        verify(e._podPlayedRev > revs[0])
+        verify(e._podPosRev > revs[1])
+        e._loadPodPlayed()
+        e._loadPodPositions()
+        verify(e.isEpisodePlayed("g1", showFeed))
+        compare(e.podcastPositionSec("g2", showFeed), 30)
+        e.destroy()
+    }
+
+    function test_a_listener_from_before_the_show_was_stored_gets_the_marks_back() {
+        var q = quietEngine(), e = q.e
+        e.cfg.podcastPlayed = '{"g1":11}'
+        e.cfg.podcastPositions = '{"g2":{"sec":30,"dur":100,"at":90}}'
+        e._loadPodPlayed()
+        e._loadPodPositions()
+        e.restoreEpisodeHistory()
+        verify(!e.isEpisodePlayed("g1", showFeed))
+        openShow(q)
+        verify(e.isEpisodePlayed("g1", showFeed))
+        compare(e.podcastPositionSec("g2", showFeed), 30)
+        e.destroy()
+    }
+
+    function test_opening_a_show_writes_only_what_it_changed() {
+        var q = quietEngine(), e = q.e
+        var played = '{"\\u001f?zz":{"at":1}  }', positions = '{"\\u001f?g2":{"sec":3}  }'
+        e.cfg.podcastPlayed = played
+        e.cfg.podcastPositions = '{ }'
+        e._loadPodPlayed()
+        e._loadPodPositions()
+        openShow(q)
+        compare(e.cfg.podcastPlayed, played)
+        compare(e.cfg.podcastPositions, '{ }')
+        e.cfg.podcastPositions = positions
+        e._loadPodPositions()
+        openShow(q)
+        compare(e.cfg.podcastPlayed, played)
+        verify(e.cfg.podcastPositions !== positions)
+        e.cfg.podcastPlayed = '{"\\u001f?g1":{"at":1}}'
+        e.cfg.podcastPositions = '{ }'
+        e._loadPodPlayed()
+        e._loadPodPositions()
+        openShow(q)
+        compare(e.cfg.podcastPositions, '{ }')
+        verify(e.isEpisodePlayed("g1", showFeed))
+        e.destroy()
+    }
+
+    // The saved address answers with `status` and the directory names showFeed
+    // as the show's home now.
+    function openThroughRescue(q, status) {
+        q.e.addPodcastSub("Show", "", "", "https://old.example/rss")
+        q.req.status = status
+        q.e.loadPodcastFeed("https://old.example/rss", "Show", "")
+        q.req.step(XMLHttpRequest.DONE, "<html></html>")
+        q.req.step(XMLHttpRequest.DONE,
+                   JSON.stringify({ results: [{ collectionName: "Show", feedUrl: showFeed }] }))
+        q.req.status = 200
+        q.req.step(XMLHttpRequest.DONE, itemsFor(["g2", "g1"]))
+        compare(q.e.episodesModel.count, 2)
+    }
+
+    // A rescued address may serve one view and nothing is saved for it, so
+    // nothing old is filed under it either, from the player card included.
+    function test_an_address_used_for_one_view_claims_nothing() {
+        var q = engineWithSetAside(), e = q.e
+        openThroughRescue(q, 403)
+        verify(!e.isEpisodePlayed("g1", showFeed))
+        e.loadPodcastFeed(showFeed, "Show", "")
+        q.req.step(XMLHttpRequest.DONE, itemsFor(["g2", "g1"]))
+        verify(!e.isEpisodePlayed("g1", showFeed))
+        compare(e.podcastPositionSec("g2", showFeed), 0)
+        verify(e._podPlayed["\u001f?g1"] !== undefined)
+        e.destroy()
+    }
+
+    // Directories list one show under several addresses, with the same episode IDs.
+    function test_another_address_of_a_subscribed_show_claims_nothing() {
+        var q = engineWithSetAside(), e = q.e
+        e.addPodcastSub("Show", "", "", showFeed)
+        e.loadPodcastFeed("https://twin.example/rss", "Show", "")
+        q.req.step(XMLHttpRequest.DONE, itemsFor(["g2", "g1"]))
+        verify(!e.isEpisodePlayed("g1", "https://twin.example/rss"))
+        openShow(q)
+        verify(e.isEpisodePlayed("g1", showFeed))
+        compare(e.podcastPositionSec("g2", showFeed), 30)
+        e.destroy()
+    }
+
+    function test_a_show_that_moved_for_good_claims_at_its_new_address() {
+        var q = engineWithSetAside(), e = q.e
+        openThroughRescue(q, 410)
+        verify(e.isEpisodePlayed("g1", showFeed))
+        compare(e.podcastPositionSec("g2", showFeed), 30)
+        e.destroy()
+    }
+
+    function test_a_mark_another_known_show_answers_to_stays_set_aside() {
+        var other = "https://other.example/rss"
+        var names = ["downloaded", "queued", "seen", "filed", "searched", "waiting", "loading", "playing", "free"]
+        var q = quietEngine(), e = q.e, marks = {}
+        for (var n of names) marks["\u001f?" + n] = { at: 1 }
+        marks[PL.historyKey("filed", other)] = { at: 1 }
+        e.cfg.podcastPlayed = JSON.stringify(marks)
+        e._loadPodPlayed()
+        e.downloads = { "d.mp3": { key: "downloaded", feed: other, at: 1 } }
+        e._podUpNext = [{ key: "queued", feed: other }]
+        var seen = {}
+        seen[other] = "seen"
+        e.seen = seen
+        e.epSearchModel.append({ "title": "t", "url": "https://x.example/s.mp3", "guid": "searched", "feed": other })
+        e._podDlQueue = [{ url: "https://x.example/w.mp3", guid: "waiting", feed: other }]
+        e._podDownloadMeta = { key: "loading", feed: other }
+        e._podPlayingKey = "playing"
+        e._currentEpisodeFeed = other
+        openShow(q, names)
+        for (var k of names) {
+            compare(e.isEpisodePlayed(k, showFeed), k === "free", k)
+            compare(e._podPlayed["\u001f?" + k] !== undefined, k !== "free", k)
+        }
+        e.destroy()
+    }
+
+    // A claimed mark is a guess about which show was heard, and a guess never
+    // gets a file deleted. The same file goes once the episode is heard.
+    function test_a_claimed_mark_never_lets_the_cleanup_take_a_file() {
+        var q = engineWithSetAside(), e = q.e
+        e.cfg.podcastAutoClean = true
+        e.app._podPlayingUrl = ""
+        e.downloads = { "one.mp3": { key: "g1", feed: showFeed, at: 1 },
+                        "newer.mp3": { key: "g9", feed: showFeed, at: 2 } }
+        openShow(q)
+        verify(e.isEpisodePlayed("g1", showFeed))
+        e._podRefreshOkCount = 1
+        e._podRefreshFinish()
+        verify(!execLog.some(c => c.indexOf(": POD_RM") === 0))
+        e.markEpisodesPlayed(["g1"], showFeed)
+        e._podRefreshOkCount = 1
+        e._podRefreshFinish()
+        verify(execLog.some(c => c.indexOf(": POD_RM") === 0))
+        e.destroy()
     }
 }

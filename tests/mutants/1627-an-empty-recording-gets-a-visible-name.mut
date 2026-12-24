@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A file that got no audio is saved like any other.
+
+history:
+  A capture cut off before its first byte leaves an empty file. It is not a
+  recording and stays where it is, never removed.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+          + "[ -f \"$a\" ] && [ ! -L \"$a\" ] && [ -s \"$a\" ] || continue; "
+
+replace:
+          + "[ -f \"$a\" ] && [ ! -L \"$a\" ] || continue; "
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_an_empty_recording_shows_nothing_and_an_empty_folder_goes.
+  Line-neutral.

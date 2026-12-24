@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The station before turns out to be full while the listener's pick is being
+  opened: the pick is dropped, its row says so, and the full one is tried again.
+
+history:
+  Three out of three on the bench (2026-12-24), in 2026.46 as well.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (root._pickPending) { playMusic.source = ""; playMusic.stop(); return; }   // the listener has left the full one
+
+replace:
+          // the listener has left the full one
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes, in the case
+  test_nothing_automatic_runs_over_the_pick_being_opened (the station before is
+  full).

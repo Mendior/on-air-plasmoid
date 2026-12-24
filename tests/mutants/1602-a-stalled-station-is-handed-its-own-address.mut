@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The retry of a stalled station sets the address the player already holds.
+
+history:
+  Qt takes the same address for no change: nothing was opened, and the retry waited on the connection that had stalled.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  playMusic.source = "";   // the address the player already holds
+
+replace:
+                  playMusic.source = src;   // the address the player already holds
+
+expect:
+  Killed by tests/test_connect_watchdog.py::test_connect_watchdog, in test_a_stalled_station_is_opened_again. Line-neutral.

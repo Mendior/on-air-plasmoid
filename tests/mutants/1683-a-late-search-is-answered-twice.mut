@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A search that answers after the download was given up is announced as well.
+
+history:
+  It asked for a song named nothing.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (root._dlCurrentQuery === "") return;
+
+replace:
+  if (false) return;
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_the_search_answer_is_read_for_what_can_be_downloaded.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "ae" and "ä" are different letters.
+
+history:
+  "Groenemeyer - Maenner" found nothing, though the first result was the song.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  .replace(/([aou])e/g, "$1").replace(_DL_MARKS, " ")
+
+replace:
+  .replace(_DL_MARKS, " ")
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

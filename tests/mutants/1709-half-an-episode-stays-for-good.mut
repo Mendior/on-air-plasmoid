@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  What is left of an episode whose download was cut off is not cleared.
+
+history:
+  The sweep looked for the name older versions used, and a gigabyte could stay hidden.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  \\( -name '*.part' -o -name '.episode.*' \\) -mtime +1 -delete;
+
+replace:
+  -name '*.part' -mtime +1 -delete;
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_what_a_killed_helper_left_in_the_music_folder_is_cleared.

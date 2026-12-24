@@ -609,7 +609,7 @@ Item {
         };
         xhr.open("GET", "https://itunes.apple.com/search?media=podcast&limit=30&term="
                         + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -644,7 +644,7 @@ Item {
         };
         xhr.open("GET", "https://api.fyyd.de/0.2/search/podcast?count=30&title="
                         + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -682,7 +682,7 @@ Item {
             _podSearchSettle(seq, res !== null, false);
         };
         xhr.open("GET", "https://gpodder.net/search.json?q=" + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -740,7 +740,7 @@ Item {
         };
         xhr.open("GET", "https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=30&term="
                         + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -808,7 +808,7 @@ Item {
         };
         xhr.open("GET", "https://rss.marketingtools.apple.com/api/v2/" + cc
                         + "/podcasts/top/25/podcasts.json");
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -855,7 +855,7 @@ Item {
             podcastTrendingBusy = false;
         };
         xhr.open("GET", "https://itunes.apple.com/lookup?id=" + ids.join(","));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -890,7 +890,7 @@ Item {
             }
         };
         xhr.open("GET", "https://api.fyyd.de/0.2/feature/podcast/hot?count=30");
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -911,7 +911,7 @@ Item {
         podcastFeedLoading = true;
         podcastFeedError = "";
         podcastEpisodesModel.clear();
-        var xhr = new XMLHttpRequest();
+        var xhr = makeRequest ? makeRequest() : new XMLHttpRequest();
         var guard = null;
         var aborted = false;
         var partial = "";
@@ -979,19 +979,25 @@ Item {
             // channel image so its episodes get a cover too.
             if (podcastEpisodesArt === "" && feed.image !== "")
                 podcastEpisodesArt = feed.image.substring(0, 2048);
+            // Ahead of the rows, so the list and its filter start with the
+            // marks in place. A show can stand in the directories under
+            // several addresses, and only the subscribed one is sure to be
+            // opened again.
+            if (isPodcastSubscribed(feedUrl))
+                claimOldHistory(feedUrl, feed.episodes);
             for (var i = 0; i < feed.episodes.length; i++)
                 podcastEpisodesModel.append(feed.episodes[i]);
             if (feed.episodes.length === 0)
                 podcastFeedError = i18n("No playable episodes in this feed.");
         };
         xhr.open("GET", feedUrl);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         guard = app._armXhrTimeout(xhr, 15000);
         xhr.send();
     }
 
     function _podFeedRescue(seq, deadFeed, showTitle, showArt, deadStatus) {
-        var xhr = new XMLHttpRequest();
+        var xhr = makeRequest ? makeRequest() : new XMLHttpRequest();
         var guard = null;
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return;
@@ -1016,7 +1022,7 @@ Item {
         };
         xhr.open("GET", "https://itunes.apple.com/search?media=podcast&limit=10&term="
                         + encodeURIComponent(showTitle));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         guard = app._armXhrTimeout(xhr, 8000);
         xhr.send();
     }
@@ -1318,7 +1324,7 @@ Item {
             + "part=$(mktemp " + dir + "/.episode.XXXXXXXX) && "
             + "curl -fsSL --proto '=http,https' --proto-redir '=http,https' --max-redirs 10 "
             + "--max-time 3600 --max-filesize 1073741824 --retry 2 "
-            + "-A 'OnAir/2026.46' -o \"$part\" -K " + cfg + "; "
+            + "-A 'OnAir/2026.47' -o \"$part\" -K " + cfg + "; "
             + "rc=$?; rm -f " + cfg + "; "
             + '[ "$rc" -eq 0 ] && audio "$part" && mv -f "$part" ' + dest + " "
             + '&& echo __POD_OK__ || { rm -f "$part"; echo __POD_FAIL__; }; '
@@ -1575,7 +1581,7 @@ Item {
             cb(parsed);
         };
         xhr.open("GET", feedUrl);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         guard = app._armXhrTimeout(xhr, 15000);
         xhr.send();
     }
@@ -1759,6 +1765,27 @@ Item {
             _savePodPositions();
         if (PodcastLogic.recoverHistory(_podPlayed, downloads, _podUpNext, seen, true))
             _savePodPlayed();
+    }
+
+    // Marks and resume points from before they named their show, claimed for
+    // the show that is being opened.
+    function claimOldHistory(feedUrl, episodes) {
+        const rows = _podDlQueue.slice();
+        for (let i = 0; i < podcastEpSearchModel.count; i++) rows.push(podcastEpSearchModel.get(i));
+        if (_podDownloadMeta) rows.push(_podDownloadMeta);
+        rows.push({ "key": _podPlayingKey, "feed": _currentEpisodeFeed });
+        const taken = PodcastLogic.keysOfOtherShows(feedUrl, [_podPositions, _podPlayed],
+                                                    downloads, _podUpNext, seen, rows);
+        const changed = PodcastLogic.claimHistory(_podPositions, _podPlayed, feedUrl,
+                                                  episodes, taken);
+        if (changed.positions) {
+            _savePodPositions();
+            _podPosRev++;
+        }
+        if (changed.played) {
+            _savePodPlayed();
+            _podPlayedRev++;
+        }
     }
 
     function rememberPosition(key, feed, sec, dur) {

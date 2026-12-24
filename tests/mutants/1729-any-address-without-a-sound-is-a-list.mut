@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An address that is no list is given up on the first step without a track.
+
+history:
+  This watch is about addresses that say they are a list. A list behind any other
+  address still runs in silence (2026-12-24).
+
+target:
+  package/contents/ui/PlayProof.qml
+
+find:
+              if (proof.player.hasAudio === false && proof.player.position > 0 && proof._run.total === 0
+                  && PlaylistLogic.isWrapper(src)) {
+
+replace:
+              if (proof.player.hasAudio === false && proof.player.position > 0 && proof._run.total === 0) {
+                  // any address
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_a_station_that_only_looks_like_a_list_plays_on (no list).

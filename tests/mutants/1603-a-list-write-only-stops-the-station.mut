@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A settings change that ends the station leaves its connection open.
+
+history:
+  Only stopped, the player waited for a silent connection, and Plasma with it for up to twenty seconds.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  if (letGo) playMusic.source = "";
+
+
+replace:
+                  if (letGo) playMusic.stop();
+
+
+expect:
+  Killed by tests/test_settings_apply.py::test_apply_keeps_the_station_on_the_air, in test_a_stopped_station_is_let_go. Line-neutral.

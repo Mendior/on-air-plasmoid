@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A settings change lets go of a file, and of a pause inside the buffer.
+
+history:
+  Play goes on from the file the player still holds.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                                && held !== root._podPlayingUrl && held.indexOf("file://") !== 0;
+
+replace:
+                                && held !== root._podPlayingUrl;
+
+expect:
+  Killed by tests/test_settings_apply.py::test_apply_keeps_the_station_on_the_air, in test_what_the_stop_leaves_in_the_player. Line-neutral.

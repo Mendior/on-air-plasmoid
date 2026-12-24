@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A command from the listener's own settings runs on the file.
+
+history:
+  One that moves its downloads elsewhere left My Music without the song.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  --no-playlist --no-download-archive --no-exec --part"
+
+replace:
+  --no-playlist --no-download-archive --part"
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_the_listeners_own_settings_do_not_lose_the_song[command-best].

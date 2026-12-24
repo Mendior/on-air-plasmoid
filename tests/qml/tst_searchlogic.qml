@@ -1502,6 +1502,162 @@ TestCase {
         compare(SL.downloadPick("Sing It Back", ["Sing It Back"]), 0)
     }
 
+    // Mostly lines stations sent on 2026-12-24 and what YouTube answered with: title, channel.
+    function test_download_pick_wants_the_song_and_its_act_data() {
+        return [
+            {tag: "another act's song of that name", said: "Snowbird - Joy To The World", pick: -1,
+             found: [["Joy to the world(기쁘다 구주 오셨네)", "쏘피아노 SOPIANO"], ["Canadian Snowbird flight", "bettybrush"],
+                     ["Eric Parker- Joy to the World (feat. Lou and Lynn Wamp)", "Awen Media Design Co."],
+                     ["Anne Murray : Snowbird", "amstepheninlondon"]]},
+            {tag: "another song of that act", said: "Raul Vaigla & Marie Vaigla - Clouds", pick: -1,
+             found: [["Millal Siis Veel? (feat. Marie Vaigla)", "SUVE - Topic"]]},
+            {tag: "the act is the channel", said: "Kevin Robertson - Smile And Wave", pick: 1,
+             found: [["Love's Blue Yonder - Kevin Robertson", "Futureman Records"], ["Smile and Wave", "Robertson - Topic"]]},
+            {tag: "its number is in the channel", said: "7Б - МОЛОДЫЕ ВЕТРА", pick: 0, found: [["Молодые ветра", "7Б - Topic"]]},
+            {tag: "its channel at a record company", said: "U2 - One", pick: 0, found: [["One", "U2VEVO"]]},
+            {tag: "its channel is one word", said: "Billy Joel - All for leyna", pick: 0, found: [["All For Leyna", "billyjoelfan"]]},
+            {tag: "the song before the act", said: "I'd rather go blind - ETTA JAMES", pick: 1,
+             found: [["Etta James - I'd Rather Go Blind (Live)", "Etta James"], ["I'd Rather Go Blind", "Etta James"]]},
+            {tag: "the song by the act", said: "Christmas in Smurfland by Father Abraham & The Smurfs", pick: 1,
+             found: [["Christmas in Smurfland", "season1steve"], ["Father Abraham and the Smurfs - Christmas in Smurfland", "season1steve"]]},
+            {tag: "the station before the act", said: "Eska ROCK: Chumbawamba - Tubthumping", pick: 0,
+             found: [["Chumbawamba - Tubthumping", "ChumbawambaVEVO"],
+                     ["Rock Band 4 - Tubthumping by Chumbawamba - Expert Guitar 100% FC", "Stallion"]]},
+            {tag: "an edition on the act's channel", said: "The Beatles - Helter Skelter (Remastered 2009)", pick: 1,
+             found: [["Helter Skelter (2018 Mix)", "The Beatles"], ["Helter Skelter (Remastered 2009)", "The Beatles"]]},
+            {tag: "an edition by another act", said: "The Beatles - Helter Skelter (Remastered 2009)", pick: -1,
+             found: [["Helter Skelter (Remastered 2009)", "Beat Room"]]},
+            {tag: "guests the video leaves out", said: "Sia feat. Sean Paul, Diplo and Labrinth - Cheap Thrills ft. Big Freedia", pick: 0,
+             found: [["Cheap Thrills", "Sia"]]},
+            {tag: "the act in another alphabet", said: "Мачете - СОЛНЦЕ МОЕ ВСТАВАЙ", pick: 1,
+             found: [["Солнце мое вставай, сборник песен о войне и победе", "MACHETE"], ["СОЛНЦЕ МОЕ ВСТАВАЙ", "MACHETE"]]},
+            {tag: "marks written without a space", said: "Ado - 踊", pick: 0, found: [["【Ado】踊（MV）", "Universal"]]},
+            {tag: "a name of marks alone", said: "!!! - Me and Giuliani", pick: 0, found: [["Me and Giuliani", "!!!"]]},
+            {tag: "another song with a word in common", said: "ABBA - Dancing Queen", pick: -1, found: [["ABBA - Dancing Shoes", "ABBA"]]},
+            {tag: "an act of joining words alone", said: "The The - This Is The Day", pick: 0, found: [["This Is The Day", "The The"]]},
+            {tag: "another quartet", said: "Dave Brubeck Quartet - Take Five", pick: -1, found: [["Take Five", "Quartet San Francisco"]]},
+            {tag: "an act without its number", said: "Blink 182 - All The Small Things", pick: -1, found: [["All The Small Things", "Blink"]]},
+            {tag: "another act in the same alphabet", said: "Мачете - Солнце", pick: -1, found: [["Солнце", "Другая группа"]]},
+            {tag: "no space after the act", said: "米津玄師 - Lemon", pick: 0, found: [["米津玄師MV「Lemon」", "REISSUE"]]},
+            {tag: "an unknown channel", said: "Sia - Cheap Thrills", pick: 1, found: [["Cheap Thrills", ""], ["Sia - Cheap Thrills", ""]]},
+            {tag: "an edition and its guest", said: "Calvin Harris feat. Rihanna - We Found Love (Radio Edit)", pick: 0,
+             found: [["Calvin Harris - We Found Love (Radio Edit) ft. Rihanna", "EDM"]]},
+            {tag: "a heart after the song", said: "Wham! - Freedom ❤️", pick: 0, found: [["Wham! - Freedom (Official Video)", "Wham!"]]},
+            {tag: "an act without its dots", said: "REM - Losing My Religion", pick: 0,
+             found: [["R.E.M. - Losing My Religion (Official HD Music Video)", "remhq"]]},
+            {tag: "a song without its dots", said: "AC/DC - TNT", pick: 0, found: [["AC/DC - T.N.T. (Official Audio)", "AC/DC"]]},
+            {tag: "a song with dots of the station's", said: "Village People - Y.M.C.A.", pick: 0,
+             found: [["Village People - YMCA (OFFICIAL Music Video 1978)", "Village People"]]},
+            {tag: "a space the act does not write", said: "UB 40 - Red Red Wine", pick: 0,
+             found: [["UB40 - Red Red Wine (Official Video HD Remastered)", "UB40"]]},
+            {tag: "a hyphen left out", said: "AHA - Take On Me", pick: 0, found: [["a-ha - Take On Me (Official Video) [4K]", "a-ha"]]},
+            {tag: "a letter standing alone", said: "'N Sync - Bye Bye Bye", pick: 0, found: [["*NSYNC - Bye Bye Bye (Official Video)", "*NSYNC"]]},
+            {tag: "a song in two words", said: "Hanson - Mmm Bop", pick: 0, found: [["Hanson - MMMBop (Official Music Video)", "HANSON"]]},
+            {tag: "and between apostrophes", said: "Led Zeppelin - Rock'n'Roll", pick: 0,
+             found: [["Led Zeppelin - Rock and Roll (Official Audio)", "Led Zeppelin"]]},
+            {tag: "a letter the station has not got", said: "MO - Final Song", pick: 0, found: [["MØ - Final Song (Official Video)", "MOMOMOYOUTH"]]},
+            {tag: "letters in Polish", said: "Dawid Podsiadlo - Malomiasteczkowy", pick: 0,
+             found: [["Dawid Podsiadło - Małomiasteczkowy (tekst)", "ArtA"]]},
+            {tag: "letters in Icelandic", said: "Asgeir - Dyrd i daudathogn", pick: 0, found: [["Ásgeir - Dýrð í dauðaþögn", "Ásgeir"]]},
+            {tag: "an umlaut written out", said: "Herbert Groenemeyer - Maenner", pick: 0,
+             found: [["Herbert Grönemeyer - Männer (offizielles Musikvideo)", "Herbert Grönemeyer"]]},
+            {tag: "an act by its initials", said: "CCR - Bad Moon Rising", pick: 0,
+             found: [["Creedence Clearwater Revival - Bad Moon Rising (Official Lyric Video)", "Creedence Clearwater Revival"]]},
+            {tag: "initials of nobody there", said: "CCR - Bad Moon Rising", pick: -1, found: [["Bad Moon Rising", "Rasputina"]]},
+            {tag: "another song by the same initials", said: "CCR - Bad Moon Rising", pick: -1,
+             found: [["CCR - Fortunate Son", "Creedence Clearwater Revival"]]},
+            {tag: "a song by its initials", said: "AC/DC - TNT", pick: -1, found: [["AC/DC - Touch Not Taken", "AC/DC"]]},
+            {tag: "two letters are no initials", said: "MO - Final Song", pick: -1, found: [["Final Song (My Own Version)", "Anna"]]},
+            {tag: "an act inside a longer word", said: "MO - Final Song", pick: -1, found: [["Final Song", "Momo Kids"]]},
+        ]
+    }
+    function test_download_pick_wants_the_song_and_its_act(row) {
+        compare(SL.downloadPick(row.said, row.found.map(f => f[0]), row.found.map(f => f[1])), row.pick)
+    }
+
+    function test_download_pick_without_an_act_wants_the_very_name_data() {
+        return [
+            {tag: "a toy", said: "Barbie Doll", pick: -1, found: [["Testing Barbie Doll Hacks To See If They ACTUALLY Work!?", "DelightfulDolls"]]},
+            {tag: "a car", said: "Pontiac GTO", pick: -1,
+             found: [["LEFT FOR DEAD 1968 Pontiac GTO! Rusty, Wrecked, Parted Out - CAN WE RESTORE IT?", "Pole Barn Garage"],
+                     ["2005 Pontiac GTO | Retro Review", "MotorWeek"]]},
+            {tag: "a series", said: "The Brady Bunch", pick: -1,
+             found: [["The Brady Bunch (1969): 15 Weird Facts You Didn't Know!", "Remember When"],
+                     ["THE BRADY BUNCH: BR4 (OFFICIAL VIDEO)", "BabyTron SB and 5 more"]]},
+            {tag: "the news", said: "P3 Nyheter", pick: -1, found: [["P3 Nyheter: En snabbkurs om terrorgruppen IS", "P3 Sveriges Radio"]]},
+            {tag: "nobody", said: "Unknown - Beam Complete", pick: -1,
+             found: [["Simply Supported Beam   calculating 2 unknown forces", "Valerie Webber"]]},
+            {tag: "a jingle said twice", said: "Jingles 5 - Jingles 5", pick: -1,
+             found: [["The Mighty Jingles | Top 5 Tanks | The Tank Museum", "The Tank Museum"]]},
+            {tag: "an act and no song", said: "Metallica", pick: -1, found: [["Metallica - One (Official Video)", "Metallica"]]},
+            {tag: "a song", said: "Hey Paula", pick: 0, found: [["Paul & Paula - Hey Paula (1964) (Stereo / Lyrics)", "LilLinks"]]},
+            {tag: "a song in two words", said: "Mmm Bop", pick: 0, found: [["Hanson - MMMBop (Official Music Video)", "HANSON"]]},
+            {tag: "a song in quotes", said: "MEME SI TU REVENAIS", pick: 0,
+             found: [["Claude François \"Même si tu revenais\" - Archive vidéo INA", "INA Chansons"]]},
+            {tag: "an old song", said: "Traditional - Joseph, lieber Joseph mein,Joseph", pick: 0,
+             found: [["Joseph, lieber Joseph mein", "Barbara Ertl - Topic"]]},
+            {tag: "a song named after its act", said: "Black Sabbath - Black Sabbath", pick: 1,
+             found: [["Black Sabbath - Paranoid (Official Video)", "Black Sabbath"], ["Black Sabbath - Black Sabbath (Official Video)", "Black Sabbath"]]},
+            {tag: "another song of the act it is named after", said: "Black Sabbath - Black Sabbath", pick: -1,
+             found: [["Black Sabbath - Paranoid (Official Video)", "Rhino"], ["Paranoid", "BlackSabbathVEVO"]]},
+            {tag: "a talk about something of that name", said: "Blue Moon", pick: -1,
+             found: [["Blue Moon | Everything you need to know about the second moon in one month", "Sky Guide"]]},
+            {tag: "the act alone", said: "rita coolidge your love has lifted me higher", pick: -1, found: [["Rita Coolidge", "A Fan"]]},
+            {tag: "a year behind the name", said: "Blue Monday", pick: 0, found: [["Blue Monday 1988", "A Fan"]]},
+            {tag: "the show's theme", said: "The Flintstones", pick: 1,
+             found: [["The Flintstones meet the neighbours next door", "Cartoons"], ["The Flintstones Theme Song", "woody558"]]},
+            {tag: "the act at the end of the line", said: "A Merry Jingle by The Greedies", pick: 0,
+             found: [["A Merry Jingle", "The Greedies - Topic"], ["The Greedies A Merry Jingle Lyrics", "cabdriveruk"]]},
+            {tag: "nobody at the end of the line", said: "Greensleeves by Unknown", pick: 1,
+             found: [["The unknown story of a green sleeve", "Tales"], ["Greensleeves", "Choir"]]},
+            {tag: "by in the song's name", said: "Step By Step", pick: 1,
+             found: [["Step Up 3D - Final Dance", "Lionsgate"], ["New Kids On The Block - Step By Step (Official Video)", "NKOTBVEVO"]]},
+            {tag: "by and nobody after it", said: "Stand By Me", pick: 1,
+             found: [["The Police - Don't Stand So Close To Me (Official Music Video)", "ThePoliceVEVO"],
+                     ["Ben E. King - Stand By Me (Audio)", "7clouds Rock"]]},
+            {tag: "a word the programs know", said: "Constructor", pick: -1, found: [["What a constructor does", "Lessons"]]},
+            {tag: "a wrapping word in the name", said: "Song 2", pick: 0, found: [["Blur - Song 2 (Official Music Video)", "Blur"]]},
+            {tag: "act and song with no dash", said: "rita coolidge your love has lifted mehigher higher 1977", pick: 0,
+             found: [["Rita Coolidge - (Your Love Has Lifted Me) Higher And Higher (1977)", "NVNCBL"]]},
+            {tag: "another episode", said: "Ori Uplift Uplifting Only Episode 659", pick: -1,
+             found: [["Ori Uplift Uplifting Only Episode 600", "Ori Uplift"]]},
+        ]
+    }
+    function test_download_pick_without_an_act_wants_the_very_name(row) {
+        compare(SL.downloadPick(row.said, row.found.map(f => f[0]), row.found.map(f => f[1])), row.pick)
+    }
+
+    function test_download_pick_prefers_the_song_to_another_take_data() {
+        return [
+            {tag: "a track to play along to", said: "Frank Stallone - Far From Over", pick: 1,
+             found: [["Frank Stallone - Far From Over (no bass) / backing track for bassplayer", "Davide Panetta"], ["Far From Over", "Frank Stallone - Topic"]]},
+            {tag: "a concert", said: "Deep Purple - Child In Time", pick: 1,
+             found: [["Deep Purple - Child In Time - Live (1970)", "Deep Purple Official"], ["Deep Purple-Child in Time", "shotguy1"]]},
+            {tag: "an hour of it", said: "Pat Metheny Group - Last Train Home", pick: 2,
+             found: [["Last Train Home", "Pat Metheny"], ["Pat Metheny Group - Last Train Home (1 Hour Extended)", "slyellow2 Music"],
+                     ["PAT METHENY GROUP - Last Train Home (Original Video - Railway Version  - 720p HD)", "Enza Pavanelli"]]},
+            {tag: "somebody else's cover", said: "Eska ROCK: Rezerwat - Zaopiekuj Się Mną", pick: 1,
+             found: [["Karolina Stanisławczyk & Kobe Szydłowski feat. Bartek Klęba - Zaopiekuj się mną (Rezerwat cover)", "hypsteriarecords"],
+                     ["Zaopiekuj Sie Mna", "Rezerwat Official"]]},
+            {tag: "nothing but a concert", said: "Josh Gracin - Wheels", pick: 0, found: [["Josh Gracin - Wheels (Live)", "EventZoneOrg"]]},
+            {tag: "the concert that was asked for", said: "Queen - Radio Ga Ga (Live Aid)", pick: 1,
+             found: [["Queen - Radio Ga Ga (Official Video)", "Queen Official"], ["Queen - Radio Ga Ga (Live Aid)", "Queen Official"]]},
+            {tag: "a concert spelled as the station does", said: "B52's - Love Shack", pick: 0,
+             found: [["The B-52's - Love Shack (Official Music Video)", "RHINO"], ["The B52's -  Love Shack  (Live 1989)", "Club Escape80"]]},
+            {tag: "a cover spelled as the station does", said: "R.E.M. - Losing My Religion", pick: 0,
+             found: [["REM - Losing My Religion", "A Fan"], ["R.E.M. - Losing My Religion (cover)", "Another Fan"]]},
+            {tag: "a rehearsal spelled without the dots", said: "R.E.M. - Shiny Happy People", pick: 0,
+             found: [["R.E.M. - Shiny Happy People (Official Music Video)", "remhq"], ["REM - Shiny Happy People Rehearsal # 2 - 1991", "heidigretel"]]},
+            {tag: "a cover by the initials", said: "CCR - Bad Moon Rising", pick: 0,
+             found: [["Creedence Clearwater Revival - Bad Moon Rising", "A Fan"], ["CCR - Bad Moon Rising (cover)", "Another Fan"]]},
+            {tag: "live in the song's name", said: "Paul McCartney & Wings - Live And Let Die", pick: 0,
+             found: [["Paul McCartney & Wings - Live And Let Die", "a fan"], ["Live And Let Die (Remastered)", "Paul McCartney & Wings"]]},
+        ]
+    }
+    function test_download_pick_prefers_the_song_to_another_take(row) {
+        compare(SL.downloadPick(row.said, row.found.map(f => f[0]), row.found.map(f => f[1])), row.pick)
+    }
+
     function test_country_display_name_only_trusts_an_exact_locale() {
         compare(SL.countryDisplayName("FI", "en_US"), "Finland")
         compare(SL.countryDisplayName("DE", "en_US"), "Germany")

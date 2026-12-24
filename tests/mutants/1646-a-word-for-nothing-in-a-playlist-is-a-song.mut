@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An HLS playlist that names its song "Unknown" is taken at its word.
+
+history:
+  The header showed "Unknown", and the song before it went to the history as if a
+  new one had started.
+
+target:
+  package/contents/ui/hlstitle.py
+
+find:
+  if song.lower().startswith("spot block") or song.lower() in _PLACEHOLDERS:
+
+replace:
+  if song.lower().startswith("spot block"):
+
+expect:
+  Killed by tests/test_hlstitle.py::test_a_placeholder_ends_the_song.

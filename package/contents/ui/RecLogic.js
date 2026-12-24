@@ -158,6 +158,48 @@ function olderFilesLine(quotedPrefix, beforeMs) {
            + " ] 2>/dev/null && rm -f \"$f\"; done; "
 }
 
+// The shell lines a panel's start runs for recordings it never finished:
+// Plasma ended while they ran, and their audio is still in the hidden folders
+// .onair-<id>-<number>.<start ms>. Only sessions before beforeMs are looked at.
+// Each recording gets the name its capture wrote beside the folder, or one made
+// from its start time, with " (2)", " (3)" and so on when that is taken, as a
+// saved song does, and its track list goes along. Nothing is overwritten and no
+// audio is removed. A folder is left alone while a process still names it,
+// which the capture shell and its ffmpeg both do from first to last. "" when
+// an input cannot be trusted in a command.
+function recoverLine(folder, urlBase, id, beforeMs) {
+    if (typeof folder !== "string" || folder.charAt(0) !== "/"
+        || typeof urlBase !== "string" || urlBase.charAt(0) !== "/"
+        || typeof id !== "string" || !/^\d+$/.test(id)
+        || beforeMs !== _wholeMs(beforeMs) || beforeMs > 9007199254740991)
+        return ""
+    var q = PodcastLogic.shQuote
+    var ours = "/.onair-" + id + "-"
+    return "m=" + q(folder) + "; u=" + q(urlBase) + "; "
+        + "for d in \"$m\"" + ours + "*; do [ -d \"$d\" ] && [ ! -L \"$d\" ] || continue; "
+        + "k=${d##*" + ours + "}; case $k in *[!0-9.]*|*.*.*|.*|*.) continue;; *.*) ;; *) continue;; esac; "
+        + "ms=${k#*.}; [ \"$ms\" -lt " + beforeMs + " ] 2>/dev/null || continue; "
+        // Five seconds for a writer the start has just ended. The pattern goes
+        // in on stdin, or grep would find it in its own command line.
+        + "i=0; while printf %s \"${d##*/}/\" | grep -qsFf - /proc/[0-9]*/cmdline; do "
+        + "[ $i -lt 25 ] || continue 2; i=$((i+1)); sleep 0.2; done; [ -d \"$d\" ] || continue; "
+        // A name without its newline was cut off while it was written.
+        + "b=; [ -f \"$d.name\" ] && [ ! -L \"$d.name\" ] && IFS= read -r b < \"$d.name\" || b=; "
+        + "case $b in */*) b=;; 'REC '?*) ;; *) b=;; esac; "
+        + "[ -n \"$b\" ] || { s=${ms%???}; b=" + q("REC " + sanitizeStationName("") + " ")
+        + "\"$(date -d \"@$s\" '+%Y-%m-%d %H.%M.%S').${ms#\"$s\"}-" + id + "\"; }; "
+        + "t=$u-tracks-$k; [ -s \"$t\" ] || t=$d/audio.tracks.txt; "
+        + "for a in \"$d\"/audio.*; do case $a in *.tracks.txt) continue;; esac; "
+        + "[ -f \"$a\" ] && [ ! -L \"$a\" ] && [ -s \"$a\" ] || continue; "
+        + "e=${a##*.}; n=1; while [ $n -le 1000 ]; do c=$m/$b; [ $n -eq 1 ] || c=\"$c ($n)\"; "
+        + "if ! { [ -e \"$c.$e\" ] || [ -L \"$c.$e\" ] || [ -e \"$c.tracks.txt\" ] || [ -L \"$c.tracks.txt\" ]; }; then "
+        + "mv -nT \"$a\" \"$c.$e\" 2>/dev/null; "
+        + "[ -e \"$a\" ] || { [ -s \"$t\" ] && mv -nT \"$t\" \"$c.tracks.txt\" 2>/dev/null; break; }; "
+        // Not moved and nothing there either: another name will not help.
+        + "[ -e \"$c.$e\" ] || break; fi; n=$((n+1)); done; done; "
+        + "rmdir \"$d\" 2>/dev/null && rm -f \"$d.name\"; done; "
+}
+
 // Where a capture writes and how: { ext, args, copy, narrow }. A stream copy
 // is first tried in the container its address ends in: a right ending stays
 // out of Matroska whatever a wrong directory row says. A wrong ending is

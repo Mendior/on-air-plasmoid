@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A replacement address on trial is given the time of a station's own retry.
+
+history:
+  The next one in line waits behind it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                                         : !onRelay && root._healPendingUrl === "" && root._healRetryAttempts > 0 ? 30000 : 15000;
+
+replace:
+                                         : !onRelay && root._healRetryAttempts > 0 ? 30000 : 15000;
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads, in test_how_long_an_address_is_waited_for. Line-neutral.

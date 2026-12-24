@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "Unknown" and "Traditional" are looked for as acts.
+
+history:
+  No video names them, or the one that does is a physics lesson.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+  _NOBODY.includes(_bare(artist)) ? "" : artist
+
+replace:
+  artist
+
+expect:
+  Killed by
+  tests/qml/tst_tracklogic.qml::test_download_halves.

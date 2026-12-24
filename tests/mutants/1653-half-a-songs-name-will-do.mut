@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Half the words of the song are enough.
+
+history:
+  "ABBA - Dancing Queen" was answered with another ABBA song that has dancing in it.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  _dlSaid(lead(TrackLogic.cleanQueryLocal(song)), inTitle) >= 0.6
+
+replace:
+  _dlSaid(lead(TrackLogic.cleanQueryLocal(song)), inTitle) >= 0.5
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

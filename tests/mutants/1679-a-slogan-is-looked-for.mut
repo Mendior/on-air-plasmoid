@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The button searches for the station's own name or address.
+
+history:
+  "Radio Caroline - www.radiocaroline.co.uk" brought an old interview.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (TrackLogic.stationTalk(TrackLogic.downloadQuery(track), currentStation)
+
+replace:
+  if (false
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_the_button_does_not_look_for_a_station_slogan.

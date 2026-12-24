@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The leftovers are not looked for where the music folder is a link.
+
+history:
+  find does not follow a link it is given by name.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  '" + safeMusicDir + "/' '"
+
+replace:
+  '" + safeMusicDir + "' '"
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_what_a_killed_helper_left_in_the_music_folder_is_cleared.

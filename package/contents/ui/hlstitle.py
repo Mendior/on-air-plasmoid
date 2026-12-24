@@ -25,7 +25,8 @@ _PLACEHOLDERS = {"", "-", "--", "unknown", "n/a", "none", "null"}
 
 def title(address: str) -> str | None:
     """The line reader.py prints: the name, __ICY_CLEAR__ for an advertising
-    block, "" when neither the playlist nor the segment being heard says.
+    block or a placeholder, "" when neither the playlist nor the segment being
+    heard says.
 
     None when the address answers with something else than an HLS playlist. The
     ICY road then asks as it always has.
@@ -65,10 +66,10 @@ def _named(address: str, text: str) -> str:
 
 def _line(artist: str, song: str) -> str:
     artist, song = _clean(artist), _clean(song)
-    if song.lower().startswith("spot block"):
-        return "__ICY_CLEAR__"
-    if song.lower() in _PLACEHOLDERS or len(song) > 512 or len(artist) > 256:
+    if not song or len(song) > 512 or len(artist) > 256:
         return ""
+    if song.lower().startswith("spot block") or song.lower() in _PLACEHOLDERS:
+        return "__ICY_CLEAR__"
     return f"{song}\t" if artist.lower() in _PLACEHOLDERS else f"{artist} - {song}\t"
 
 

@@ -28,6 +28,7 @@ Item {
     property string _healPendingUrl: ""
     property bool hasFirstDoor: false
     property string _previewUrl: ""
+    property string _lookingUp: ""
     property bool _tsPaused: false
     property bool _casting: false
     property string _podPlayingKey: ""
@@ -120,7 +121,8 @@ Item {
         var audition = root._healPendingUrl !== "" && _icyStreamTarget(playMusic.source) === root._healPendingUrl;
         var erred = standWatch.erred;
         playMusic.stop();
-        if (loadingUrl) { playMusic.source = ""; if (timeshift.hlsRelay) timeshift.dropSilentTap(); }   // its writer's end would start the station again
+        playMusic.source = "";   // in the same step: only stopped, the player waits for a silent connection to end, and all of Plasma with it
+        if (loadingUrl && timeshift.hlsRelay) timeshift.dropSilentTap();   // its writer's end would start the station again
         isError = true;
         errorTimer.restart();
         if (audition) {
@@ -142,7 +144,7 @@ Item {
     // The head of main.qml's _tryHealStation, to the line that tells the
     // alarm. What follows it there is the knock, the lookup and the ladder.
     function _tryHealStation() {
-        if (!_recoveryWanted() || isPlaying()) return;
+        if (!_recoveryWanted() || isPlaying() || root._lookingUp !== "") return;
         if (_orderLapsed()) return;
         if (root._previewUrl !== "") return;
         var st = _orderSubject();

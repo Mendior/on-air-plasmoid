@@ -29,6 +29,7 @@ import "ReorderLogic.js" as ReorderLogic
 import "RetryLogic.js" as RetryLogic
 import "SearchLogic.js" as SearchLogic
 import "StreamLogic.js" as StreamLogic
+import "TrackLogic.js" as TrackLogic
 import "TransportLogic.js" as TransportLogic
 import "ViewLogic.js" as ViewLogic
 
@@ -3177,7 +3178,8 @@ PlasmaExtras.Representation {
                                     enabledState: !root.downloading
                                     opacity: histHover.hovered ? 1.0 : 0.5
                                     tooltipText: i18n("Download this track")
-                                    onClicked: root.downloadTrack((histItem.model.artist ? histItem.model.artist + " - " : "") + histItem.model.trackName)
+                                    onClicked: root.downloadTrack(TrackLogic.preCleanTrack(
+                                                   (histItem.model.artist ? histItem.model.artist + " - " : "") + histItem.model.trackName, histItem.model.station))
                                 }
                                 // Un-like straight from the list (liked view only)
                                 CircleButton {
@@ -3405,8 +3407,8 @@ PlasmaExtras.Representation {
                                     // Row focus reveals the button so Tab can reach it;
                                     // its own focus keeps it revealed once tabbed into
                                     // (fileItem is no FocusScope — both terms needed).
-                                    opacity: armed ? 1.0 : ((fileHover.hovered || fileItem.activeFocus || fileRemoveBtn.activeFocus) ? 0.6 : 0.0)
-                                    visible: opacity > 0.0
+                                    // Faint at rest, for a finger that has no pointer to bring it up.
+                                    opacity: armed ? 1.0 : ((fileHover.hovered || fileItem.activeFocus || fileRemoveBtn.activeFocus) ? 0.6 : 0.35)
                                     about: fileItem.filePath
                                     restingTip: PathLogic.recordingTrackList(fileItem.filePath)
                                                 ? i18n("Delete recording and track list") : i18n("Delete file")

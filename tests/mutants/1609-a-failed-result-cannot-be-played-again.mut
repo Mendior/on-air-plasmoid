@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Play on a search result hands the player the address it already holds.
+
+history:
+  After a failure the button of that row did nothing.
+
+target:
+  package/contents/ui/config/configSearch.qml
+
+find:
+                                  root._endAudition()
+                                  testPlay.source = currentUrl
+
+
+replace:
+                                  testPlay.stop()
+                                  testPlay.source = currentUrl
+
+
+expect:
+  Killed by tests/qml/tst_configaudiosearch.qml, in test_play_on_the_same_result_opens_it_again. Line-neutral.

@@ -21,6 +21,8 @@ def test_connect_watchdog(tmp_path: Path) -> None:
     face = (ui / "FullRepresentation.qml").read_text()
     start = main.index("    Timer {\n        id: connectWatchdog")
     watch = main[start : main.index("\n    }", start) + 6]
+    start = main.index("    Timer {\n        id: stallTimer")
+    stall = main[start : main.index("\n    }", start) + 6]
     methods = re.findall(
         r"(?ms)^    function (?:_streamDied|_retrySavedDoor|_retryLowerBitrate|_playStation|isPlaying)\(.*?^    }",
         main,
@@ -95,9 +97,12 @@ TestCase {
     function _tryHealStation() { route = "knock" }
     function _recoveryWanted() { return _wantsPlaying }
     function _replayOrder() { route = "saved" }
+    function _orderLapsed() { return false }
+    property int _stallAttempts: 0
     function footer() FOOTER
     METHODS
     WATCH
+    STALL
 
     function init() {
         playMusic = { source: url, playbackState: MediaPlayer.StoppedState,
@@ -144,6 +149,56 @@ TestCase {
         init(); standWatch = { erred: true }; _previewUrl = url
         _streamDied()
         compare(route, "preview")
+    }
+    // A player in the middle of a station. As Qt's own does, it takes the
+    // address it already holds for no change at all, and opens nothing.
+    property var opened: []
+    function sounding(status) {
+        let held = url
+        opened = []
+        const player = { mediaStatus: status, playbackState: MediaPlayer.PlayingState,
+                         stop: function() { player.playbackState = MediaPlayer.StoppedState },
+                         play: function() { player.playbackState = MediaPlayer.PlayingState } }
+        Object.defineProperty(player, "source", {
+            get: function() { return held },
+            set: function(next) {
+                if (String(next) === held) return
+                held = String(next)
+                opened.push(held)
+            } })
+        playMusic = player
+    }
+    // A station that goes silent keeps its connection open. Stopped on one, Qt waits for it on
+    // Plasma's own thread until the read gives up: 14 s of a panel that answers nobody (bench,
+    // 2026-12-24). A change of source in the same step ends the read.
+    function test_a_silent_station_is_let_go_as_it_is_stopped_data() {
+        return ["heal", "knock", "audition", "preview", "saved"].map(function(tag) {
+            return { tag: tag }
+        })
+    }
+    function test_a_silent_station_is_let_go_as_it_is_stopped(data) {
+        sounding(MediaPlayer.BufferingMedia)
+        switch (data.tag) {
+        case "knock": standWatch = { erred: true }; break
+        case "audition": _healPendingUrl = url; break
+        case "preview": _previewUrl = url; break
+        case "saved": kinHunt.playingDoor = url; break
+        }
+        _streamDied()
+        compare(playMusic.playbackState, MediaPlayer.StoppedState)
+        compare(playMusic.source, "", "the player was stopped and still holds the silent connection")
+        tryCompare(root, "route", data.tag, 500)
+    }
+    function test_a_stalled_station_is_opened_again() {
+        sounding(MediaPlayer.StalledMedia)
+        _stallAttempts = 0
+        stallTimer.triggered()
+        const deadline = connectWatchdog.running
+        connectWatchdog.stop()
+        compare(opened, ["", url], "the retry left the player on the connection that had stalled")
+        compare(playMusic.playbackState, MediaPlayer.PlayingState)
+        compare(_stallAttempts, 1)
+        verify(deadline, "nothing watches the new connection")
     }
     function test_leave_alone_data() {
         return ["stopped", "pause", "fade", "buffering", "buffered", "empty", "file"].map(function(tag) {
@@ -206,6 +261,7 @@ TestCase {
     suite = tmp_path / "tst_connect.qml"
     suite.write_text(
         qml.replace("WATCH", watch)
+        .replace("STALL", stall)
         .replace("METHODS", "\n".join(methods))
         .replace("FOOTER", footer.removeprefix("text: "))
     )

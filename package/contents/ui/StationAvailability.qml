@@ -109,7 +109,7 @@ QtObject {
             }
         }
         xhr.open("GET", url)
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46")
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47")
         guard = timerOwner._armXhrTimeout(xhr, 6000)
         xhr.send()
     }

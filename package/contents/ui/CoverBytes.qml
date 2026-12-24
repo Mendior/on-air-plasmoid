@@ -58,7 +58,7 @@ Canvas {
         var xhr = asker.bounded(byteLimit, true, 12000);
         request = xhr;
         xhr.open("GET", address);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         xhr.responseType = "arraybuffer";
         xhr.onreadystatechange = function() {
             if (request !== xhr || xhr.readyState < xhr.LOADING) return;

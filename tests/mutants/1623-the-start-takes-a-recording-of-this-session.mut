@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The start of a panel saves a recording of its own session too.
+
+history:
+  A folder whose start time is this session's belongs to a recording that is
+  running or about to start. Only older sessions' folders are left behind.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+          + "ms=${k#*.}; [ \"$ms\" -lt " + beforeMs + " ] 2>/dev/null || continue; "
+
+replace:
+          + "ms=${k#*.}; [ \"$ms\" -lt 9999999999999 ] 2>/dev/null || continue; "
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_a_recording_of_this_session_is_not_touched.
+  Line-neutral.

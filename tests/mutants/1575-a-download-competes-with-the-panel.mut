@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The engine runs at the priority of the panel.
+
+history:
+  It is charged to the share of the processor the panel has.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  timeout -k 10 1800 $apart nice -n 19 yt-dlp
+
+replace:
+  timeout -k 10 1800 $apart yt-dlp
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_download_gives_way_to_the_sound_and_the_panel.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  History already filed under another show does not hold a key back.
+
+history:
+  A mark made since the upgrade is the plainest proof that a second show
+  uses the same guid.
+
+target:
+  package/contents/ui/PodcastLogic.js
+
+find:
+              if (filed && id.indexOf(own) !== 0) taken[id.substring(filed[0].length)] = true
+
+replace:
+              if (filed && id.indexOf(own) !== 0) continue
+
+expect:
+  Killed by tests/qml/tst_podcastlogic.qml::test_a_key_another_show_answers_to_is_taken.

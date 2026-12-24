@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  One word in three of the act's name is enough.
+
+history:
+  Any other quartet that recorded "Take Five" passed for the Dave Brubeck Quartet.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  (_dlFits(asked.title, asked.artist, title, channel, byInitials ? 0 : 0.5)
+
+replace:
+  (_dlFits(asked.title, asked.artist, title, channel, byInitials ? 0 : 0.3)
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  What a broken download left behind is never cleared.
+
+history:
+  The folder it is prepared in is hidden, so nobody else would find it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  find .onair-incoming -mindepth 1 -maxdepth 1 -mtime +7 -exec
+
+replace:
+  find .onair-incoming -mindepth 1 -maxdepth 1 -mtime +700 -exec
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_leftovers_of_broken_downloads_go_after_a_week.

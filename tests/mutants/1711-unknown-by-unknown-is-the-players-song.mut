@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "Unknown - Unknown" is shown as a song when the player brings the titles.
+
+history:
+  The song before it is over all the same.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  "unknown", "unknown - unknown",
+
+replace:
+  "unknown",
+
+expect:
+  Killed by
+  tests/test_station_title.py::test_a_placeholder_ends_the_song_on_the_players_own_road.

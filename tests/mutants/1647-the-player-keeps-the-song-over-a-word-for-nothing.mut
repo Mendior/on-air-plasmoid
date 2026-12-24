@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The player's own titles still pass a placeholder over in silence.
+
+history:
+  Where Qt names the songs itself, the finished one stayed in the header.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (root._qtMetaWorks && !root._stationPlaylist && !timeshift.shifted && !root._tsPaused) root.metadata = "";
+
+replace:
+  if (cleaned === "" && root._qtMetaWorks && !root._stationPlaylist && !timeshift.shifted && !root._tsPaused) root.metadata = "";
+
+expect:
+  Killed by
+  tests/test_station_title.py::test_a_placeholder_ends_the_song_on_the_players_own_road.

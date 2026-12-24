@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The act's own channel earns nothing when the results are ranked.
+
+history:
+  A cover that names the act in its title won over the act's own upload.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  _dlWords(name).length * _dlSaid(name, near)
+
+replace:
+  _dlWords(name).length * _dlSaid(name, offered)
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_prefers_the_song_to_another_take.

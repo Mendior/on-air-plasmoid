@@ -485,6 +485,16 @@ function shQuote(s) {
                  .replace(/'/g, "'\\''") + "'"
 }
 
+// Sets $apart, to be put in front of a heavy helper. What plasmashell starts is
+// charged to plasmashell, and where its memory is limited the kernel makes all
+// of them wait: the panel stood still for up to five seconds at a time while
+// yt-dlp was at work. In a scope of its own the helper has the wait to itself.
+// $apart stays empty where systemd cannot give it one.
+function setApart() {
+    return "apart='systemd-run --user --scope -q --collect --slice=background.slice'; "
+         + "timeout 5 $apart true 2>/dev/null || apart=; "
+}
+
 // The resume map, kept honest: entries are {sec, dur, at}; the newest
 // `cap` survive. Returns a NEW map — the caller owns persistence.
 function prunePositions(map, cap) {
@@ -648,6 +658,24 @@ function recoverHistory(map, downloads, queue, seen, played) {
         if (owners[key] === undefined) owners[key] = id
         else if (owners[key] !== id) owners[key] = ""
     }
+    _eachNamedEpisode(downloads, queue, seen, note)
+    let changed = false
+    for (const key of Object.keys(map)) {
+        if (key[0] === "\u001f") continue
+        // Keep unresolved history apart, so a later download or removal
+        // cannot hand it out at startup. Opening a show may claim it.
+        const target = owners[key] || `\u001f?${key}`
+        if (map[target] === undefined)
+            map[target] = played ? { at: Number(map[key]) || 0 } : map[key]
+        delete map[key]
+        changed = true
+    }
+    return changed
+}
+
+// The episodes that can be tied to a show without asking anyone: the
+// download ledger, Up next and the newest one a refresh remembers.
+function _eachNamedEpisode(downloads, queue, seen, note) {
     for (const file in downloads) {
         const row = downloads[file]
         if (row) note(row.key, row.feed)
@@ -657,18 +685,70 @@ function recoverHistory(map, downloads, queue, seen, played) {
         const k = typeof seen[feed] === "string" ? seen[feed] : seen[feed]?.newest
         if (typeof k === "string" && k.indexOf("t:") !== 0) note(k, feed)
     }
-    let changed = false
-    for (const key of Object.keys(map)) {
-        if (key[0] === "\u001f") continue
-        // Keep unresolved history separate. A later download or removal
-        // cannot establish who owned an old mark on the day of upgrade.
-        const target = owners[key] || `\u001f?${key}`
-        if (map[target] === undefined)
-            map[target] = played ? { at: Number(map[key]) || 0 } : map[key]
-        delete map[key]
-        changed = true
+}
+
+// The episode keys another show is known to use. A guid is only unique in its
+// own feed, so an old record under one of these cannot be told apart. rows are
+// whatever episodes are held in memory: {key or guid and url, feed}.
+function keysOfOtherShows(feed, maps, downloads, queue, seen, rows) {
+    const own = historyPrefix(feed), mine = feedKey(feed)
+    const taken = Object.create(null)
+    function note(key, show) {
+        if (key && feedKey(show) !== mine) taken[key] = true
+    }
+    _eachNamedEpisode(downloads, queue, seen, note)
+    for (const show in seen)
+        for (const key of [].concat(seen[show]?.retry || [], seen[show]?.held || [])) note(key, show)
+    for (let i = 0; i < rows.length; i++)
+        note(rows[i].key || episodeKey(rows[i].guid, rows[i].url), rows[i].feed)
+    // History already filed under another show proves that show has the key.
+    for (const map of maps) {
+        for (const id of Object.keys(map)) {
+            const filed = /^\u001f"(?:[^"\\]|\\.)*":/.exec(id)
+            if (filed && id.indexOf(own) !== 0) taken[id.substring(filed[0].length)] = true
+        }
+    }
+    return taken
+}
+
+// Old marks and resume points named no show. Once a show's list is in, those
+// under its episodes' keys become its own, unless the key is taken. A claimed
+// mark stays {at}, so the cleanup never takes it as proof that a file may go.
+// What the listener did since the upgrade wins, and the old record goes too,
+// or unmarking the episode would bring it back at the next opening.
+function claimHistory(positions, played, feed, episodes, taken) {
+    const changed = { positions: false, played: false }
+    for (let i = 0; i < episodes.length; i++) {
+        const key = episodeKey(episodes[i].guid, episodes[i].url)
+        // A guid with the separator in it could name another show's record.
+        if (!key || key.indexOf("\u001f") >= 0 || taken[key]) continue
+        const id = historyKey(key, feed), old = [`\u001f?${key}`, key]
+        // Finished since the upgrade: the old bookmark has nothing to resume.
+        const finished = typeof played[id] === "number"
+        if (_claim(positions, id, old, finished, p => p && typeof p === "object" ? p : undefined))
+            changed.positions = true
+        if (_claim(played, id, old, false, m => ({ at: Number(m?.at !== undefined ? m.at : m) || 0 })))
+            changed.played = true
     }
     return changed
+}
+
+// Moves an old record under id, or drops it where id has a newer word. A
+// value of the wrong shape stays where it is.
+function _claim(map, id, old, superseded, shaped) {
+    let moved = false
+    for (const from of old) {
+        // A bare guid like "constructor" must not read what every object has.
+        if (!Object.prototype.hasOwnProperty.call(map, from)) continue
+        if (!superseded && map[id] === undefined) {
+            const value = shaped(map[from])
+            if (value === undefined) continue
+            map[id] = value
+        }
+        delete map[from]
+        moved = true
+    }
+    return moved
 }
 
 function moveHistory(map, oldFeed, newFeed) {

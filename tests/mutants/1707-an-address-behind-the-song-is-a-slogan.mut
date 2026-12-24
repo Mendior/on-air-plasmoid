@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A web address behind the song makes the whole line the station's own talk.
+
+history:
+  "Artist - Title - www.station.com" was not looked for.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (TrackLogic.stationTalk(TrackLogic.downloadQuery(track), currentStation)
+
+replace:
+  if (TrackLogic.stationTalk(track, currentStation)
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_the_button_does_not_look_for_a_station_slogan.

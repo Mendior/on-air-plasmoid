@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An old mark goes to whichever show with that guid is opened first.
+
+history:
+  Feeds that count their episodes all have a "1", and a mark in the wrong
+  show is worse than a missing one.
+
+target:
+  package/contents/ui/PodcastLogic.js
+
+find:
+          if (!key || key.indexOf("\u001f") >= 0 || taken[key]) continue
+
+replace:
+          if (!key || key.indexOf("\u001f") >= 0) continue
+
+expect:
+  Killed by tests/qml/tst_podcastlogic.qml::test_a_taken_key_is_left_set_aside.

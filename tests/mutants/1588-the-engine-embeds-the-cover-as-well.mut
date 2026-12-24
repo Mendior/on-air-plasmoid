@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The listener's wish for covers reaches the engine too.
+
+history:
+  It needs mutagen for an Opus file, and without it the whole download failed.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  --write-thumbnail --no-embed-thumbnail -P
+
+replace:
+  --write-thumbnail -P
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_the_listeners_own_settings_do_not_lose_the_song[cover-best],
+  where mutagen is not installed.

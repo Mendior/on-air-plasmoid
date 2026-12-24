@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A file of the name is taken for the song itself.
+
+history:
+  Two artists' "Home" met under one name, and the second replaced the first.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  while [ -e \"$to.$ext\" ] && ! ffprobe
+
+replace:
+  while false && ! ffprobe
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_two_songs_of_one_name_are_both_kept[best].

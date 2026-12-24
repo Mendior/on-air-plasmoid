@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The writer goes on keeping the list's address for the pause buffer.
+
+history:
+  What it holds is no sound, and the station's own stream starts a new one.
+
+target:
+  package/contents/ui/PlayProof.qml
+
+find:
+          proof.engine.disarm()   // what it keeps is the list
+
+replace:
+          // what it keeps is the list
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_a_playlist_played_as_it_is_goes_to_the_heal_road.

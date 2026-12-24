@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The act of a named edition has to stand in the title.
+
+history:
+  "Helter Skelter (Remastered 2009)" on The Beatles' own channel was refused.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  || (n === 0 && ` ${_dlTokens(channel).join(" ")} `.includes(part)))) return;
+
+replace:
+  )) return;
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "Song by Act" is never read as a song and an act.
+
+history:
+  The fan's lyric video that holds the whole line won over the band's own upload.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  if (turned && !titles.some(title => _dlFields(title).includes(_dlTokens(asked.title).join(""))))
+
+replace:
+  if (false)
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The button in Recent and Liked does not say which station it was.
+
+history:
+  The station's name at the front of the line stayed in the search.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  histItem.model.trackName, histItem.model.station))
+
+replace:
+  histItem.model.trackName, ""))
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_a_song_in_the_lists_is_looked_up_like_the_one_on_air.

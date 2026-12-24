@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The listener's yt-dlp may write straight onto the name.
+
+history:
+  What was fetched so far could not be told from what was converted, and went with it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+   --no-exec --part
+
+replace:
+   --no-exec
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_download_goes_on_where_the_line_broke[best].

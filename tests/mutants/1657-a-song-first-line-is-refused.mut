@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A line that names the song before the act is read one way only.
+
+history:
+  "I'd rather go blind - ETTA JAMES" was looked for as a song called Etta James.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  || _dlFits(asked.artist, asked.title, title, channel, 0.6));
+
+replace:
+  || false);
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

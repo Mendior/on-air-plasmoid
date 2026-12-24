@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Without an act the numbers of the line are not looked at.
+
+history:
+  Five words of six match between episode 600 and episode 659.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  if (!_dlNumbersIn(song, title)) return false;
+
+replace:
+  {}
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

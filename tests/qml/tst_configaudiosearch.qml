@@ -403,6 +403,88 @@ TestCase {
         compare(String(widget.player.source), "")
         compare(widget.player.playbackState, MediaPlayer.StoppedState)
     }
+    // Two results behind a closed port of this machine, or the first of them a sound of the
+    // widget's own, muted. The first is on trial.
+    readonly property string tone: String(Qt.resolvedUrl("../../package/contents/sounds/alarm-fallback.ogg"))
+    function auditioning(sound) {
+        const page = openPage()
+        for (const id of ["one", "two"]) {
+            const row = station(id, id, "MP3", 128)
+            row.url_resolved = "http://127.0.0.1:9/" + id
+            row.lastcheckok = 1
+            page._appendRow(row)
+        }
+        tryVerify(() => page.view.itemAtIndex(1) !== null)
+        if (sound) page.view.model.setProperty(0, "url_resolved", sound)
+        widget.sounding = false
+        widget.player = findChild(page, "auditionPlayer")
+        widget.player.audioOutput.muted = true
+        findChild(page.view.itemAtIndex(0), "previewStationButton").clicked()
+        compare(String(widget.player.source), sound || "http://127.0.0.1:9/one")
+        return page
+    }
+    function within(item, fits) {
+        const stack = [item]
+        while (stack.length) {
+            const child = stack.pop()
+            if (fits(child)) return child
+            stack.push(...Array.from(child.children))
+        }
+        return null
+    }
+    // Ends the audition of the first row in the way named, and says what the player was handed.
+    function endAudition(page, way) {
+        const given = [], player = widget.player, second = page.view.itemAtIndex(1)
+        const field = within(findChild(page, "stationSearchBy").parent, item => item instanceof Kirigami.SearchField)
+        page.isNoSearch = false
+        page._directorySpec = {by: "byname", typed: "Mount"}
+        player.sourceChanged.connect(() => given.push(String(player.source) || "nothing"))
+        switch (way) {
+        case "another search": field.text = "Mount"; field.accepted(); break
+        case "an empty search": field.text = ""; field.accepted(); break
+        case "Clear Results": within(page, item => item.text === "Clear Results").clicked(); break
+        case "another row's details": within(second, item => item.icon?.name === "documentinfo").clicked(); break
+        case "another row added": findChild(second, "addStationButton").clicked(); break
+        case "the directory switched off": plasmoid.configuration.showExtraDirectories = false; break
+        case "the page closed": page.destroy(); wait(0); break
+        case "Play once more": findChild(page.view.itemAtIndex(0), "previewStationButton").clicked(); break
+        }
+        return given
+    }
+    readonly property var ends: ["another search", "an empty search", "Clear Results", "another row's details",
+                                 "another row added", "the directory switched off"]
+    // A station that has gone silent holds a player that was only stopped, and the settings
+    // window and Plasma with it: whatever ends an audition takes the address too.
+    function test_an_audition_is_let_go_where_it_ends_data() {
+        return [...ends, "the page closed"].map(way => ({tag: way}))
+    }
+    function test_an_audition_is_let_go_where_it_ends(data) {
+        const page = auditioning(tone)
+        tryCompare(widget.player, "playbackState", MediaPlayer.PlayingState)
+        compare(endAudition(page, data.tag), ["nothing"], "the audition was stopped and still holds its connection")
+    }
+    // A player still opening a station does not wait when it is stopped. Handed another address, or
+    // none, it waits for the name lookup it cuts short, and the settings window and Plasma with it.
+    function test_an_audition_still_opening_is_only_stopped_data() {
+        return [...ends, "Play once more"].map(way => ({tag: way}))
+    }
+    function test_an_audition_still_opening_is_only_stopped(data) {
+        const page = auditioning()
+        compare(widget.player.mediaStatus, MediaPlayer.LoadingMedia)
+        compare(endAudition(page, data.tag), [], "the window waits for the name lookup that was cut short")
+    }
+    SignalSpy { id: refusals; signalName: "errorOccurred" }
+    function test_play_on_the_same_result_opens_it_again() {
+        // The address the player holds already is no change to it: after a failure the
+        // button of that row did nothing at all.
+        const page = auditioning()
+        refusals.target = findChild(page, "auditionPlayer")
+        refusals.clear()
+        tryCompare(refusals, "count", 1)
+        findChild(page.view.itemAtIndex(0), "previewStationButton").clicked()
+        tryCompare(refusals, "count", 2, 5000, "the second press asked nobody")
+        refusals.target = null
+    }
     function test_audio_search_applies_to_every_page_then_clears() {
         const page = openPage()
         page.limit = 2

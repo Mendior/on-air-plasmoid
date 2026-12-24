@@ -72,12 +72,18 @@ TestCase {
             property var seeks: []
             function setPosition(ms) { seeks.push(ms); position = ms; }
             property int mediaStatus: MediaPlayer.BufferingMedia
+            property int playbackState: MediaPlayer.StoppedState
+            property var app: null
+            // As Qt 6.12's GStreamer player answers one that stopped by itself: a pause reports a filled
+            // buffer at once, its state still stopped, and the stop after it leaves the source loaded.
+            function pause() { app.said.push("paused"); mediaStatus = MediaPlayer.BufferedMedia; }
+            function stop() { app.said.push("stopped"); playbackState = MediaPlayer.StoppedState; mediaStatus = MediaPlayer.LoadedMedia; }
             signal errorOccurred()
         }
     }
 
     function rig() {
-        var app = appComp.createObject(tc), engine = engineComp.createObject(tc, { app: app }), player = playerComp.createObject(tc);
+        var app = appComp.createObject(tc), engine = engineComp.createObject(tc, { app: app }), player = playerComp.createObject(tc, { app: app });
         return { w: watchComp.createObject(tc, { app: app, engine: engine, player: player }), app: app, engine: engine, player: player };
     }
 
@@ -446,6 +452,73 @@ TestCase {
         var r = rig(), t0 = plays(r);
         r.app.lapsed = true;
         compare(run(r, t0, 29976, 50000), -1)
+        compare(r.app.said, ["asked"])
+    }
+
+    // GStreamer's two ends of a station, as the bench saw them: the player
+    // stops and reports nothing. Its status stays at Buffering when the
+    // station fell silent, and at Buffered when the connection was reset.
+    function stopsWithoutAWord(status) {
+        var r = rig();
+        plays(r);
+        r.player.position = 31000;
+        if (status !== undefined) r.player.mediaStatus = status;
+        r.app.playing = false;
+        return r;
+    }
+
+    function test_a_player_that_stops_without_a_word_leaves_a_dead_station_data() {
+        return [{ tag: "it fell silent", status: MediaPlayer.BufferingMedia }, { tag: "it was cut off", status: MediaPlayer.BufferedMedia }];
+    }
+
+    function test_a_player_that_stops_without_a_word_leaves_a_dead_station(data) {
+        var r = stopsWithoutAWord(data.status);
+        compare(r.app.said, [], "a stop of the widget's own needs its moment to finish")
+        tryVerify(function() { return r.app.said.length > 0; }, 5000, "nobody looked at the stopped player")
+        // Qt's stop() passes over a player that says it is stopped, and the next start on it plays nothing: paused first.
+        compare(r.app.said, ["asked", "paused", "stopped", "disarmed", "died"])
+    }
+
+    function test_a_stand_in_that_stops_without_a_word_is_named_until_it_is_handed_over() {
+        var r = rig();
+        r.engine.relay = r.engine.standIn = true;
+        r.engine.relayUrl = "http://127.0.0.1:34567/";
+        r.player.source = r.engine.relayUrl;
+        r.app.playing = true;
+        r.app.playing = false;
+        verify(r.w._lookStopped())
+        compare(r.app.said, ["asked", "paused", "stopped", "died", "disarmed"])
+    }
+
+    function test_a_stop_with_a_reason_is_nobodys_death_data() {
+        return [
+            { tag: "the listener stopped it", then: function(r) { r.app._wantsPlaying = false; } },
+            { tag: "the widget stopped it", then: function(r) { r.player.mediaStatus = MediaPlayer.LoadedMedia; } },
+            { tag: "it opens", then: function(r) { r.player.mediaStatus = MediaPlayer.LoadingMedia; } },
+            { tag: "it ended", then: function(r) { r.player.mediaStatus = MediaPlayer.EndOfMedia; } },
+            { tag: "another station", then: function(r) { r.player.source = "http://s2.radio.ee/live.mp3"; } },
+            { tag: "the same station opened anew", then: function(r) { var url = r.player.source; r.player.source = ""; r.player.source = url; } },
+            { tag: "it plays again", then: function(r) { r.app.playing = true; } },
+            // The buffer's writer took the station over, and the player still plays its last seconds.
+            { tag: "it never stopped", then: function(r) { r.player.playbackState = MediaPlayer.PlayingState; } },
+            { tag: "it is paused", then: function(r) { r.player.playbackState = MediaPlayer.PausedState; } }
+        ];
+    }
+
+    function test_a_stop_with_a_reason_is_nobodys_death(data) {
+        var r = stopsWithoutAWord();
+        data.then(r);
+        verify(!r.w._lookStopped())
+        compare(r.app.said, [])
+    }
+
+    function test_a_quiet_stop_is_looked_at_once_and_a_lapsed_order_stays_down() {
+        var r = stopsWithoutAWord();
+        r.app.lapsed = true;
+        verify(!r.w._lookStopped())
+        compare(r.app.said, ["asked"])
+        r.app.lapsed = false;
+        verify(!r.w._lookStopped())
         compare(r.app.said, ["asked"])
     }
 

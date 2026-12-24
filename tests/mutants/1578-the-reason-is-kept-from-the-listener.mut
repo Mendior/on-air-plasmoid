@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only the engine's own errors are passed on.
+
+history:
+  A music folder that cannot be made was an unknown error.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  || dlSaid.pop() || i18n("Unknown error")
+
+replace:
+  || i18n("Unknown error")
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_a_failed_download_says_why.

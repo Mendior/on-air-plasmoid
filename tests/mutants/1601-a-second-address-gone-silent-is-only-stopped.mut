@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station's second address that goes silent is let go only while it is opening.
+
+history:
+  Only stopped, the player waited for a silent connection, and Plasma with it for up to twenty seconds.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          _healClearPending();
+          playMusic.stop();
+          playMusic.source = "";
+          var seq = _resolveCallSeq;
+
+replace:
+          _healClearPending();
+          playMusic.stop();
+          if (playMusic.mediaStatus === MediaPlayer.LoadingMedia) playMusic.source = "";
+          var seq = _resolveCallSeq;
+
+expect:
+  Killed by tests/test_connect_watchdog.py::test_connect_watchdog, in test_a_silent_station_is_let_go_as_it_is_stopped (saved). Line-neutral.

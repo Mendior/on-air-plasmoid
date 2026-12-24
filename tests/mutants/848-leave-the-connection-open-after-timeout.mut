@@ -9,9 +9,9 @@ history:
 target:
   package/contents/ui/main.qml
 find:
-  if (loadingUrl) { playMusic.source = "";
+  playMusic.source = "";   // in the same step:
 replace:
-  if (loadingUrl) { playMusic.stop();
+  playMusic.stop();   // in the same step:
 expect:
   Killed by tests/test_connect_watchdog.py::test_connect_watchdog.
   Line-neutral.

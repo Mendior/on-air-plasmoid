@@ -27,6 +27,7 @@ def test_apply_keeps_the_station_on_the_air(tmp_path: Path) -> None:
         """
 import QtQuick
 import QtTest
+import QtMultimedia
 import "ui" as Ui
 import "ui/CastLogic.js" as CastLogic
 import "ui/DoorLogic.js" as DoorLogic
@@ -61,9 +62,12 @@ TestCase {
     QtObject {
         id: playMusic
         property bool playing: false
+        property bool paused: false
+        readonly property int playbackState: playing ? MediaPlayer.PlayingState
+                                             : paused ? MediaPlayer.PausedState : MediaPlayer.StoppedState
         property string source: ""
         property int stops: 0
-        function stop() { stops++; playing = false }
+        function stop() { stops++; playing = false; paused = false }
     }
     QtObject {
         id: logoBackfill
@@ -137,6 +141,7 @@ TestCase {
         _stationNameByHost = ({})
         reloadStationsModel(true)
         playMusic.playing = true
+        playMusic.paused = false
         playMusic.source = b
         playMusic.stops = 0
         _currentOrigUrl = b
@@ -188,6 +193,51 @@ TestCase {
         on()
         apply(data.rows)
         stopped()
+    }
+
+    // The connection of a station that has gone silent holds a player that was only
+    // stopped, and Plasma with it: the address goes in the same step.
+    function test_a_stopped_station_is_let_go_data() {
+        return [
+            {tag: "playing here", rows: [row("A", a), row("C", c)]},
+            {tag: "paused on the local tap", paused: true, source: "http://127.0.0.1:34567/", rows: [row("A", a), row("C", c)]},
+            {tag: "a search result starred", source: "http://found.example/live", preview: true}
+        ]
+    }
+    function test_a_stopped_station_is_let_go(data) {
+        on()
+        if (data.source) playMusic.source = data.source
+        if (data.paused) { playMusic.playing = false; playMusic.paused = true }
+        if (data.preview) {
+            _previewUrl = data.source
+            popupWrites.enabled = true
+            _listWrite([row("A", a), row("B", b), row("C", c), row("Found", data.source)])
+            popupWrites.enabled = false
+        } else apply(data.rows)
+        verify(playMusic.stops > 0)
+        compare(playMusic.playbackState, MediaPlayer.StoppedState)
+        compare(playMusic.source, "", "the player was stopped and still holds its connection")
+    }
+
+    // The page names a file or an episode by the address in the player, and an address
+    // still being opened is let go by whoever takes the player over.
+    function test_what_the_stop_leaves_in_the_player_data() {
+        return [
+            {tag: "a file", source: "file:///home/u/Music/song.mp3"},
+            {tag: "an episode that streams", source: "https://show.example/episode.mp3", episode: true},
+            {tag: "a pause inside the buffer", source: "file:///run/user/1000/onair/buffer-1.ts", paused: true},
+            {tag: "a station that is opening", source: b, opening: true}
+        ]
+    }
+    function test_what_the_stop_leaves_in_the_player(data) {
+        on()
+        playMusic.source = data.source
+        if (data.paused || data.opening) { playMusic.playing = false; playMusic.paused = data.paused === true }
+        if (data.episode) { _podPlayingKey = "e1"; _podPlayingUrl = data.source }
+        apply([row("A", a)])
+        _podPlayingKey = _podPlayingUrl = ""
+        verify(playMusic.stops > 0)
+        compare(playMusic.source, data.source)
     }
 
     // Two programmes on one address: the deleted one is not the other.

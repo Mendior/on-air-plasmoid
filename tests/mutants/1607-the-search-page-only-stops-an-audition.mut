@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The search page stops an audition and leaves its connection open.
+
+history:
+  Only stopped, the player waited for a silent connection, and Plasma with it for up to twenty seconds. The same result could not be played again either.
+
+target:
+  package/contents/ui/config/configSearch.qml
+
+find:
+      function _endAudition() {
+          testPlay.stop()
+          if (testPlay.mediaStatus !== MediaPlayer.LoadingMedia) testPlay.source = ""
+
+
+replace:
+      function _endAudition() {
+          testPlay.stop()
+          testPlay.stop()
+
+
+expect:
+  Killed by tests/qml/tst_configaudiosearch.qml, in test_an_audition_is_let_go_where_it_ends. Line-neutral.

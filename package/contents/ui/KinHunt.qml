@@ -110,7 +110,7 @@ QtObject {
         try {
             xhr = _request();
             xhr.open("GET", url);
-            xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+            xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         } catch (e) {
             finish(0, "", "");
             return;

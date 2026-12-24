@@ -25,12 +25,23 @@ def test_playback_routes(tmp_path: Path) -> None:
                  "_replayAudition", "_isAuditionedStation", "addStationToList", "removeStation",
                  "_stationEntry", "_previewNameRescue", "_previewRetryByIdentity",
                  "reloadStationsModel", "_rbResolveUuid",
-                 "voteCurrentStation", "_maybeSendClick", "_routeChange", "isOn", "_markLastStation"):
+                 "voteCurrentStation", "_maybeSendClick", "_routeChange", "isOn", "_markLastStation",
+                 "_streamDied", "_retrySavedDoor", "_retryLowerBitrate", "_orderLapsed"):
         method = re.search(rf"(?ms)^( +)function {name}\(.*?^\1}}", main)
         assert method, name
-        methods.append(method[0].replace("Plasmoid.configuration.", "cfg."))
+        methods.append(method[0].replace("Plasmoid.configuration.", "cfg.")
+                       .replace("function _orderLapsed(", "function overdue("))
     source_change = re.search(r"(?ms)^( +)onSourceChanged: \{.*?^\1}", main)
     assert source_change
+    looking = re.search(r"(?m)^    property int _resolveCallSeq: 0\n    property string _lookingUp: .*\n"
+                        r"    on_ResolveCallSeqChanged: .*\n    readonly property bool _pickPending: .*$", main)
+    assert looking
+    methods.append(looking[0])
+    # What the ladder and the network's return do when their time comes.
+    for timer, road in (("healRetryTimer", "ladderKnocks"), ("netResumeTimer", "networkReturns")):
+        due = re.search(rf"(?ms)^    Timer \{{\n +id: {timer}\n.*?^( +)onTriggered: (\{{.*?^\1\}})", main)
+        assert due, timer
+        methods.append(f"function {road}() " + due[2])
     tap = re.search(r"(?m)^    readonly property bool tsOnPausableTap: .*", main)
     assert tap
     methods.append(tap[0])
@@ -141,7 +152,7 @@ TestCase {
     function _orderSubject() { return healSubject }
     function _recoveryWanted() { return _wantsPlaying }
     property bool lapsed: false
-    function _orderLapsed() { return lapsed }
+    function _orderLapsed() { return lapsed || overdue() }
     property var _healTried: ({})
     property string _previewCodec: ""
     property string _previewUuid: ""
@@ -420,13 +431,204 @@ TestCase {
     function _podHandoff() {}
     function _unwrapPlaylist(url, done) { if (holdPlaylist) playlistReply = done; else done(url) }
     property var startedUnasked: null
+    property string startedAddress: ""
     function startWithFade(station) {
         currentStation = station.name; currentStationFavicon = station.favicon
-        startedUnasked = station.automated === true
+        startedUnasked = station.automated === true; startedAddress = String(station.hostname)
     }
+    // A saved station goes down _playStation's own road where a case asks for it.
+    property bool wholeRoad: false
     function _playStation(station, noUpgrade, automated) {
         refreshed = lastPlay; stationStarts++
-        if (previewing && station.hostname === _previewUrl) openAudition(station, noUpgrade, automated)
+        if (wholeRoad || previewing && station.hostname === _previewUrl) openAudition(station, noUpgrade, automated)
+    }
+    property var kinHunt: ({playingDoor:"", firstDoor:function(){ return "" }})
+    property var standWatch: ({erred:false})
+    property string _healPendingUrl: ""
+    property var _healDeadSince: ({})
+    property var _healKnocked: ({})
+    function test_a_station_that_fell_silent_is_opened_again_data() {
+        return [{tag:"while it played", status:MediaPlayer.BufferingMedia, lookups:false},
+                {tag:"while it opened", status:MediaPlayer.LoadingMedia, lookups:false},
+                {tag:"with address lookups on", status:MediaPlayer.BufferingMedia, lookups:true}]
+    }
+    function test_a_station_that_fell_silent_is_opened_again(data) {
+        const url = "https://radio.example/live.mp3"
+        const player = playMusic, timer = healTimer, name = currentStation
+        stationsModel.clear(); lastPlay = 1; currentStation = "Night programme"
+        stationsModel.append({name:"Daytime", hostname:url + "?day", favicon:""})
+        stationsModel.append({name:currentStation, hostname:url, favicon:""})
+        healSubject = stationsModel.get(1); _healRetryAttempts = 0; _orderQuietSince = 0; _orderHeardAt = Date.now()
+        _currentOrigUrl = _currentUnwrappedUrl = _currentResolvedUrl = url
+        cfg.autoRetry = true; cfg.autoHeal = data.lookups
+        playing = true; _wantsPlaying = true; wholeRoad = true; startedAddress = ""; startedUnasked = null
+        healTimer = {due:false, restart:function(){ this.due = true }, stop:function(){ this.due = false }}
+        playMusic = {source:url, mediaStatus:data.status, stopped:false,
+                     stop:function(){ this.stopped = true; root.playing = false }}
+        try {
+            _streamDied()
+            compare([playMusic.stopped, String(playMusic.source)], [true, ""], "the dead connection is still held")
+            verify(healTimer.due)
+            _tryHealStation()                                // the heal timer's turn
+            if (!data.lookups) {
+                verify(healRetryTimer.running, "nobody is going to knock again")
+                healRetryTimer.stop(); _replayOrder()        // and the ladder's
+            }
+            compare(startedAddress, url)
+            compare(startedUnasked, true)
+        } finally {
+            healRetryTimer.stop(); stationsModel.clear()
+            playMusic = player; healTimer = timer; currentStation = name; healSubject = null
+            cfg.autoHeal = false; wholeRoad = false; playing = true; isError = false; _healRetryAttempts = 0
+        }
+    }
+    // The station fell silent and the listener did not wait for it: another one, or the same one again,
+    // is still opening when the first connection is found dead. Nobody asks for that one any more.
+    function test_the_station_before_does_not_come_back_over_the_one_being_opened_data() {
+        return [{tag:"another station", row:1}, {tag:"the same station again", row:0}]
+    }
+    function test_the_station_before_does_not_come_back_over_the_one_being_opened(data) {
+        const player = playMusic, timer = healTimer, name = currentStation
+        stationsModel.clear(); lastPlay = 0; currentStation = "Fell silent"
+        stationsModel.append({name:currentStation, hostname:"https://radio.example/a.pls", favicon:""})
+        stationsModel.append({name:"Picked", hostname:"https://radio.example/b.pls", favicon:""})
+        const picked = stationsModel.get(data.row).name, home = stationsModel.get(data.row).hostname
+        _currentOrigUrl = "https://radio.example/a.pls"
+        _currentUnwrappedUrl = _currentResolvedUrl = "https://radio.example/a.mp3"
+        _healRetryAttempts = 0; _orderQuietSince = 0; _orderHeardAt = Date.now()
+        cfg.autoRetry = true; cfg.autoHeal = false
+        playing = false; _wantsPlaying = true; wholeRoad = true; holdPlaylist = true
+        startedAddress = ""
+        healTimer = {due:false, restart:function(){ this.due = true }, stop:function(){ this.due = false }}
+        playMusic = {source:"https://radio.example/a.mp3", mediaStatus:MediaPlayer.LoadedMedia, stop:function(){}}
+        try {
+            refreshServer(data.row, true)
+            healSubject = stationsModel.get(data.row)
+            compare(_lookingUp, home)
+            _streamDied()
+            verify(healTimer.due)
+            const starts = stationStarts
+            _tryHealStation()                                // the heal timer's turn
+            compare([lastPlay, stationStarts], [data.row, starts], "the silent station was put back over the listener's pick")
+            verify(!healRetryTimer.running, "a knock is counted for a station that is being opened")
+            playlistReply("https://radio.example/new.mp3")
+            compare([currentStation, startedAddress], [picked, "https://radio.example/new.mp3"])
+        } finally {
+            healRetryTimer.stop(); stationsModel.clear(); holdPlaylist = false; playlistReply = null
+            playMusic = player; healTimer = timer; currentStation = name; healSubject = null; _resolveCallSeq++
+            wholeRoad = false; playing = true; isError = false; _healRetryAttempts = 0
+        }
+    }
+    // The pick's playlist is still being asked for, and until it answers the order is about the station before.
+    function test_nothing_automatic_runs_over_the_pick_being_opened_data() {
+        return [{tag:"the network's return"}, {tag:"the ladder's knock"}, {tag:"the station before is full"}]
+    }
+    function test_nothing_automatic_runs_over_the_pick_being_opened(data) {
+        const player = playMusic, name = currentStation
+        stationsModel.clear(); lastPlay = 0; currentStation = "Before"
+        stationsModel.append({name:currentStation, hostname:"https://radio.example/a.pls", favicon:""})
+        stationsModel.append({name:"Picked", hostname:"https://radio.example/b.pls", favicon:""})
+        _currentOrigUrl = "https://radio.example/a.pls"
+        _healRetryAttempts = 0; _orderQuietSince = 0; _orderHeardAt = Date.now(); cfg.autoRetry = true; cfg.autoHeal = false
+        playing = false; _wantsPlaying = true; wholeRoad = true; holdPlaylist = true; startedAddress = ""
+        isError = false; _friendlyError = ""
+        playMusic = {source:"", mediaStatus:MediaPlayer.NoMedia, stop:function(){}}
+        try {
+            refreshServer(1, true)
+            healSubject = stationsModel.get(1)
+            compare([_lookingUp, _currentOrigUrl], ["https://radio.example/b.pls", "https://radio.example/a.pls"])
+            const starts = stationStarts
+            if (data.tag === "the network's return") networkReturns()
+            else if (data.tag === "the ladder's knock") ladderKnocks()
+            else {
+                playMusic.source = "http://127.0.0.1:5555/"   // its tap came up after the pick was made
+                tsStationFull()
+                compare(playMusic.source, "", "the dead tap of the full station is left to fail under the pick")
+            }
+            compare([lastPlay, stationStarts], [1, starts], "the station before was put over the listener's pick")
+            compare([isError, _friendlyError], [false, ""], "the pick wears the word about the station before")
+            verify(!healRetryTimer.running, "the station before knocks again three seconds from now")
+            playlistReply("https://radio.example/b.mp3")
+            compare([currentStation, startedAddress], ["Picked", "https://radio.example/b.mp3"])
+        } finally {
+            healRetryTimer.stop(); stationsModel.clear(); holdPlaylist = false; playlistReply = null
+            playMusic = player; currentStation = name; healSubject = null; _resolveCallSeq++
+            wholeRoad = false; playing = true; isError = false; _friendlyError = ""; _healRetryAttempts = 0
+        }
+    }
+    // The ladder asks for the station's own playlist while the network is down. That question hangs, and the
+    // network's return must not wait for it: what it falls back on is the list itself.
+    function test_the_networks_return_asks_again_for_the_same_station() {
+        const player = playMusic, name = currentStation
+        stationsModel.clear(); lastPlay = 0; currentStation = "Listed"
+        stationsModel.append({name:currentStation, hostname:"https://radio.example/a.pls", favicon:""})
+        _currentOrigUrl = "https://radio.example/a.pls"
+        _healRetryAttempts = 1; _orderQuietSince = 0; _orderHeardAt = Date.now(); cfg.autoRetry = true; cfg.autoHeal = false
+        playing = false; _wantsPlaying = true; wholeRoad = true; holdPlaylist = true; startedAddress = ""
+        playMusic = {source:"", mediaStatus:MediaPlayer.NoMedia, stop:function(){}}
+        try {
+            healSubject = stationsModel.get(0)
+            ladderKnocks()
+            const hanging = playlistReply
+            compare(_lookingUp, _currentOrigUrl)
+            networkReturns()
+            verify(playlistReply !== hanging, "the network is back and the station waits for a question that hangs")
+            hanging("https://radio.example/a.pls")
+            compare(startedAddress, "", "the hanging question's answer was still believed")
+            playlistReply("https://radio.example/a.mp3")
+            compare(startedAddress, "https://radio.example/a.mp3")
+        } finally {
+            healRetryTimer.stop(); stationsModel.clear(); holdPlaylist = false; playlistReply = null
+            playMusic = player; currentStation = name; healSubject = null; _resolveCallSeq++
+            wholeRoad = false; playing = true; _healRetryAttempts = 0
+        }
+    }
+    // The row takes over from the search result that plays. The listen began a quarter of an hour ago
+    // and nothing has dated it since, for an audition is nobody's order; the star is one, given now.
+    function test_a_star_after_a_long_listen_keeps_the_station_on_data() {
+        return [{tag:"on this computer", cast:false}, {tag:"on a device", cast:true}]
+    }
+    function test_a_star_after_a_long_listen_keeps_the_station_on(data) {
+        const url = "https://radio.example/found", name = currentStation, knocks = cfg.autoRetryKnocks
+        cfg.servers = "[]"; cfg.autoRetryKnocks = 3
+        playing = !data.cast; _casting = data.cast
+        previewStation("Found", url, "", "found-id", "", "AAC", 128, "Finland")
+        _orderQuietSince = 0; _orderHeardAt = Date.now() - 15 * 60000
+        wholeRoad = true; startedAddress = ""; outcome = ""
+        try {
+            addStationToList("Found", url, "", true, "found-id", "AAC", 128, "Finland")
+            wait(10)
+            compare(startedAddress, url, "the star put the station off")
+            compare(outcome, "")
+            verify(_wantsPlaying)
+        } finally {
+            wholeRoad = false; _casting = false; playing = true; cfg.autoRetryKnocks = knocks; currentStation = name
+            stationsModel.clear(); _previewUrl = ""; _lastAudition = null; _wantsPlaying = true; outcome = ""
+        }
+    }
+    function test_a_star_over_silence_starts_nothing_data() {
+        return [{tag:"stopped", stopped:true, parked:false}, {tag:"parked", stopped:false, parked:true},
+                {tag:"gone quiet overnight", stopped:false, parked:false}]
+    }
+    function test_a_star_over_silence_starts_nothing(data) {
+        const url = "https://radio.example/found", name = currentStation
+        const heard = Date.now() - 9 * 3600000
+        cfg.servers = "[]"; playing = true
+        previewStation("Found", url, "", "found-id", "", "AAC", 128, "Finland")
+        playing = false; _tsPaused = data.parked; _orderQuietSince = 0; _orderHeardAt = heard
+        if (data.stopped) stopWithFade()
+        wholeRoad = true; startedAddress = ""
+        try {
+            addStationToList("Found", url, "", true, "found-id", "AAC", 128, "Finland")
+            wait(10)
+            compare(JSON.parse(cfg.servers).length, 1)
+            compare(startedAddress, "", "the star started a station nobody was hearing")
+            verify(!_wantsPlaying)
+            compare(_orderHeardAt, heard)
+        } finally {
+            wholeRoad = false; playing = true; _tsPaused = false; currentStation = name; _orderHeardAt = 0
+            stationsModel.clear(); _previewUrl = ""; _lastAudition = null; _wantsPlaying = true; outcome = ""
+        }
     }
     function test_starring_a_preview_while_its_playlist_opens_data() {
         return [{tag:"opens"}, {tag:"stopped"}, {tag:"another selection"}]
@@ -810,12 +1012,10 @@ TestCase {
     property var relayRescue: infoTimer
     property var bitrateFallbackTimer: ({stop:function(){}, fallbackUrl:""})
     property var fadeOutAnimation: infoTimer
-    property var alarmEngine: ({standDown:function(){}})
+    property var alarmEngine: ({standDown:function(){}, stationFell:function(){}})
     property bool _casting: false
     property int _healSeq: 0
     property int _previewSeq: 0
-    property int _resolveCallSeq: 0
-    property string _lookingUp: ""
     property int _volumeOverridePct: -1
     function _abortSleepFade() {}
     function _healClearPending() {}

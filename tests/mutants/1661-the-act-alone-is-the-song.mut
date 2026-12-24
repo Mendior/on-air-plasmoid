@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A title that says only part of the line is taken.
+
+history:
+  A video called "Rita Coolidge" passed for any song of hers.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  if (_dlSaid(song, offered) >= 0.75 && _dlShare(rest, want) >= 0.7) return true;
+
+replace:
+  if (_dlShare(rest, want) >= 0.7) return true;
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

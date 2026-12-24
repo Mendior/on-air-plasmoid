@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The title cleaner is only asked to stop.
+
+history:
+  Its late answer would start a second download.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  timeout -k 5 15 $apart claude -p
+
+replace:
+  timeout 15 $apart claude -p
+
+expect:
+  Killed by
+  tests/test_invariants.py::test_the_download_search_and_the_title_cleaner_end_when_their_time_is_up.

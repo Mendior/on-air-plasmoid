@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The words a video title is wrapped in count against the song.
+
+history:
+  "The Flintstones Theme Song" was refused where the station played just that.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  (want.includes(w) || !(_DL_WRAPPING.includes(w) || /^(?:19|20)\d\d$/.test(w)))
+
+replace:
+  (want.includes(w) || !/^(?:19|20)\d\d$/.test(w))
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

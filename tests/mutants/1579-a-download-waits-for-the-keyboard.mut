@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The engine keeps the input of the panel.
+
+history:
+  A question nobody can answer would hold it for half an hour.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+   + page + " </dev/null); rc=$?; "
+
+replace:
+   + page + "); rc=$?; "
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_download_gives_way_to_the_sound_and_the_panel.

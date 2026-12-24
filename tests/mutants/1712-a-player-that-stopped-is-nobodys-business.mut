@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Nobody looks at a player that stopped on a live station.
+
+history:
+  GStreamer's player stops without an error on a station that fell silent, and the radio stayed off.
+
+target:
+  package/contents/ui/StandWatch.qml
+
+find:
+  onWatchDirectChanged: { _begin(); _left = !watchDirect; }
+
+replace:
+  onWatchDirectChanged: { _begin(); _left = false; }
+
+expect:
+  Killed by
+  tests/qml/tst_standwatch.qml::test_a_player_that_stops_without_a_word_leaves_a_dead_station.

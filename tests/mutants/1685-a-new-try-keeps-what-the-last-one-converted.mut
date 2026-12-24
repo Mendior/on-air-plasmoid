@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  What a try that was cut off has converted stays for the next one.
+
+history:
+  Half an MP3 came along into the music folder, beside the song it was to become.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  "find " + staging + " -type f ! " + fetched + " -delete 2>/dev/null; "
+
+replace:
+  ""
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_download_that_was_cut_off_does_not_spoil_the_next[mp3-best].

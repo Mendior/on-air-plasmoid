@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The player is stopped from within its own position signal.
+
+history:
+  The heal road empties the source in the same step, under the feet of the
+  handlers that are still to run for this one.
+
+target:
+  package/contents/ui/PlayProof.qml
+
+find:
+                  Qt.callLater(proof._listOpened, src)
+
+replace:
+                  proof._listOpened(src)
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_a_playlist_played_as_it_is_goes_to_the_heal_road.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A song fetched again is not recognised.
+
+history:
+  Every further download of a song would leave one more copy of it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  " | grep -qxF " + page + "; do
+
+replace:
+  " | grep -qxF " + staging + "; do
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_downloading_a_song_again_leaves_the_playing_file_alone[mp3].

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station that is being opened is closed again after two seconds.
+
+history:
+  The stop before the opening was that of the station before it, and a new address ends the watch for it.
+
+target:
+  package/contents/ui/StandWatch.qml
+
+find:
+              watch._relayMem = null;
+              watch._left = false;
+
+replace:
+              watch._relayMem = null;
+
+expect:
+  Killed by
+  tests/qml/tst_standwatch.qml::test_a_stop_with_a_reason_is_nobodys_death.

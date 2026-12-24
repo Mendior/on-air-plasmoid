@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The next free number goes behind the name with its dots.
+
+history:
+  The second song of a name was hidden from My Music, the first was not.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  to=\"$base ($n)\"
+
+replace:
+  to=\"$name ($n)\"
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_name_that_begins_with_dots_is_not_hidden.

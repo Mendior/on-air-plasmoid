@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The file name takes the whole title.
+
+history:
+  A Japanese title of a hundred characters did not fit in a file name.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  -o '%(title).200B.%(ext)s' " + page
+
+replace:
+  -o '%(title)s.%(ext)s' " + page
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_title_longer_than_a_file_name_still_downloads.

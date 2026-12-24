@@ -1,5 +1,84 @@
 # Changelog
 
+## 2026.47
+
+- **Downloading a song again** no longer silences it. If the song was playing
+  from My Music, the new copy used to be written over the file in use and the
+  sound broke off. A download is now made ready in a hidden folder and moved
+  into your music folder when it is finished, so an unfinished file never
+  shows up in My Music either. Two different songs with the same name are both
+  kept, the second one as "Home (2)".
+
+- **The right song** arrives when you press download. One shared word used to
+  be enough for the search to settle for a video, and quite often another song
+  came. Now the title has to match, and the artist too when the station names
+  one, and a plain recording is chosen before a concert, a cover or an
+  hour-long loop of it. When no result fits, the widget says so instead of
+  saving something else. A station's own name or www address is not searched
+  for.
+
+- **The panel** keeps moving during a download or a song search on systems
+  that limit how much memory Plasma may use. The programs that do the work were
+  counted as part of Plasma, and the panel stood still for seconds at a time.
+  Thanks to CGA11 for
+  [the report and the patient testing](https://github.com/Mendior/on-air-plasmoid/issues/16).
+
+- **Recordings** that were still running when Plasma restarted or crashed are
+  saved under their names the next time the widget starts. They used to stay
+  in a hidden folder. If earlier versions left some there,
+  they appear as "REC Radio" with the date and time.
+
+- **Podcasts** get back the heard marks and resume points that went missing
+  after updating to 2026.46. They return when you open a show you are
+  subscribed to, unless another of your shows uses the same episode ID.
+
+- **Deleting a station that has gone silent** without closing the connection
+  no longer freezes the panel for up to 20 seconds, and neither does clearing
+  the search results while such a station is playing there.
+
+- **Slow stations** in your list that take a little longer than 15 seconds to
+  answer play again. Every attempt used to be cut off just before they did.
+  This needs Qt 6.10.1 or newer, playing through FFmpeg.
+
+- **A saved station that goes silent or is cut off** comes back by itself
+  where Qt plays through GStreamer. The player used to stop without a word and
+  stay that way. Ogg, FLAC and HLS stations, podcasts and stations played from
+  the search results are not covered yet.
+
+- **Picking another station** right after the one before it was cut off, or
+  turned out to be full, sticks. If the new one's address was a playlist that
+  took a few seconds to open, the old station came back in its place.
+
+- **An alarm** on this computer wakes you even if its station is saved with a
+  .pls address. The player used to run on the playlist itself without a sound,
+  and since that counted as playing, the built-in tone did not ring either.
+
+- **Starring a search result** you have listened to for a while no longer
+  stops it. Play on a result that failed tries it again.
+
+- **The song in the header** goes away when a station says "Unknown" between
+  songs, as Boom Radio UK does. The previous song used to stay there, and that
+  is what the download button then fetched.
+
+- **Track downloads** in Opus work when you already have the song. The second
+  one used to end with "Conversion failed". Songs with a very long title, as
+  is common in Japanese and Chinese, are saved instead of failing, and one
+  that begins with dots, such as "...And Justice for All", no longer goes
+  missing from My Music. Your own yt-dlp settings, cookies and a proxy among
+  them, are followed as before, but its archive of earlier downloads no longer
+  keeps a song away, and a command set to run on finished files is skipped.
+  Broadcasts that are still live are passed over.
+
+- **A download that fails** says why. Running out of time, or a music folder
+  that cannot be written to, used to be an "Unknown error".
+
+- **Deleting a file** in My Music works on a touchscreen. The button only
+  appeared under a mouse pointer.
+
+- **Hidden leftovers** of a trim or a podcast download that was cut short,
+  for example by logging out, are cleared from the music folder when the
+  widget starts, once they are two days old.
+
 ## 2026.46
 
 - **Simple view** keeps Stations and Playing on screen and hides the rest.

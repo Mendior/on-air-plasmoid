@@ -11,10 +11,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-  "'ytsearch5:" + safeProbeQuery + "'");
+  'ytsearch5:" + safeProbeQuery + "' </dev/null");
 
 replace:
-  "'ytsearch5:" + safeProbeQuery + "'; true");
+  'ytsearch5:" + safeProbeQuery + "'; true");
 
 expect:
   Killed by tests/test_invariants.py::test_a_failed_download_search_preserves_the_downloader_status. Line-neutral.

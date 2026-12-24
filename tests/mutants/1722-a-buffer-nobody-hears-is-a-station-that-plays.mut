@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A filled buffer counts as the station playing although the player stands
+  still, so an address that never played is saved and the retries never end.
+
+history:
+  With GStreamer a station can stop without a word, and the player is then
+  paused so that the stop counts. Qt answers that pause with BufferedMedia. A
+  station that lets the player in for a moment and turns it away was knocked
+  on every 7.5 s, forty-three times in five minutes, always as the first
+  retry; a directory address that gave no sound replaced the saved one (bench,
+  2026-12-24, before release).
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              if (playMusic.mediaStatus === MediaPlayer.BufferedMedia && isPlaying()) {
+
+replace:
+              if (playMusic.mediaStatus === MediaPlayer.BufferedMedia) {
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the cases
+  test_a_buffer_nobody_hears_is_no_station and
+  test_an_address_that_never_played_is_not_saved.

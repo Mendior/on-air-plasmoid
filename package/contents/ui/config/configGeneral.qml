@@ -367,7 +367,7 @@ KCM.ScrollViewKCM {
         const xhr = makeRequest();
         var guard = null;
         xhr.open("GET", url);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         _activeLogoXhr = xhr;
         xhr.onreadystatechange = () => {
             if (xhr.readyState !== xhr.DONE)
@@ -416,7 +416,7 @@ KCM.ScrollViewKCM {
         const xhr = makeRequest();
         var guard = null;
         xhr.open("GET", url);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         _activeLogoXhr = xhr;
         xhr.onreadystatechange = () => {
             if (xhr.readyState !== xhr.DONE)

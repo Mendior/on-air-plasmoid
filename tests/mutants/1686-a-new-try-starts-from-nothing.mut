@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  What was fetched so far is thrown away with the rest.
+
+history:
+  A long video on a slow line needs more than one go, and each has half an hour.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  " -type f ! " + fetched + " -delete 2>/dev/null
+
+replace:
+  " -type f -delete 2>/dev/null
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_download_goes_on_where_the_line_broke and
+  tests/test_download_cover.py::test_a_new_try_goes_on_from_what_was_fetched.

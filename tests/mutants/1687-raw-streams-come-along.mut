@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  What an earlier try has fetched is copied into the music folder.
+
+history:
+  A video without its sound was listed beside the song.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  "[ $rc = 0 ] && { find " + staging + " -type f " + fetched + " -delete; "
+
+replace:
+  "[ $rc = 0 ] && { "
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_download_that_was_cut_off_does_not_spoil_the_next[mp4-best].

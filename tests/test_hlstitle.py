@@ -235,14 +235,20 @@ def test_a_name_is_cleaned_like_any_foreign_text(station: Station, tmp_path: Pat
 @pytest.mark.parametrize("frames", [
     [("TIT2", "x" * 600)],
     [("TIT2", "Song"), ("TPE1", "y" * 300)],
-    [("TIT2", "unknown")],
     [("TPE1", "Only the Band")],
     [("TXXX", "com.example\0value")],
-], ids=["overlong title", "overlong artist", "placeholder", "artist alone", "no name"])
+], ids=["overlong title", "overlong artist", "artist alone", "no name"])
 def test_an_unusable_name_prints_nothing(frames: list[tuple[str, str]], station: Station, tmp_path: Path) -> None:
     station.files["/live.m3u8"] = media(("10,", "a.aac"))
     station.files["/a.aac"] = id3(*(frame(name, value) for name, value in frames))
     assert read(station.url("/live.m3u8"), tmp_path) == ""
+
+
+@pytest.mark.parametrize("filler", ["unknown", "Unknown", "-", "N/A"])
+def test_a_placeholder_ends_the_song(filler: str, station: Station, tmp_path: Path) -> None:
+    station.files["/live.m3u8"] = media(("10,", "a.aac"))
+    station.files["/a.aac"] = id3(frame("TIT2", filler), frame("TPE1", "Band"))
+    assert read(station.url("/live.m3u8"), tmp_path) == "__ICY_CLEAR__"
 
 
 def test_a_tag_past_the_first_128_kib_is_not_read(station: Station, tmp_path: Path) -> None:

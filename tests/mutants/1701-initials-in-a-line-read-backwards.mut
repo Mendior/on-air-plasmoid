@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The initials count in a line read as song first as well.
+
+history:
+  "TNT" was answered with "Touch Not Taken" by the same band.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  _dlFits(asked.artist, asked.title, title, channel, 0.6)
+
+replace:
+  _dlFits(asked.artist, asked.title, title, channel, byInitials ? 0 : 0.6)
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

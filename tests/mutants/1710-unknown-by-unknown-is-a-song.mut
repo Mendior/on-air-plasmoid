@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "Unknown - Unknown" is shown as a song when the stream is polled.
+
+history:
+  The download button then fetched a video of that name.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+  "unknown", "unknown - unknown",
+
+replace:
+  "unknown",
+
+expect:
+  Killed by
+  tests/test_reader_http.py::test_a_placeholder_ends_the_song_as_an_empty_title_does.

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Old marks are filed under any address that is opened.
+
+history:
+  Directories list one show under several addresses. Opened first, the other
+  address took the marks, and the subscribed show had none.
+
+target:
+  package/contents/ui/PodcastEngine.qml
+
+find:
+              if (isPodcastSubscribed(feedUrl))
+                  claimOldHistory(feedUrl, feed.episodes);
+
+replace:
+              claimOldHistory(feedUrl, feed.episodes);
+
+expect:
+  Killed by
+  tests/qml/tst_podcastengine.qml::test_another_address_of_a_subscribed_show_claims_nothing
+  and test_an_address_used_for_one_view_claims_nothing.

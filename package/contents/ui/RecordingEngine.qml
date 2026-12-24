@@ -368,6 +368,9 @@ Item {
         var staging = app.downloadDirPath + "/.onair-" + app._mprisId + "-" + _recToken;
         _recPart = staging + "/audio." + ext;
         var work = PodcastLogic.shQuote(staging);
+        // The name the recording is to get, beside its folder, for a start of
+        // the panel to use if this shell never gets to the end.
+        var nameFile = PodcastLogic.shQuote(staging + ".name");
         var part = PodcastLogic.shQuote(_recPart);
         var tracks = PodcastLogic.shQuote(_recTrackPart);
         var safeDir = app.downloadDirPath.replace(/'/g, "'\\''");
@@ -441,6 +444,9 @@ Item {
             "cmd": ": REC_START; cln() { rm -f '" + safeCfg + "' " + markQ
                 + (_recAskFile ? " " + PodcastLogic.shQuote(_recAskFile) : "") + "; }; "
                 + "tracks=" + tracks + "; trap 'rm -f \"$tracks\"' EXIT; "
+                // A shell that is ended with the rest of Plasma keeps the list
+                // for the next start to save.
+                + "trap 'trap - EXIT; exit 143' HUP TERM; "
                 // Whether this recording has been called off: the mark holds
                 // its own token. Another recording's token, or none, is no.
                 + "off() { [ \"$(cat " + markQ + " 2>/dev/null)\" = "
@@ -469,6 +475,9 @@ Item {
                 + "if [ -e '" + safeOut + "' ] || [ -L '" + safeOut + "' ]"
                 + " || [ -e '" + safeTracks + "' ] || [ -L '" + safeTracks + "' ]"
                 + " || ! mkdir -m 700 " + work + "; then cln; echo __REC_EMPTY__; exit 0; fi; "
+                // A failed write costs only the name, and says nothing: its
+                // error would become the text of a failed recording.
+                + "{ printf '%s\\n' " + PodcastLogic.shQuote(base) + " > " + nameFile + "; } 2>/dev/null; "
                 + capture + "; rc=$?; rm -f '" + safePid + "' " + PodcastLogic.shQuote(_recReaderPid) + "; cln; "
                 // Report the exit code AND the file size — "file is not empty"
                 // alone reported half-dead recordings (disk full, stream died) as
@@ -480,7 +489,7 @@ Item {
                 + " || { if [ -s " + tracks + " ]; then mv -nT " + tracks + " " + work + "/audio.tracks.txt; fi; "
                 + "echo __REC_KEPT__; exit 0; }; "
                 + "if [ -s " + tracks + " ]; then mv -nT " + tracks + " '" + safeTracks + "'; fi; "
-                + "else rm -f " + part + "; fi; rmdir " + work + "; "
+                + "else rm -f " + part + "; fi; rmdir " + work + " && rm -f " + nameFile + "; "
                 // And the length the file itself gives, in whole seconds. It
                 // costs one ffprobe at the end, inside this shell: measured
                 // 26 ms on a three-hour MP3, since it reads headers and not
@@ -866,14 +875,19 @@ Item {
             + " if [ -n \"$ours\" ]; then sig=TERM;"
             + " grep -qzxF nut \"/proc/$p/cmdline\" 2>/dev/null && grep -qzxF pipe:1 \"/proc/$p/cmdline\" 2>/dev/null && sig=KILL;"
             + " kill \"-$sig\" \"$p\" 2>/dev/null; fi; fi; "
+            // The pid and the mark go now. What follows may wait for a writer
+            // to end, and a recording started meanwhile has its own.
+            + "rm -f '" + safePid + "' "
+            + PodcastLogic.shQuote(_recStopFile) + "; true; "
+            // Recordings Plasma ended in the middle of are saved under their
+            // names. Before the sweep below, which takes their track lists.
+            + RecLogic.recoverLine(app.downloadDirPath, _recUrlBase, app._mprisId, _recBornMs)
             // Address files a session before this one left behind, a crash
             // among them, and the one name older versions wrote under. A
             // recording of this session is never older than the session,
             // so this line can run as late as it likes.
             + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs)
-            + "rm -f " + PodcastLogic.shQuote(_recUrlBase) + "; "
-            + "rm -f '" + safePid + "' "
-            + PodcastLogic.shQuote(_recStopFile) + "; true");
+            + "rm -f " + PodcastLogic.shQuote(_recUrlBase) + "; true");
     }
 
     // The engine's half of the recording exec round-trips.

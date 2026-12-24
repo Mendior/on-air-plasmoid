@@ -187,7 +187,7 @@ TestCase {
         // and it will still be right when edge43 is gone too.
         compare(r.url, "https://skymedia-live.bitflip.ee/RETRO");
         compare(tc.opened, ["https://skymedia-live.bitflip.ee/RETRO"]);
-        compare(tc.sent[0].headers["User-Agent"], "OnAir/2026.46");
+        compare(tc.sent[0].headers["User-Agent"], "OnAir/2026.47");
         compare(r.calls, 1);
     }
 

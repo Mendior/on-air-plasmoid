@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The network comes back or the ladder's knock falls due while the listener's
+  next pick is still being looked up, and the station before it is started
+  instead.
+
+history:
+  The same hole as 1724 on the roads that replay the order. A pick stops a
+  restart that already waits (1212), but one that begins during the lookup went
+  through. Read from the code 2026-12-24.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (root._pickPending) return;   // the pick is the newer order
+
+replace:
+          // the pick is the newer order
+
+expect:
+  Killed by tests/test_playback_routes.py::test_playback_routes, in the case
+  test_nothing_automatic_runs_over_the_pick_being_opened.

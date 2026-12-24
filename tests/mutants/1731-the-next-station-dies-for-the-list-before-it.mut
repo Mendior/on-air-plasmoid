@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Another address was opened between the look and its verdict, and it is that
+  one which is stopped.
+
+history:
+  The verdict waits for the end of the step, so it has to ask whom it is about.
+
+target:
+  package/contents/ui/PlayProof.qml
+
+find:
+          if (proof.player.source.toString() !== src || proof.player.hasAudio !== false
+              || proof.player.playbackState !== MediaPlayer.PlayingState) return
+
+replace:
+          if (proof.player.hasAudio !== false
+              || proof.player.playbackState !== MediaPlayer.PlayingState) return
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_a_station_that_only_looks_like_a_list_plays_on
+  (another one opened meanwhile).

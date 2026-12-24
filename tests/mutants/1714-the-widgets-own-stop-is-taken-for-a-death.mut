@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The widget's own stop is answered with a new start.
+
+history:
+  A stop of its own leaves the status at Loaded; Buffering or Buffered means the station ended.
+
+target:
+  package/contents/ui/StandWatch.qml
+
+find:
+  if (player.playbackState !== MediaPlayer.StoppedState || !_full() || !app._wantsPlaying || app._orderLapsed()) return false;
+
+replace:
+  if (player.playbackState !== MediaPlayer.StoppedState || !app._wantsPlaying || app._orderLapsed()) return false;
+
+expect:
+  Killed by
+  tests/qml/tst_standwatch.qml::test_a_stop_with_a_reason_is_nobodys_death.

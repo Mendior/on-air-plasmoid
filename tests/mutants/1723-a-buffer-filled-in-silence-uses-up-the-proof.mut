@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A buffer that filled before the first sound is taken as counted, and the
+  station that then plays never is: no logo, no click, no healed address.
+
+history:
+  main.qml counts a filled buffer only under a player that plays. PlayProof
+  leaves that one to it, and has to draw the same line.
+
+target:
+  package/contents/ui/PlayProof.qml
+
+find:
+              else if (proof.player.mediaStatus === MediaPlayer.BufferedMedia && proof.player.playbackState === MediaPlayer.PlayingState) proof._run.heard = true
+
+replace:
+              else if (proof.player.mediaStatus === MediaPlayer.BufferedMedia) proof._run.heard = true
+
+expect:
+  Killed by tests/test_play_proof.py::test_play_proof, in the case
+  test_a_buffer_that_fills_before_it_plays_counts_once_it_is_heard.

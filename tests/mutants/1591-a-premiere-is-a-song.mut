@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A video that has not begun is fetched.
+
+history:
+  There is nothing in it yet, and a song further down the list was passed over for it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  cand[1] === "is_live" || cand[1] === "is_upcoming"
+
+replace:
+  cand[1] === "is_live"
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_the_search_answer_is_read_for_what_can_be_downloaded.

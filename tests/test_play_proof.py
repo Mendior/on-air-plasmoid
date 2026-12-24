@@ -92,6 +92,7 @@ TestCase {
     function _orderSpent() {}
     function _orderLapsed() { return false }
     function _streamDied() { calls.died++ }
+    function _alarmRings(now) { return false }
     function getStreamInfo() {}
     component Clock: QtObject {
         property bool running: false
@@ -120,6 +121,7 @@ TestCase {
         property bool relay: false
         property string relayUrl: ""
         property string bufPath: ""
+        function disarm() { root.calls.disarmed++ }
     }
     QtObject {
         id: playMusic
@@ -129,24 +131,31 @@ TestCase {
         property int mediaStatus: MediaPlayer.NoMedia
         property real position: 0
         property real duration: 0
+        // Both backends name the tracks before the clock first moves (measured 2026-12-24).
+        property bool hasAudio: true
+        // Qt 6.12's GStreamer player reports a filled buffer the moment it is paused, before its state
+        // follows and whatever it was doing; a stop that comes first leaves it stopped.
+        property bool gstreamer: false
         function play() { playbackState = MediaPlayer.PlayingState }
-        function stop() { playbackState = MediaPlayer.StoppedState; position = 0 }
-        function pause() { playbackState = MediaPlayer.PausedState }
+        function stop() { playbackState = MediaPlayer.StoppedState; position = 0; if (gstreamer) mediaStatus = MediaPlayer.LoadedMedia }
+        function pause() { if (gstreamer) mediaStatus = MediaPlayer.BufferedMedia; else playbackState = MediaPlayer.PausedState }
 @HANDLERS@
     }
 @FUNCTIONS@
 @WATCHDOG@
 @PROOF@
+    StandWatch { id: standWatch; app: root; engine: timeshift; player: playMusic }
 
     function init() {
         failOnWarning(/.?/)
+        playMusic.gstreamer = false; playMusic.hasAudio = true
         playMusic.stop(); playMusic.source = ""; playMusic.mediaStatus = MediaPlayer.NoMedia
         stallTimer.stop(); healRetryTimer.stop()
         _healPendingUrl = ""; _healBackupFor = ""; _healDeadSince = ({}); _healRetryAttempts = 0
         _orderQuietSince = 0; _orderHeardAt = 0; _stallAttempts = 0; _healRungAt = 0
         _favSyncedOnPlay = false; _checkStationProgress = false
         timeshift.shifted = false
-        calls = ({favicons: 0, clicks: 0, commits: 0, heard: 0, died: 0})
+        calls = ({favicons: 0, clicks: 0, commits: 0, heard: 0, died: 0, disarmed: 0})
     }
 
     // A Qt 6.12 live station: it plays and never leaves BufferingMedia.
@@ -228,6 +237,52 @@ TestCase {
         compare(calls.clicks, 1, "one start was counted twice")
     }
 
+    // GStreamer's player stops without a word when its station is gone, and has to be paused before a stop
+    // counts there. That pause reports a filled buffer, and nothing plays.
+    function test_a_buffer_nobody_hears_is_no_station_data() {
+        return [{tag: "stopped", state: MediaPlayer.StoppedState}, {tag: "paused", state: MediaPlayer.PausedState}]
+    }
+    function test_a_buffer_nobody_hears_is_no_station(data) {
+        start()
+        advance(3000)
+        _healRetryAttempts = 2; _healDeadSince[station] = 5; _orderQuietSince = 5; _orderHeardAt = 5
+        healRetryTimer.restart()
+        _healPendingUrl = station
+        playMusic.playbackState = data.state
+        playMusic.mediaStatus = MediaPlayer.BufferedMedia
+        compare(_healRetryAttempts, 2, "silence ended the outage")
+        compare([_healDeadSince[station], _orderQuietSince, _orderHeardAt], [5, 5, 5])
+        verify(healRetryTimer.running, "the next knock was called off")
+        compare(calls.commits, 0, "an address that does not play was saved")
+    }
+
+    // The address the directory gave: it opens, plays nothing and is gone (bench, 2026-12-24).
+    function test_an_address_that_never_played_is_not_saved() {
+        playMusic.gstreamer = true
+        playMusic.source = "http://moved.example/live.mp3"
+        playMusic.mediaStatus = MediaPlayer.BufferingMedia
+        playMusic.play()
+        _healPendingUrl = playMusic.source; _healRetryAttempts = 2
+        playMusic.playbackState = MediaPlayer.StoppedState
+        verify(standWatch._lookStopped())
+        compare(calls.died, 1)
+        compare(calls.commits, 0, "an address that never played was saved over the station's own")
+        compare(_healRetryAttempts, 2, "the ladder starts over at every knock and never ends")
+    }
+
+    // A buffer that filled ahead of the first sound is no proof, and must not use up the one that follows.
+    function test_a_buffer_that_fills_before_it_plays_counts_once_it_is_heard() {
+        playMusic.source = station
+        playMusic.mediaStatus = MediaPlayer.BufferedMedia
+        playMusic.play(); clock += 400; playMusic.position = 40
+        _healPendingUrl = station
+        advance(1500)
+        compare(calls.clicks, 0)
+        advance(750)
+        compare(calls.clicks, 1, "the station plays and is never counted")
+        compare(calls.commits, 1)
+    }
+
     function test_nothing_counts_without_audio_data() {
         return [{tag: "a file", url: "file:///home/x/Music/song.mp3"}, {tag: "a pause"}, {tag: "behind live"}]
     }
@@ -240,6 +295,51 @@ TestCase {
         else advance(12000)
         compare(calls.clicks, 0)
         compare(_healRetryAttempts, 2)
+    }
+
+    // An alarm hands its saved address to the player as it is, and so does a lookup that got no answer. FFmpeg
+    // takes a playlist's own text for a medium without a sound in it and plays that (bench, 2026-12-24).
+    function test_a_playlist_played_as_it_is_goes_to_the_heal_road_data() {
+        return [{tag: "pls", url: "http://radio.example/live.pls"},
+                {tag: "m3u behind a query", url: "http://radio.example/LIVE.M3U?sid=7"}]
+    }
+    function test_a_playlist_played_as_it_is_goes_to_the_heal_road(data) {
+        playMusic.hasAudio = false
+        start(data.url)
+        _healPendingUrl = data.url; _healRetryAttempts = 2
+        advance(12000)
+        compare(calls.died, 0, "the player was stopped from inside its own signal")
+        wait(20)
+        compare(calls.died, 1, "a list nobody can hear passes for the station")
+        compare(calls.disarmed, 1, "the list is kept as if it were sound")
+        compare([calls.clicks, calls.commits, calls.heard], [0, 0, 0], "silence counted as the station playing")
+        compare(_healRetryAttempts, 2, "silence ended the outage")
+    }
+
+    // Many a .pls or .m3u address answers with the stream itself.
+    function test_a_station_that_only_looks_like_a_list_plays_on_data() {
+        return [{tag: "it sounds", url: "http://radio.example/live.m3u"},
+                {tag: "its track goes away later", url: "http://radio.example/live.m3u", lost: true},
+                {tag: "no list", url: station, silent: true},
+                {tag: "still opening", url: "http://radio.example/live.pls", silent: true, opening: true},
+                {tag: "stopped meanwhile", url: "http://radio.example/live.pls", silent: true, stopped: true},
+                {tag: "another one opened meanwhile", url: "http://radio.example/live.pls", silent: true, next: station},
+                {tag: "its sound was found meanwhile", url: "http://radio.example/live.pls", silent: true, found: true}]
+    }
+    function test_a_station_that_only_looks_like_a_list_plays_on(data) {
+        playMusic.hasAudio = data.silent !== true
+        if (data.opening) {
+            // The clock goes back to nothing as the next address opens.
+            start(); playMusic.position = 5000
+            playMusic.source = data.url; playMusic.position = 0
+        } else start(data.url)
+        if (data.lost) { advance(1000); playMusic.hasAudio = false; advance(3000) }
+        if (data.silent && !data.opening) advance(1000)
+        if (data.stopped) playMusic.playbackState = MediaPlayer.StoppedState
+        if (data.next) playMusic.source = data.next
+        if (data.found) playMusic.hasAudio = true
+        wait(20)
+        compare([calls.died, calls.disarmed], [0, 0], "a station that plays was given up")
     }
 
     // Every couple of seconds of audio, then silence: the fourth stall goes to the heal road.

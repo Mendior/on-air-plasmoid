@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The button in Recent and Liked sends the line as the station wrote it.
+
+history:
+  The same song was found from the header and refused from the list.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  onClicked: root.downloadTrack(TrackLogic.preCleanTrack(
+
+replace:
+  onClicked: root.downloadTrack(String(
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_a_song_in_the_lists_is_looked_up_like_the_one_on_air.

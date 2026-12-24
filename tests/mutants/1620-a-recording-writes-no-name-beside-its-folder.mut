@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recording starts without writing the name it is to get.
+
+history:
+  The audio goes into a hidden folder and gets its name when the capture
+  ends. If Plasma ends first, the next start needs the name written beside
+  the folder, or all it has to go on is the start time.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+                  + "{ printf '%s\\n' " + PodcastLogic.shQuote(base) + " > " + nameFile + "; } 2>/dev/null; "
+
+replace:
+                  + "{ true; } 2>/dev/null; "
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_the_capture_writes_its_name_beside_the_folder_and_takes_it_along.
+  Line-neutral.

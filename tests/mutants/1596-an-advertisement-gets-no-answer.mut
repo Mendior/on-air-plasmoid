@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A title with nothing left in it ends the download without a word.
+
+history:
+  The button did nothing on "[Advertisement]" and looked broken.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+              _nothingToDownload(raw);
+
+replace:
+              raw = "";
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_a_title_with_nothing_to_look_for_gets_an_answer.

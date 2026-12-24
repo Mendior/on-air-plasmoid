@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  "Black Sabbath - Black Sabbath" is read like every other line.
+
+history:
+  Both names stand in "Black Sabbath - Paranoid", and it is another song.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  const isAct = asked.artist !== "" && _dlTokens(asked.artist).join("") === _dlTokens(asked.title).join("");
+
+replace:
+  const isAct = false;
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

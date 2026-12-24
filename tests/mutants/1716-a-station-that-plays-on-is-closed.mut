@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station that still plays is closed two seconds after its watch ended.
+
+history:
+  The watch also ends when the buffer's writer takes the station over, and the first look asked only for the status.
+
+target:
+  package/contents/ui/StandWatch.qml
+
+find:
+  if (player.playbackState !== MediaPlayer.StoppedState || !_full() || !app._wantsPlaying || app._orderLapsed()) return false;
+
+replace:
+  if (!_full() || !app._wantsPlaying || app._orderLapsed()) return false;
+
+expect:
+  Killed by
+  tests/qml/tst_standwatch.qml::test_a_stop_with_a_reason_is_nobodys_death.

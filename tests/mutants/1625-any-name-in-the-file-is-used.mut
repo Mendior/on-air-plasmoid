@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Whatever the name file holds is used as the file name.
+
+history:
+  The file sits in the music folder where anything can write it. A name with
+  a slash would move the recording out of the folder, and a cut-off write
+  would give it half a name.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+          + "case $b in */*) b=;; 'REC '?*) ;; *) b=;; esac; "
+
+replace:
+          + "case $b in 'not a name') b=;; esac; "
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_a_name_that_is_not_one_of_ours_is_not_used.
+  Line-neutral.

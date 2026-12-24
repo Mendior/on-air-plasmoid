@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recording that ends properly leaves its name file in the music folder.
+
+history:
+  The name file is hidden, so nobody would see them pile up, one for every
+  recording ever made. It goes when the folder it belongs to does.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+                  + "else rm -f " + part + "; fi; rmdir " + work + " && rm -f " + nameFile + "; "
+
+replace:
+                  + "else rm -f " + part + "; fi; rmdir " + work + "; "
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_the_capture_writes_its_name_beside_the_folder_and_takes_it_along.
+  Line-neutral.

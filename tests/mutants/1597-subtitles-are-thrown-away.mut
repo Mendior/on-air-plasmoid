@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Only the song is taken out of the folder it was finished in.
+
+history:
+  What the listener asks yt-dlp for besides has always come along.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  "cp -Rn " + staging + "/* .; find "
+
+replace:
+  "find "
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_what_the_listener_has_asked_for_besides_the_song_comes_along.

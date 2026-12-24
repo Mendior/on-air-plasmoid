@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The button searches for what the playout system calls a sweeper.
+
+history:
+  "04 BG SWEEPERS" is no song, and YouTube has a video for it all the same.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  || TrackLogic.stationFiller(trackArtist, _lookupTitle)) _nothingToDownload(track);
+
+replace:
+  ) _nothingToDownload(track);
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_the_button_does_not_look_for_a_station_slogan.

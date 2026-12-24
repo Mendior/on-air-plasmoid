@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A title helper that answers after the download was given up starts a search.
+
+history:
+  The listener had just been told to try again.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (root._dlPendingRaw === "") return;
+
+replace:
+  if (false) return;
+
+expect:
+  Killed by
+  tests/test_download_titles.py::test_a_title_with_nothing_to_look_for_gets_an_answer.

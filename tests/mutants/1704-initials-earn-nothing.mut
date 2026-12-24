@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An act found by its initials does not count when the results are ranked.
+
+history:
+  A fan's "CCR" video won over the band's own.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  (byInitials ? _dlWords(asked.artist).length : heard(asked.artist))
+
+replace:
+  heard(asked.artist)
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_prefers_the_song_to_another_take.

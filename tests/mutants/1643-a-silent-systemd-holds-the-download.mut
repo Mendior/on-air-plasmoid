@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The question to systemd has no end.
+
+history:
+  One that does not answer would hold the download with it.
+
+target:
+  package/contents/ui/PodcastLogic.js
+
+find:
+  timeout 5 $apart true
+
+replace:
+  $apart true
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_download_does_not_wait_for_a_systemd_that_does_not_answer.

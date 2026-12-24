@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recording with no name file is named after the time it was saved, not
+  the time it was made.
+
+history:
+  A recording an older version made has no name file. Its folder carries the
+  start time, and the name it gets has to say when it was recorded.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+          + "\"$(date -d \"@$s\" '+%Y-%m-%d %H.%M.%S').${ms#\"$s\"}-" + id + "\"; }; "
+
+replace:
+          + "\"$(date '+%Y-%m-%d %H.%M.%S').${ms#\"$s\"}-" + id + "\"; }; "
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_without_a_name_file_the_start_time_names_it.
+  Line-neutral.

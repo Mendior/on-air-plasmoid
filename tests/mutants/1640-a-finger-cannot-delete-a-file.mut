@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The delete button shows under a pointer only.
+
+history:
+  On a touch screen a file in My Music could not be deleted.
+
+target:
+  package/contents/ui/FullRepresentation.qml
+
+find:
+  fileRemoveBtn.activeFocus) ? 0.6 : 0.35)
+
+replace:
+  fileRemoveBtn.activeFocus) ? 0.6 : 0.0)
+
+expect:
+  Killed by
+  tests/test_invariants.py::test_a_finger_can_reach_the_delete_button_in_my_music.

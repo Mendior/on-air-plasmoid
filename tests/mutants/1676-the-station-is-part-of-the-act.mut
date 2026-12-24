@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station's name in front of the act is taken for part of it.
+
+history:
+  Eska ROCK sends "Eska ROCK: Rezerwat - Obserwator".
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+  const artist = track.artist.replace(/^.*:\s+/, "");
+
+replace:
+  const artist = track.artist;
+
+expect:
+  Killed by
+  tests/qml/tst_tracklogic.qml::test_download_halves.

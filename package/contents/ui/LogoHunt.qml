@@ -37,7 +37,7 @@ QtObject {
     readonly property int channelPngCap: 1048576
     readonly property int pageTimeoutMs: 12000
     readonly property int probeTimeoutMs: 6000
-    readonly property string pageAgent: "Mozilla/5.0 (compatible; OnAir/2026.46)"
+    readonly property string pageAgent: "Mozilla/5.0 (compatible; OnAir/2026.47)"
 
     // keepHead: over the limit, hand over the part that fitted.
     function _request(limit, keepHead, ms) {
@@ -163,7 +163,7 @@ QtObject {
                 if (worth) _fetchImage(target, got, strict === true, channelPng);
                 else got(null, false);
             };
-            if (hunt.headers) hunt.headers.look(target, "OnAir/2026.46", hunt.probeTimeoutMs, take);
+            if (hunt.headers) hunt.headers.look(target, "OnAir/2026.47", hunt.probeTimeoutMs, take);
             else take(true);
         };
         // The settings page calls this from inside a directory request's
@@ -228,7 +228,7 @@ QtObject {
             xhr = _request(channelPng ? hunt.channelPngCap : hunt.imageCap, false, hunt.probeTimeoutMs);
             xhr.open("GET", url);
             xhr.responseType = "arraybuffer";
-            xhr.setRequestHeader("User-Agent", "OnAir/2026.46");
+            xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
         } catch (e) {
             finish(null, false);
             return;

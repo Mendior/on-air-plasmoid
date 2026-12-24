@@ -415,6 +415,7 @@ TestCase {
         compare(TrackLogic.photoArtist("BEYONCÉ FT. JAY-Z"), "BEYONCÉ")
         compare(TrackLogic.photoArtist("Alok feat Ellie Goulding"), "Alok")
         compare(TrackLogic.photoArtist("Calvin Harris ft Dua Lipa"), "Calvin Harris")
+        compare(TrackLogic.photoArtist("Santana featuring Rob Thomas"), "Santana")
         // "Feat" inside a word, or with nothing before it, is no credit.
         compare(TrackLogic.photoArtist("Featherstone"), "Featherstone")
         compare(TrackLogic.photoArtist("Daft Punk feat."), "Daft Punk feat.")
@@ -427,6 +428,34 @@ TestCase {
 
     // Dance Wave! on 2026-09-23: the title was "Dance Wave!" with no artist,
     // and iTunes answered with a stranger's album, palm tree and all.
+    function test_download_halves_data() {
+        return [
+            {tag: "act and song", said: "Queen - Radio Ga Ga", artist: "Queen", title: "Radio Ga Ga"},
+            {tag: "the station first", said: "Eska ROCK: Rezerwat - Obserwator", artist: "Rezerwat", title: "Obserwator"},
+            {tag: "a colon in the name", said: "Mission:Impossible - Theme", artist: "Mission:Impossible", title: "Theme"},
+            {tag: "nobody", said: "Unknown Artist - Beam Complete", artist: "", title: "Beam Complete"},
+            {tag: "an old song", said: "Traditional - Greensleeves", artist: "", title: "Greensleeves"},
+            {tag: "no artist", said: "n/a - Greensleeves", artist: "", title: "Greensleeves"},
+            {tag: "nobody in a name", said: "Unknown Mortal Orchestra - Multi-Love", artist: "Unknown Mortal Orchestra", title: "Multi-Love"},
+            {tag: "the song alone", said: "Greensleeves", artist: "", title: "Greensleeves"},
+            {tag: "the edition kept", said: "Queen - Radio Ga Ga (Live Aid) [128 kbps]", artist: "Queen", title: "Radio Ga Ga (Live Aid)"},
+            {tag: "nothing", said: "", artist: "", title: ""},
+        ]
+    }
+    function test_download_halves(row) {
+        const halves = TrackLogic.downloadHalves(row.said)
+        compare(halves.artist, row.artist)
+        compare(halves.title, row.title)
+    }
+
+    function test_download_title_parts_leave_the_guests_out() {
+        compare(TrackLogic.downloadTitleParts("Calvin Harris feat. Rihanna - We Found Love ft. Nobody (Radio Edit)"),
+                ["Calvin Harris", "We Found Love", "(Radio Edit)"])
+        compare(TrackLogic.downloadTitleParts("Eska ROCK: Rezerwat - Obserwator (Live)"), ["Rezerwat", "Obserwator", "(Live)"])
+        compare(TrackLogic.downloadTitleParts("Traditional - Greensleeves (Live)"), ["Greensleeves", "(Live)"])
+        compare(TrackLogic.downloadTitleParts("Queen - Radio Ga Ga"), [])
+    }
+
     function test_the_station_saying_its_own_name_is_station_talk() {
         verify(TrackLogic.stationTalk("Dance Wave!", "Dance Wave!"))
         verify(TrackLogic.stationTalk("DANCE  WAVE", "Dance Wave!"))

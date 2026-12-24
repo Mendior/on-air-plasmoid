@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station whose connection was reset stays silent on GStreamer.
+
+history:
+  The player stops there with its status at Buffered, and the first look knew only Buffering.
+
+target:
+  package/contents/ui/StandWatch.qml
+
+find:
+  if (player.playbackState !== MediaPlayer.StoppedState || !_full() || !app._wantsPlaying || app._orderLapsed()) return false;
+
+replace:
+  if (player.playbackState !== MediaPlayer.StoppedState || player.mediaStatus !== MediaPlayer.BufferingMedia || !app._wantsPlaying || app._orderLapsed()) return false;
+
+expect:
+  Killed by
+  tests/qml/tst_standwatch.qml::test_a_player_that_stops_without_a_word_leaves_a_dead_station.

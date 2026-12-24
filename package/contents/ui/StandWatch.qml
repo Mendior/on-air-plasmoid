@@ -9,8 +9,9 @@
 // StandLogic.js says what is watched, when standing is a verdict and how
 // often to look: every five seconds, and four times a second while an error
 // the player reported is fresh. Here
-// are the timer, which runs while a live stream plays and at no other time,
-// what is remembered between two looks, and the question asked before the
+// are the timer, which runs while a live stream plays, the one look at a
+// player that stopped by itself, what is remembered between two looks, and
+// the question asked before the
 // stream is handed over: a station whose order went unheard through a night
 // is taken down at that door and not opened again.
 import QtQuick
@@ -26,7 +27,7 @@ Item {
     property var app
     // The timeshift engine: relay, relayUrl, standIn, shifted and disarm().
     property var engine
-    // The MediaPlayer: source, position, mediaStatus and errorOccurred.
+    // The MediaPlayer: source, position, mediaStatus, playbackState, errorOccurred, pause() and stop().
     property var player
     property var kind
 
@@ -78,11 +79,15 @@ Item {
 
     // A watch is of one run of sound: what the player did before it began
     // vouches for nothing, and what it does after is another watch's.
-    onWatchDirectChanged: _begin()
+    onWatchDirectChanged: { _begin(); _left = !watchDirect; }
     onWatchPreviewChanged: _begin()
     function _begin() {
         _mem = watchDirect ? StandLogic.begin(player.position, Date.now()) : null;
         _beat = StandLogic.TICK_MS;
+    }
+
+    function _full() {
+        return player.mediaStatus === MediaPlayer.BufferedMedia || player.mediaStatus === MediaPlayer.BufferingMedia;
     }
 
     // One look at the position.
@@ -107,7 +112,7 @@ Item {
             return _handOver(tap);
         }
         if (!watching) return false;
-        var full = player.mediaStatus === MediaPlayer.BufferedMedia || player.mediaStatus === MediaPlayer.BufferingMedia;
+        var full = _full();
         // An alarm that rings: no verdict lengthens the wait for its next,
         // and none is counted against the listening that comes after it.
         var waking = app._alarmRings(nowMs) === true;
@@ -125,7 +130,11 @@ Item {
         // its own while that start was still waiting for the station, the
         // engine found nobody playing and the station came back with no
         // buffer at all (bench, a stall of forty seconds).
-        // A stand-in's station is named by its tap until the writer is gone.
+        return _directDied();
+    }
+
+    // A stand-in's station is named by its tap until the writer is gone.
+    function _directDied() {
         if (standIn) return _handOver(engine.relayUrl);
         engine.disarm();
         return _handOver("");
@@ -137,6 +146,30 @@ Item {
         app._streamDied();
         if (tap && engine.relayUrl === tap) engine.disarm();
         return true;
+    }
+
+    // GStreamer can end a station without a word. The player stops, reports
+    // no error and no end, and keeps its status: Buffering, thirteen seconds
+    // after the station fell silent, or Buffered, when the connection was
+    // reset (bench, 2026-12-24, Qt 6.12). Nothing above looks at a player
+    // that is stopped, and the room stayed silent until somebody pressed Play.
+    // A stop of the widget's own leaves the status at Loaded, or no source.
+    // The watch of a live station has ended, and its address still stands.
+    property bool _left: false
+
+    // The look at what is left, once.
+    // Contract: true when the station was handed over as dead.
+    function _lookStopped() {
+        if (!_left) return false;
+        _left = false;
+        // A watch also ends when the buffer's writer takes the station over, and then the player plays on.
+        if (player.playbackState !== MediaPlayer.StoppedState || !_full() || !app._wantsPlaying || app._orderLapsed()) return false;
+        console.log("[ARP] the player stopped without a word at " + player.position + " ms — the stream is taken for dead");
+        // Qt's stop() passes over a player that already says it is stopped, and whatever was
+        // opened on this one next stood at zero without a sound. After a pause the stop counts.
+        player.pause();
+        player.stop();
+        return _directDied();
     }
 
     // The player reported an error at nowMs.
@@ -153,12 +186,19 @@ Item {
         onTriggered: watch._look(Date.now())
     }
 
+    Timer {
+        interval: 2000
+        running: watch._left
+        onTriggered: watch._lookStopped()
+    }
+
     Connections {
         target: watch.player
         ignoreUnknownSignals: true
         function onSourceChanged() {
             watch._sourceGeneration++;
             watch._relayMem = null;
+            watch._left = false;
         }
         function onMediaStatusChanged() {
             if (watch.player.mediaStatus === MediaPlayer.BufferedMedia

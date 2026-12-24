@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A capture shell ended by a signal runs its exit cleanup, which removes
+  the track list.
+
+history:
+  The shell removes its track list on the way out. A logout ends the shell
+  with a signal, and bash runs the exit trap then too, so the list was gone
+  before the next start could save it beside the audio.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+                  + "trap 'trap - EXIT; exit 143' HUP TERM; "
+
+replace:
+                  + "trap : USR2; "
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_a_recording_cut_off_by_a_logout_is_saved_under_its_name.
+  Line-neutral.

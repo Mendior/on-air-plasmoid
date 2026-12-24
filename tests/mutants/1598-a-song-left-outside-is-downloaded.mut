@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The receipt is given before the file is in the folder.
+
+history:
+  On a full disk the listener was told where to find a song that is not there.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  \"./$to.$ext\" && printf
+
+replace:
+  \"./$to.$ext\"; printf
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_song_that_cannot_be_moved_in_is_not_called_downloaded.

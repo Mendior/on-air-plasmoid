@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Opening a show puts the old position over the one saved since.
+
+history:
+  Whoever listened again after the upgrade would be thrown back to where
+  they were weeks ago.
+
+target:
+  package/contents/ui/PodcastLogic.js
+
+find:
+          if (!superseded && map[id] === undefined) {
+
+replace:
+          if (!superseded) {
+
+expect:
+  Killed by tests/qml/tst_podcastlogic.qml::test_a_record_made_since_the_upgrade_outranks_the_old_one.

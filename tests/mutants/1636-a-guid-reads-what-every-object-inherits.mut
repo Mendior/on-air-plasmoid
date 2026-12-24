@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An episode called "constructor" is marked heard out of nothing.
+
+history:
+  A guid is free text, and a plain object answers to several words before
+  anything was stored in it.
+
+target:
+  package/contents/ui/PodcastLogic.js
+
+find:
+          if (!Object.prototype.hasOwnProperty.call(map, from)) continue
+
+replace:
+          if (map[from] === undefined) continue
+
+expect:
+  Killed by tests/qml/tst_podcastlogic.qml::test_claiming_takes_nothing_it_cannot_name.

@@ -73,6 +73,71 @@ KEEP
 """.replace("LIKED", liked).replace("HANDLER", handler).replace("CLEANED", cleaned).replace("KEEP", keep))
 
 
+def test_a_placeholder_ends_the_song_on_the_players_own_road(tmp_path: Path) -> None:
+    """A player that brings the titles itself passed "Unknown" over, and the song
+    before it stayed on the header for as long as the station talked."""
+    handler = _between("        onMetaDataChanged: {", "        onPositionChanged: {")
+    handler = handler[handler.index("{") + 1 : handler.rindex("        }")]
+    run_qml(tmp_path, """
+import QtQuick
+import QtTest
+import QtMultimedia
+import "ui/RetryLogic.js" as RetryLogic
+import "ui/TimeshiftLogic.js" as TimeshiftLogic
+import "ui/TrackLogic.js" as TrackLogic
+
+TestCase {
+    id: root
+    name: "PlaceholderTitle"
+    property string metadata: ""
+    property string title: ""
+    property string _podPlayingKey: ""
+    property bool _qtMetaWorks: false
+    property string _qtMetaFirstTitle: ""
+    property bool _stationPlaylist: false
+    property bool _tsPaused: false
+    property string said: ""
+    QtObject { id: timeshift; property bool shifted: false; function liveTitleSeen() {} }
+    QtObject { id: metaData; function value(key) { return root.said } }
+    Timer { id: infoTimer }
+    Timer { id: fastRetryTimer }
+    function isPlaying() { return true }
+    function upstreamSourceString() { return "https://radio.example/live" }
+    function say(line) { said = line; heard() }
+    function heard() {
+HANDLER
+    }
+    function init() {
+        metadata = ""; _qtMetaWorks = false; _qtMetaFirstTitle = ""; timeshift.shifted = false; _tsPaused = false
+        say("Eartha Kitt - Santa Baby"); say("Mud - Lonely This Christmas")
+        compare(metadata, "Mud - Lonely This Christmas\\t")
+        verify(_qtMetaWorks)
+    }
+    function test_ends_the_song_data() {
+        return ["Unknown", "UNKNOWN", "Unknown - Unknown", " - ", "n/a", "None", ""].map(line => ({tag: line || "empty", line: line}))
+    }
+    function test_ends_the_song(data) {
+        say(data.line)
+        compare(metadata, "", "the song before is still shown")
+        say("Slade - Merry Xmas Everybody")
+        compare(metadata, "Slade - Merry Xmas Everybody\\t")
+    }
+    function test_leaves_a_delayed_listener_alone_data() { return [{tag: "behind live"}, {tag: "paused"}] }
+    function test_leaves_a_delayed_listener_alone(data) {
+        if (data.tag === "paused") _tsPaused = true; else timeshift.shifted = true
+        say("Unknown")
+        compare(metadata, "Mud - Lonely This Christmas\\t", "live ended a song still being heard")
+    }
+    function test_first_word_of_a_backend_with_one_tag() {
+        metadata = "Mud - Lonely This Christmas\\t"; _qtMetaWorks = false; _qtMetaFirstTitle = ""
+        say("Unknown")
+        compare(metadata, "Mud - Lonely This Christmas\\t", "the poll's title was wiped by a tag that never changes")
+        compare(_qtMetaFirstTitle, "", "a placeholder counts as the first title")
+    }
+}
+""".replace("HANDLER", handler))
+
+
 def test_the_heart_lets_go_of_every_spelling_of_the_song(tmp_path: Path) -> None:
     """Liked once with the station's double spaces and once without, both rows
     are the song on air, so one press has to put the heart out."""

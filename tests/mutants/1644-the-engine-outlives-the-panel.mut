@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The clock goes into the scope together with the engine.
+
+history:
+  Nothing would stop the engine when the panel is restarted, and nobody would pick up its song.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  timeout -k 10 1800 $apart nice -n 19 yt-dlp
+
+replace:
+  $apart timeout -k 10 1800 nice -n 19 yt-dlp
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_heavy_helper_is_not_charged_to_the_panel.

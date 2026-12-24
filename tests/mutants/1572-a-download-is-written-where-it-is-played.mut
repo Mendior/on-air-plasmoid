@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The song is prepared under its final name in the music folder.
+
+history:
+  A song downloaded again was written over the file on air, and it fell silent.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  " -P home:" + staging + " -o 
+
+replace:
+  " -P home:. -o 
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_downloading_a_song_again_leaves_the_playing_file_alone[best].

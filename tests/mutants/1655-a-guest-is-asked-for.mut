@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The guests of the credit count as part of the act's and the song's name.
+
+history:
+  Stations name every guest and the video often none, so the song was refused.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  const lead = TrackLogic.photoArtist;
+
+replace:
+  const lead = s => s;
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

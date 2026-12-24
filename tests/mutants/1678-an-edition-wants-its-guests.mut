@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A named edition has to carry the guests the way the station wrote them.
+
+history:
+  "Calvin Harris feat. Rihanna - We Found Love (Radio Edit)" matched no title at all.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+  return [track.artist, cleanQueryLocal(track.title)].map(photoArtist).concat(editions)
+
+replace:
+  return [track.artist, cleanQueryLocal(track.title)].concat(editions)
+
+expect:
+  Killed by
+  tests/qml/tst_tracklogic.qml::test_download_title_parts_leave_the_guests_out.

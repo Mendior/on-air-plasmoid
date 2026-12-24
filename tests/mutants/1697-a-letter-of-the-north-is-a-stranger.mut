@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Letters such as ø and ł are compared as they are.
+
+history:
+  A station that sends plain letters got nothing by Podsiadło or MØ.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  " n ").replace(/[øłđðþıßæœ]/g, c => _DL_PLAIN[c])
+
+replace:
+  " n ")
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.

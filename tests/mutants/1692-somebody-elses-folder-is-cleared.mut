@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every folder of that name is taken for the applet's own.
+
+history:
+  Other programs keep what is on its way in a hidden folder called .incoming too.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  find .onair-incoming -mindepth 1
+
+replace:
+  find .*incoming -mindepth 1
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_leftovers_of_broken_downloads_go_after_a_week.

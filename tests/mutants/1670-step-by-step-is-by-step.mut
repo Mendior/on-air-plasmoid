@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every line with a "by" in it is cut there.
+
+history:
+  "Step By Step" became Step by an act called Step, and any title with a step in
+  it would do.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  if (turned && !titles.some(title => _dlFields(title).includes(_dlTokens(asked.title).join(""))))
+
+replace:
+  if (turned)
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

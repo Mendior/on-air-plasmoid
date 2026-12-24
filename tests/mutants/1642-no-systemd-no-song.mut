@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A helper is set apart without asking whether the system can do it.
+
+history:
+  Where it cannot, nothing would be found or fetched at all.
+
+target:
+  package/contents/ui/PodcastLogic.js
+
+find:
+  timeout 5 $apart true 2>/dev/null || apart=;
+
+replace:
+  :;
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_heavy_helper_runs_as_before_where_it_cannot_be_set_apart.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A field of the title has to have its spaces where the station has them.
+
+history:
+  "Hey Jude" and "HeyJude" were two songs.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  .map(part => _dlTokens(part).join(""));
+
+replace:
+  .map(part => _dlTokens(part).join(" "));
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

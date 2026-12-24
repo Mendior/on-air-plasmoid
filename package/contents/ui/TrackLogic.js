@@ -88,13 +88,28 @@ function downloadQuery(raw, cleaned) {
            ? cleaned : local;
 }
 
+const _NOBODY = ["unknown", "unknownartist", "various", "variousartists", "va", "na", "traditional", "trad"];
+
+// Who sings and what, for judging what a download search found. A station that
+// puts its own name before the artist ("Eska ROCK: Rezerwat") loses it here, and
+// an artist who is nobody is no artist: asked for "Unknown", YouTube answers
+// with a lesson on finding two unknown forces.
+// Contract: downloadHalves("Eska ROCK: Rezerwat - Obserwator") = { artist:
+//   "Rezerwat", title: "Obserwator" }; downloadHalves("Traditional - Greensleeves")
+//   = { artist: "", title: "Greensleeves" }; downloadHalves("") = { artist: "", title: "" }.
+function downloadHalves(query) {
+    const track = parseTrackString(_downloadSource(query));
+    const artist = track.artist.replace(/^.*:\s+/, "");
+    return { artist: _NOBODY.includes(_bare(artist)) ? "" : artist, title: track.title };
+}
+
 // Without an explicit edition the downloader keeps its usual title ranking.
 // Otherwise the artist, song and edition must each occur in the video title.
 function downloadTitleParts(query) {
-    const track = parseTrackString(_downloadSource(query));
+    const track = downloadHalves(query);
     const editions = (track.title.match(/\([^)]*\)|\[[^\]]*\]/g) || []).filter(_downloadEdition);
     if (!editions.length) return [];
-    return [track.artist, cleanQueryLocal(track.title)].concat(editions).filter(Boolean);
+    return [track.artist, cleanQueryLocal(track.title)].map(photoArtist).concat(editions).filter(Boolean);
 }
 
 // Undress the raw track string before the artist/title split. In a third
@@ -365,7 +380,7 @@ function historyTakes(rows, artist, title, station) {
 //   photoArtist("A (with B feat. C)") = "A".
 function photoArtist(artist) {
     var s = artist || "";
-    var m = s.match(/\s+[(\[]?(?:feat\.?|ft\.?)\s+/i);
+    var m = s.match(/\s+[(\[]?(?:feat\.?|featuring|ft\.?)\s+/i);
     return (m ? s.substring(0, m.index) : s).replace(_OPEN_ASIDE, "").trim();
 }
 

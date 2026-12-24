@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A song is moved in only if everything after it went well too.
+
+history:
+  It was finished, and stayed in a hidden folder.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if [ -f \"$song\" ]; then
+
+replace:
+  if [ $rc = 0 ] && [ -f \"$song\" ]; then
+
+expect:
+  Killed by
+  tests/test_download_cover.py::test_a_song_arrives_even_if_its_cover_helper_falls_over.

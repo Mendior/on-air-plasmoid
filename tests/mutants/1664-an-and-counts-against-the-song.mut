@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The joining words of a title count as words of the song's name.
+
+history:
+  A rapper's "THE BRADY BUNCH: BR4" passed for the show's song on the strength of its "the".
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+  const rest = offered.filter(w => !_DL_JOINING.includes(w)
+                                  && (
+
+replace:
+  const rest = offered.filter(w => (
+
+expect:
+  Killed by
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

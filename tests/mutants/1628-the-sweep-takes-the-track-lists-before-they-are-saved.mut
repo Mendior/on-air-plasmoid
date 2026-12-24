@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The start removes what older sessions left before it saves their
+  recordings.
+
+history:
+  The sweep takes every work file of an older session, the track lists among
+  them. The recordings have to be saved first, or their lists are gone.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              + RecLogic.recoverLine(app.downloadDirPath, _recUrlBase, app._mprisId, _recBornMs)
+              // Address files a session before this one left behind, a crash
+              // among them, and the one name older versions wrote under. A
+              // recording of this session is never older than the session,
+              // so this line can run as late as it likes.
+              + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs)
+
+replace:
+              + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs)
+              // Address files a session before this one left behind, a crash
+              // among them, and the one name older versions wrote under. A
+              // recording of this session is never older than the session,
+              // so this line can run as late as it likes.
+              + RecLogic.recoverLine(app.downloadDirPath, _recUrlBase, app._mprisId, _recBornMs)
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_the_start_of_the_panel_takes_what_older_sessions_left
+  and tests/test_recording_recovery.py::test_a_recording_cut_off_by_a_logout_is_saved_under_its_name.
+  Line-neutral.
