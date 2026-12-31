@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The recording lists the current song twice on return to live.
+
+history:
+  The recorder has already heard what the live reader reports.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  if (_lastTrack && TrackLogic.sameSong(_lastTrack, artist, title)) return;
+
+replace:
+  if (false) return;
+
+expect:
+  Killed by tests/test_radiohistory.py::test_recording_after_a_late_return_to_live and tests/qml/tst_recordingengine.qml::test_live_can_repeat_the_last_name_in_the_recording.

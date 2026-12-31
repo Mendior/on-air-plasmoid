@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A start goes on into a folder another start is working in.
+
+history:
+  Two panels come up together after a power cut. The second one clears away
+  the first one's half-written copy and writes its own over the same name.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  [ $r != 75 ] && { [ $r = 0 ] || [ \"$o\" = \"$w\" ]; }
+
+replace:
+  { [ $r = 0 ] || [ $r = 75 ] || [ \"$o\" = \"$w\" ]; }
+
+expect:
+  Killed by tests/test_recovery_other_widgets.py::test_two_panels_coming_up_together_save_a_folder_once.

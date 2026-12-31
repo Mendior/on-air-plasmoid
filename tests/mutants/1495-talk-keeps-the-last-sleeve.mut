@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Talk keeps the last song's sleeve.
+
+history:
+  Returning from a park can leave both the source and the local cover address empty.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (root._localArtForSource === "" || playMusic.source.toString() !== root._localArtForSource)
+
+replace:
+  if (root._tsPaused || playMusic.source.toString() !== root._localArtForSource)
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

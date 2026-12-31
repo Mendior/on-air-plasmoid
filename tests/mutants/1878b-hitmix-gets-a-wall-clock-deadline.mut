@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A pause and Play time a HitMix song by the wall clock.
+
+history:
+  HitMix is heard seconds behind, and its own clock says when the song ends there.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  else if (!hitMixClock.tap) {
+
+replace:
+  else {
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

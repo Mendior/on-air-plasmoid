@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The mix is read from the line with "Unknown" in front even where the line
+  asked names it.
+
+history:
+  "Various Artists / Adele - Hello (Radio Edit)" then wanted "Adele Hello" in
+  one piece and refused "Hello (Radio Edit)" on Adele's own channel.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+      const required = (own.length ? own : TrackLogic.downloadTitleParts(mixLine))
+
+replace:
+      const required = (TrackLogic.downloadTitleParts(mixLine || query))
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_download_pick_leaves_nobody_out_of_the_acts.
+  Line-neutral.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A new recording starts with the sleeps of the last one.
+
+history:
+  Its rows would sit early by a sleep that its file never saw.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  _recSleeps = [];
+
+replace:
+  _recSleeps.length;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_the_next_recording_starts_with_no_sleep_on_it.

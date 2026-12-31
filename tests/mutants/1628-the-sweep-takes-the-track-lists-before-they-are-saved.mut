@@ -13,20 +13,22 @@ target:
   package/contents/ui/RecordingEngine.qml
 
 find:
-              + RecLogic.recoverLine(app.downloadDirPath, _recUrlBase, app._mprisId, _recBornMs)
+              + RecLogic.recoverLine(app.downloadDirPath, _recUrlBase, app._mprisId, _recBornMs, _recFinisher)
               // Address files a session before this one left behind, a crash
               // among them, and the one name older versions wrote under. A
               // recording of this session is never older than the session,
               // so this line can run as late as it likes.
-              + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs)
+              + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs, 0,
+                                        app.downloadDirPath + "/.onair-" + app._mprisId + "-")
 
 replace:
-              + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs)
+              + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs, 0,
+                                        app.downloadDirPath + "/.onair-" + app._mprisId + "-")
               // Address files a session before this one left behind, a crash
               // among them, and the one name older versions wrote under. A
               // recording of this session is never older than the session,
               // so this line can run as late as it likes.
-              + RecLogic.recoverLine(app.downloadDirPath, _recUrlBase, app._mprisId, _recBornMs)
+              + RecLogic.recoverLine(app.downloadDirPath, _recUrlBase, app._mprisId, _recBornMs, _recFinisher)
 
 expect:
   Killed by tests/qml/tst_recordingengine.qml::test_the_start_of_the_panel_takes_what_older_sessions_left

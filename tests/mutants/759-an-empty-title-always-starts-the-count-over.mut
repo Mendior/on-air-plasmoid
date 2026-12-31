@@ -16,10 +16,10 @@ target:
   package/contents/ui/main.qml
 
 find:
-              var formattedText = RetryLogic.icyAnswer((stdout || "").replace(/[\r\n]+$/, ""), root._icyTitled === queryUrl);
+              var formattedText = RetryLogic.icyAnswer(rawAnswer, root._icyTitled === queryUrl);
 
 replace:
-              var formattedText = RetryLogic.icyAnswer((stdout || "").replace(/[\r\n]+$/, ""), true);
+              var formattedText = RetryLogic.icyAnswer(rawAnswer, true);
 
 expect:
   Killed by tests/test_reader_reply.py::test_reader_completions, in the case

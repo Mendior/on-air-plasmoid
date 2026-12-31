@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end drops a parked station because a lower bitrate sits on its timer.
+
+history:
+  An error delivered after a park arms the retry, which holds back while parked. Stopping for it threw the buffer away.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  (bitrateFallbackTimer.running && !root._tsPaused)
+
+replace:
+  bitrateFallbackTimer.running
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_the_sleep_timers_end_leaves_what_will_not_start, a park with a lower bitrate on its timer). Line-neutral.

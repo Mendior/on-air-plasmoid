@@ -121,12 +121,13 @@ TestCase {
         var newFile = e._recUrlFile;
         tc.sent = [];
         e.start();
+        e.handleExec(tc.sent[0], "", "", 0);
         console.log("ONAIR_REC " + JSON.stringify({
             write: alpha[0], capture: alpha[1], track: alpha[2], stop: alpha[3], token: token,
             output: output, tracks: tracks, part: part,
             nextWrite: beta[0], nextCapture: beta[1],
             oldWrite: pair[0], oldCleanup: pair[1], newWrite: pair[2], newCapture: pair[3],
-            oldFile: oldFile, newFile: newFile, sessionStart: tc.sent[0],
+            oldFile: oldFile, newFile: newFile, sessionStart: tc.sent[0], recover: tc.sent[1],
             urlBase: String(e._recUrlBase), bornMs: String(e._recBornMs),
             pidFile: e._recPidFile, markFile: e._recStopFile
         }));
@@ -649,6 +650,7 @@ def test_the_start_of_the_panel_takes_what_older_sessions_left(rig: Rig) -> None
         Path(name).write_text('url = "http://127.0.0.1:9/left.mp3"')
     (Path(base + "-2.5")).mkdir()
     rig.run_now("sessionStart")
+    rig.run_now("recover")
     assert rig.run_files() == sorted(
         [Path(k).name for k in kept] + [Path(base).name + "-2.5"]
     )

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An answer during a pause logs the song stepped to.
+
+history:
+  The station repeats the name the listener is only looking at.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  if (!delayed && text !== null) heard(text);
+
+replace:
+  if (text !== null) heard(text);
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

@@ -187,3 +187,17 @@ def test_ineligible_station_never_opens_audio(tmp_path, monkeypatch, change):
     monkeypatch.setattr(songcapture, "_open", respond)
     assert songcapture.record(station, "Queen", tmp_path, "Queen", "One Vision")["result"] == "unsupported"
     assert times == [f"https://api.tuneping.com/v1/stations/{station}/now-playing"]
+
+
+# The artist and the song come from the song directory and the query from the
+# listener, never from the title reader. Both sides are compared as they arrive.
+@pytest.mark.parametrize(("artist", "song", "query"), [
+    ("Simon &amp; Garfunkel", "Mrs. Robinson", "garfunkel"),
+    ("Beyonc&eacute;", "Halo", "halo"),
+])
+def test_a_directory_name_in_the_station_s_own_spelling_is_still_found(
+    tmp_path: Path, artist: str, song: str, query: str
+) -> None:
+    feed = block(1, "Other - Opening") + block(2, f"{artist} - {song}") + block(3, "Other - Next")
+    reply = songcapture.capture(io.BytesIO(feed), FRAME_SIZE * 4, query, tmp_path, artist, song)
+    assert reply["result"] == "saved"

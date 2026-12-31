@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A row counts the time asleep as part of the file.
+
+history:
+  The file holds nothing of a sleep.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  if (c.slept > 0) _recSleeps.push
+
+replace:
+  if (false) _recSleeps.push
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_sleep_before_the_song_aired_is_still_taken_off.

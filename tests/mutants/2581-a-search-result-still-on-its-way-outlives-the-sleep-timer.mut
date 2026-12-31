@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end leaves a search result that is still on its way.
+
+history:
+  The directory answered after the last tick and the result played at the listener's full level.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  root._previewAskedSeq === root._previewSeq && !root._tsPaused
+
+replace:
+  false
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_an_audition_asked_about_at_the_timers_end_stays_silent). Line-neutral.

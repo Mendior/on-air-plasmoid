@@ -277,7 +277,7 @@ KCM.ScrollViewKCM {
     }
 
     function setHeaders(xhr) {
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47")
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48")
     }
 
     function getStations(by, val, extra) {

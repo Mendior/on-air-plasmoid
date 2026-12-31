@@ -12,7 +12,7 @@ target:
   package/contents/ui/main.qml
 
 find:
-  if (recording && !_recScheduled && recordingEngine._recUrl !== station.hostname) recStop();
+  if (recording && !_recScheduled && !recordingEngine.recordsStation(station.hostname, root._currentOrigUrl)) recStop();
 
 replace:
   if (recording && !_recScheduled) recStop();

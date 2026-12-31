@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The recorder ignores how long ago the song went on air.
+
+history:
+  The file holds the broadcast, not what the listener hears.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  var aired = RecLogic.placeInFile(recCapturedSec - lag, _recSleeps);
+
+replace:
+  var aired = RecLogic.placeInFile(recCapturedSec, _recSleeps);
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_listeners_delay_is_taken_off_the_row.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A pause right after Live keeps the last delayed place's song.
+
+history:
+  The header waited for an answer the pause stopped from arriving.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  onDelayedChanged: if (delayed && app._tsPaused && engine.liveReturnAt > 0 && app.metadata !== "") follow(Date.now(), engine.shiftPosMs)
+
+replace:
+  onDelayedChanged: {}
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

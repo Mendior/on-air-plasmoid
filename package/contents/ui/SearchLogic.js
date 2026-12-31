@@ -935,13 +935,26 @@ function _dlNamed(song, title, channel, isAct) {
 // recording over a concert, a cover or an hour of it, then the search
 // engine's own order. -1 means nothing qualifies — refusing beats
 // delivering the wrong show.
-function downloadPick(query, titles, channels) {
+function downloadPick(query, titles, channels, mixLine) {
     const asked = TrackLogic.downloadHalves(query);
+    // Nobody is no act: "Adele / Various Artists - Hello (Radio Edit)" is asked
+    // again as Adele's line, or its title parts would want "Various Artists
+    // Hello". A line of nobodies alone keeps one and reads like
+    // "Traditional - Greensleeves". In "Silent Night - Live" alone, "Live" would
+    // be the song, so the mix of "Unknown / Silent Night - Live" is read with
+    // "Unknown" still in front.
+    const acts = asked.artist.split(/\s+\/\s+/);
+    const named = acts.filter(name => !TrackLogic._NOBODY.includes(TrackLogic._bare(name)));
+    if (named.length < acts.length)
+        return downloadPick(`${named.join(" / ") || acts[0]} - ${asked.title}`, titles, channels,
+                            ["Unknown", named.join(" / "), asked.title].filter(Boolean).join(" - "));
     // "A Merry Jingle by The Greedies", unless a song is called just that ("Stand By Me").
     const turned = asked.artist === "" ? TrackLogic._byArtist(asked.title) : "";
     if (turned && !titles.some(title => _dlFields(title).includes(_dlTokens(asked.title).join(""))))
         return downloadPick(turned, titles, channels);
-    const required = TrackLogic.downloadTitleParts(query).map(part => ` ${_dlTokens(part).join(" ")} `);
+    const own = TrackLogic.downloadTitleParts(query);
+    const required = (own.length ? own : TrackLogic.downloadTitleParts(mixLine))
+                         .map(part => ` ${_dlTokens(part).join(" ")} `);
     const isAct = asked.artist !== "" && _dlTokens(asked.artist).join("") === _dlTokens(asked.title).join("");
     // An act with no name to read ("!!!"), or one written in another alphabet
     // than the channel's: only the song can be compared.
@@ -1181,13 +1194,15 @@ var _JOINED = new RegExp("[" + _LETTER + "][.!$'\u2018\u2019\u2010-\u2015-][" + 
 // The words of an artist credit on the art fold, a list split where it is a
 // list: a comma, a semicolon, "×", "、" or a full-width ampersand is a word of
 // its own (a joining one), and so is a slash, which the fold would otherwise
-// drop and run two names together ("Santi/RUSSI"). A word the fold made by
+// drop and run two names together ("Santi/RUSSI"). A slash with a space on
+// both sides reads as a comma: "Sia / Sean Paul" is two performers, while the
+// bare one can be part of a name (AC/DC). A word the fold made by
 // joining letters across inner punctuation is marked, and one whose mark was
 // read as a letter carries the old spelling too. Measured on 2026-11-03
 // against the recorded answers: kept on the words, "Pritam, Arijit Singh"
 // lost Pritam's records.
 function _creditWords(s) {
-    var parts = String(s === undefined || s === null ? "" : s).split(/\s*([,;\/\u00d7\u3001\uff06\uff0c])\s*/), out = [];
+    var parts = String(s === undefined || s === null ? "" : s).replace(/\s+\/\s+/g, ", ").split(/\s*([,;\/\u00d7\u3001\uff06\uff0c])\s*/), out = [];
     var sign = function(w) { return { w: w, bare: w, joined: false, respelled: false }; };
     for (var i = 0; i < parts.length; i++) {
         if (parts[i] === "/") { out.push(sign("/")); continue; }

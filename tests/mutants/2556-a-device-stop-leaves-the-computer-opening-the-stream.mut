@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let a Stop for the devices take the early way out while this computer is still opening the stream.
+
+history:
+  A stalled stream opened again at the sleep timer's last tick sounded at full level after the timer had ended.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  playMusic.mediaStatus !== MediaPlayer.LoadingMedia && !bitrateFallbackTimer.running
+
+replace:
+  !bitrateFallbackTimer.running
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_stop_reaches_what_is_still_opening_beside_a_device, a stalled stream opened again). Line-neutral.

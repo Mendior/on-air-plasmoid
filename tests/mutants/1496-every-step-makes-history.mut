@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every title seen on the way goes into history.
+
+history:
+  A listener can step across several songs without hearing any of them.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (!root._tsPaused && (!timeshift.active || namePoll.trail.preview !== metadata)
+
+replace:
+  if (true
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

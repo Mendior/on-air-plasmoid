@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The list of names has no limit of its own.
+
+history:
+  Some streams send a different title on every question.
+
+target:
+  package/contents/ui/NameTrailLogic.js
+
+find:
+  rows.length > 400 || (rows.length > 1
+
+replace:
+  (rows.length > 1
+
+expect:
+  Killed by tests/qml/tst_nametraillogic.qml::test_the_window_keeps_the_song_already_on_at_its_start.

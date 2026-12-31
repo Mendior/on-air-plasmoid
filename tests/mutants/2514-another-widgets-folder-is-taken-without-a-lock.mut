@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Without flock, a start still takes other widgets' folders.
+
+history:
+  Nothing then keeps two panels out of one folder, and a folder that is not
+  this widget's own can safely wait for a start that has the lock.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  { [ $r = 0 ] || [ \"$o\" = \"$w\" ]; } &&
+
+replace:
+  true &&
+
+expect:
+  Killed by tests/test_recovery_other_widgets.py::test_without_flock_only_a_widgets_own_folders_are_taken.

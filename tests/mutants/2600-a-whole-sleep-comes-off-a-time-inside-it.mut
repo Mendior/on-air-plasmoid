@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A time inside a sleep loses the whole of it.
+
+history:
+  The row went before the place where the file breaks off.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  Math.min(sleeps[i].sec, atSec - sleeps[i].from)
+
+replace:
+  sleeps[i].sec
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_song_timed_inside_a_sleep_is_at_the_break.

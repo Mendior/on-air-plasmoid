@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end puts the level back though it faded nothing.
+
+history:
+  A listener who muted the widget in the last half minute would have the mute lifted by the
+  timer, over a file that had already ended.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  if (faded && !fadeOutAnimation.running) playMusicOutput.volume = targetVolume();
+
+replace:
+                  if (!fadeOutAnimation.running) playMusicOutput.volume = targetVolume();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_mute_at_the_sleep_timers_end_stays_over_silence). Line-neutral.

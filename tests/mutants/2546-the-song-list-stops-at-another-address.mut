@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The song list writes only for the address being captured.
+
+history:
+  A station that came back from another address recorded on with no more names.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  && recordsStation(target, app._currentOrigUrl) && title) {
+
+replace:
+  && target === _recUrl && title) {
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_the_song_list_goes_on_when_the_station_plays_from_another_address.

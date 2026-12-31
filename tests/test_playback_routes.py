@@ -87,6 +87,7 @@ import "ui/SearchLogic.js" as SearchLogic
 import "ui/DoorLogic.js" as DoorLogic
 import "ui/FaviconLogic.js" as FaviconLogic
 import "ui/HealLogic.js" as HealLogic
+import "ui/TableLogic.js" as TableLogic
 import "ui/TransportLogic.js" as TransportLogic
 import "ui/TitlePollLogic.js" as TitlePollLogic
 
@@ -163,6 +164,7 @@ TestCase {
     property int _previewBitrate: 0
     property string _previewRawUrl: ""
     property bool _previewIdRetried: false
+    property int _previewAskedSeq: -1
     property bool _previewRescueSpent: false
     property var _pausedFile: null
     readonly property bool previewing: _previewUrl !== ""

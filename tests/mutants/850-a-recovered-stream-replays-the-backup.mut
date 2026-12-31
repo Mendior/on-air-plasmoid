@@ -9,9 +9,9 @@ history:
 target:
   package/contents/ui/main.qml
 find:
-  delete root._healDeadSince[m.oldUrl]; kinHunt.forget(m.oldUrl);
+  root._healDeadSince = TableLogic.without(root._healDeadSince, m.oldUrl); kinHunt.forget(m.oldUrl);
 replace:
-  delete root._healDeadSince[m.oldUrl];
+  root._healDeadSince = TableLogic.without(root._healDeadSince, m.oldUrl);
 expect:
   Killed by tests/test_heal_proof.py::test_recovered_stream_starts_a_fresh_wait.
   Line-neutral.

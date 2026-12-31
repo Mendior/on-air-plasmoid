@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A tap that fell behind live forgets the station's second chance.
+
+history:
+  The re-arm took the buffer away before anyone had said this was a return to live.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  if (shifted) { liveReturnAt = nowMs; sleeveGuard.stop(); }
+
+replace:
+  if (false) { liveReturnAt = nowMs; sleeveGuard.stop(); }
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

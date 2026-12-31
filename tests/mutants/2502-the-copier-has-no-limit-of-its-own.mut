@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The copier of a segmented station writes whatever the reader sends.
+
+history:
+  After a jump in an AC-3 station's clock the reader's own -t never comes: a
+  recording asked for five seconds held all eight the station had.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  + (vorbis ? "" : ` -t ${seconds + 1}`)
+
+replace:
+  + ""
+
+expect:
+  Killed by tests/test_hls_jumps.py::test_a_codec_ffmpeg_cannot_time_is_recorded_across_a_jump.

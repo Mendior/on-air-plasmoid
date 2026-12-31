@@ -9,6 +9,7 @@
 // (episodeKey -> {sec,dur,at}); this file turns the two into one state per
 // episode and the filter that hides what you have already heard. No I/O.
 .pragma library
+.import "TableLogic.js" as TableLogic
 
 // The three states an episode can be in. "played" wins over a leftover
 // position (finishing marks played AND clears the bookmark, but a manual
@@ -37,10 +38,10 @@ function markPlayed(playedMap, key, nowMs) {
     return playedMap
 }
 
-// Un-mark: back to unplayed (or in-progress if a position survives).
+// Un-mark: back to unplayed (or in-progress if a position survives). The
+// answer is a new map without the key, or the same map when it was not there.
 function markUnplayed(playedMap, key) {
-    if (key) delete playedMap[key]
-    return playedMap
+    return key ? TableLogic.without(playedMap, key) : playedMap
 }
 
 // The played map, capped: the newest `cap` keys survive so a heavy

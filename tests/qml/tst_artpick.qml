@@ -111,6 +111,24 @@ TestCase {
         compare(SL.artArtistScore("Sia, Sean Paul", "Sia"), 2)
     }
 
+    // A slash with a space on both sides lists performers, as a comma does. A
+    // short name in front of it lost the records filed under that name alone.
+    function test_a_padded_slash_lists_performers() {
+        compare(SL.artArtistScore("Sia / Sean Paul", "Sia"), 2)
+        compare(SL.artArtistScore("Nas / Damian Marley", "Nas"), 2)
+        compare(SL.artArtistScore("M\u00d8 / Diplo", "M\u00d8"), 2)
+        compare(SL.artArtistScore("Sia & Sean Paul", "Sia"), 2)
+        // Both slashes of a list, not the first alone.
+        compare(SL.artArtistScore("JJ / K / Drake", "JJ / K"), 2)
+    }
+
+    // A slash with no space on one side or both is part of the name.
+    function test_a_bare_slash_lists_nobody() {
+        compare(SL.artArtistScore("AC/DC", "AC"), 0)
+        compare(SL.artArtistScore("AC/ DC", "AC"), 0)
+        compare(SL.artArtistScore("AC /DC", "AC"), 0)
+    }
+
     // A name the fold joins across its dots is no first name of a stranger:
     // "will.i.am" folds to "william", "t.A.T.u." to "tatu".
     function test_a_joined_up_name_is_no_strangers_first_name() {

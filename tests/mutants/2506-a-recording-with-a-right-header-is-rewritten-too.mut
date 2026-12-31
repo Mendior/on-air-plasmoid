@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Recovery rewrites a recording whose header already says the right length.
+
+history:
+  An MP3 at one rate and a recording that had finished are right as they are,
+  and a rewrite can only change them.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  'BEGIN { exit !(n + 0 > 0 && (e == \"wav\" || o - n > 1 || n - o > 1)) }' "
+
+replace:
+  'BEGIN { exit !(n + 0 > 0) }' "
+
+expect:
+  Killed by tests/test_recovery_length.py::test_a_file_whose_header_is_right_is_left_as_it_is.

@@ -11,6 +11,7 @@
 // engine in main.qml only ever sees the survivors.
 .pragma library
 .import "HostGuard.js" as HostGuard
+.import "TableLogic.js" as TableLogic
 
 // ── text plumbing ────────────────────────────────────────────────────────
 
@@ -650,6 +651,7 @@ function historyKey(key, feed) {
 
 // Older bookmarks carried no show. A single known owner can recover them,
 // but an inferred played mark is never enough evidence to delete a file.
+// The answer is the map handed in when nothing was bare, else a new one.
 function recoverHistory(map, downloads, queue, seen, played) {
     const owners = Object.create(null)
     function note(key, feed) {
@@ -659,18 +661,19 @@ function recoverHistory(map, downloads, queue, seen, played) {
         else if (owners[key] !== id) owners[key] = ""
     }
     _eachNamedEpisode(downloads, queue, seen, note)
-    let changed = false
-    for (const key of Object.keys(map)) {
-        if (key[0] === "\u001f") continue
+    const bare = Object.keys(map).filter(key => key[0] !== "\u001f")
+    if (!bare.length) return map
+    const filed = {}
+    for (const key of Object.keys(map))
+        if (key[0] === "\u001f") filed[key] = map[key]
+    for (const key of bare) {
         // Keep unresolved history apart, so a later download or removal
         // cannot hand it out at startup. Opening a show may claim it.
         const target = owners[key] || `\u001f?${key}`
-        if (map[target] === undefined)
-            map[target] = played ? { at: Number(map[key]) || 0 } : map[key]
-        delete map[key]
-        changed = true
+        if (filed[target] === undefined)
+            filed[target] = played ? { at: Number(map[key]) || 0 } : map[key]
     }
-    return changed
+    return filed
 }
 
 // The episodes that can be tied to a show without asking anyone: the
@@ -716,8 +719,8 @@ function keysOfOtherShows(feed, maps, downloads, queue, seen, rows) {
 // mark stays {at}, so the cleanup never takes it as proof that a file may go.
 // What the listener did since the upgrade wins, and the old record goes too,
 // or unmarking the episode would bring it back at the next opening.
+// Answers with both maps, each the one handed in unless a record left it.
 function claimHistory(positions, played, feed, episodes, taken) {
-    const changed = { positions: false, played: false }
     for (let i = 0; i < episodes.length; i++) {
         const key = episodeKey(episodes[i].guid, episodes[i].url)
         // A guid with the separator in it could name another show's record.
@@ -725,42 +728,42 @@ function claimHistory(positions, played, feed, episodes, taken) {
         const id = historyKey(key, feed), old = [`\u001f?${key}`, key]
         // Finished since the upgrade: the old bookmark has nothing to resume.
         const finished = typeof played[id] === "number"
-        if (_claim(positions, id, old, finished, p => p && typeof p === "object" ? p : undefined))
-            changed.positions = true
-        if (_claim(played, id, old, false, m => ({ at: Number(m?.at !== undefined ? m.at : m) || 0 })))
-            changed.played = true
+        positions = _claim(positions, id, old, finished, p => p && typeof p === "object" ? p : undefined)
+        played = _claim(played, id, old, false, m => ({ at: Number(m?.at !== undefined ? m.at : m) || 0 }))
     }
-    return changed
+    return { positions: positions, played: played }
 }
 
 // Moves an old record under id, or drops it where id has a newer word. A
-// value of the wrong shape stays where it is.
+// value of the wrong shape stays where it is. Returns the map to go on with.
 function _claim(map, id, old, superseded, shaped) {
-    let moved = false
     for (const from of old) {
         // A bare guid like "constructor" must not read what every object has.
         if (!Object.prototype.hasOwnProperty.call(map, from)) continue
+        let value
         if (!superseded && map[id] === undefined) {
-            const value = shaped(map[from])
+            value = shaped(map[from])
             if (value === undefined) continue
-            map[id] = value
         }
-        delete map[from]
-        moved = true
+        map = TableLogic.without(map, from)
+        if (value !== undefined) map[id] = value
     }
-    return moved
+    return map
 }
 
+// A show's records under its new address. The answer is the map handed in
+// when the old address had none, else a new one.
 function moveHistory(map, oldFeed, newFeed) {
     const before = historyPrefix(oldFeed), after = historyPrefix(newFeed)
-    if (before === after) return false
-    let moved = false
-    for (const key of Object.keys(map)) {
-        if (key.indexOf(before) !== 0) continue
+    if (before === after) return map
+    const gone = Object.keys(map).filter(key => key.indexOf(before) === 0)
+    if (!gone.length) return map
+    const moved = {}
+    for (const key of Object.keys(map))
+        if (key.indexOf(before) !== 0) moved[key] = map[key]
+    for (const key of gone) {
         const dest = after + key.substring(before.length)
-        if (map[dest] === undefined) map[dest] = map[key]
-        delete map[key]
-        moved = true
+        if (moved[dest] === undefined) moved[dest] = map[key]
     }
     return moved
 }

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every sleep comes off a row, also one after the song went on air.
+
+history:
+  A delay reaching back over a sleep already holds it, so it came off twice.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  RecLogic.placeInFile(recCapturedSec - lag, _recSleeps)
+
+replace:
+  RecLogic.placeInFile(recCapturedSec, _recSleeps) - lag
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_song_that_aired_before_a_sleep_keeps_its_place.

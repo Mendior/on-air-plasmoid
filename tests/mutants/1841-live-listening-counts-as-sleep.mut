@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The second pause counts the time spent live as sleep.
+
+history:
+  A stopped poll leaves its old time behind.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  onRunningChanged: trail.markPoll(running ? Date.now() : 0)
+
+replace:
+  onRunningChanged: {}
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

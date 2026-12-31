@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The recorder refuses every step back.
+
+history:
+  A step back of up to a second still belongs to the station clock.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  -1/TB
+
+replace:
+  0/TB
+
+expect:
+  Killed by tests/test_hls_jump_limits.py::test_the_recorder_follows_only_small_steps_in_the_station_clock.

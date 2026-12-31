@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An address write sweeps every older recording.
+
+history:
+  A long rewrite can leave the next folder waiting with its list still
+  in the run directory when a scheduled programme resumes.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  _recUrlBase + "-"), _recLastMs, _recBornMs)
+
+replace:
+  _recUrlBase + "-"), _recLastMs, 0)
+
+expect:
+  Killed by tests/test_recovery_length.py::test_a_recording_started_during_recovery_leaves_each_list_with_its_audio.

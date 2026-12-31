@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A buffer going away takes the unconfirmed song with it.
+
+history:
+  Live on a dead writer or a silent folder starts over, and the station's answer had nothing left to confirm.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  if (!trail.engine.active) { trail.rows = [];
+
+replace:
+  if (!trail.engine.active) { trail.preview = ""; trail.rows = [];
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

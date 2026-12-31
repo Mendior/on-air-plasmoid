@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recording recovered after a power cut is saved as it was found.
+
+history:
+  The header is the one the recording was begun with. Measured 2026-12-29 on
+  killed recordings with FFmpeg 9.1: a Matroska file of 32 s claimed three
+  hours, and a FLAC file of 43 s the 90 s the station had announced.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  e=${a##*.}; mend; n=1;
+
+replace:
+  e=${a##*.}; n=1;
+
+expect:
+  Killed by tests/test_recovery_length.py::test_a_recovered_recording_says_how_long_it_is.

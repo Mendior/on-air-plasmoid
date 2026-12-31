@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Another widget's folder is taken however lately its recording was begun.
+
+history:
+  Another On Air may be recording under a number of its own, in this session
+  or another. A day is what a recording's three hours can never reach.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  then [ \"$ms\" -lt " + (beforeMs - FOREIGN_AGE_MS) + " ] 2>/dev/null || continue; "
+
+replace:
+  then "
+
+expect:
+  Killed by tests/test_recovery_other_widgets.py::test_another_widgets_folder_younger_than_a_day_is_left.

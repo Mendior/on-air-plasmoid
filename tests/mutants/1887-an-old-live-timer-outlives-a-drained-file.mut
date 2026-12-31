@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A timer left over from an unanswered Live empties the header after the file ran out.
+
+history:
+  Taking the restart out left the earlier press's clock running.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  liveReturnAt = nowMs; sleeveGuard.stop();   // a return
+
+replace:
+  liveReturnAt = nowMs;   // a return
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

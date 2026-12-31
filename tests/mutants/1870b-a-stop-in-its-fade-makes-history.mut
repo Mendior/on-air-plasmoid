@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A reply during the Stop's fade logs the song stepped to.
+
+history:
+  The step had not sounded yet when the listener pressed Stop.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  text === app.metadata && !app.fadeStopInProgress
+
+replace:
+  text === app.metadata
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

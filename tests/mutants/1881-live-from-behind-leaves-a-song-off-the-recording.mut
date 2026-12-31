@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Live from behind hands the recorder the old tap's address.
+
+history:
+  Nobody was waiting for the new tap yet, and its address was already gone,
+  so the song that had just changed matched no recording.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  timeshift.relay && !timeshift.serveUp ? timeshift.streamUrl : playMusic.source
+
+replace:
+  timeshift.waitingForTap ? "" : playMusic.source
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

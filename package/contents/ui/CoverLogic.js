@@ -177,19 +177,22 @@ function plateFor(ink, surface, plates, neutralOnly) {
 // What has been read off each logo, so a row that scrolls back into view is
 // not read again. A data: address is the picture itself and is not kept, and
 // neither is a copy that came back with no ink in it: it is read again.
+// This table and the next are Maps: they live as long as the shell, old
+// addresses leave them and come back, and on a plain object that crashes Qt
+// before 6.11.2 (QTBUG-147153).
 var INK_LIMIT = 300;
-var _inks = {};
+var _inks = new Map();
 var _inkOrder = [];
 
 function keptInk(address) {
-    return _inks.hasOwnProperty(address) ? _inks[address] : null;
+    return _inks.has(address) ? _inks.get(address) : null;
 }
 
 function keepInk(address, ink) {
     if (/^data:/i.test(address) || !ink.total) return;
-    if (!_inks.hasOwnProperty(address)) _inkOrder.push(address);
-    _inks[address] = ink;
-    while (_inkOrder.length > INK_LIMIT) delete _inks[_inkOrder.shift()];
+    if (!_inks.has(address)) _inkOrder.push(address);
+    _inks.set(address, ink);
+    while (_inkOrder.length > INK_LIMIT) _inks.delete(_inkOrder.shift());
 }
 
 // A station's logo read from an address with no format in its name, kept as
@@ -197,17 +200,17 @@ function keepInk(address, ink) {
 // logo, and every return fetched it from the station again. The last few
 // stations are enough.
 var READING_LIMIT = 4;
-var _readings = {};
+var _readings = new Map();
 var _readingOrder = [];
 
 function keptReading(address) {
-    return _readings.hasOwnProperty(address) ? _readings[address] : "";
+    return _readings.has(address) ? _readings.get(address) : "";
 }
 
 function keepReading(address, picture) {
-    if (!_readings.hasOwnProperty(address)) _readingOrder.push(address);
-    _readings[address] = picture;
-    while (_readingOrder.length > READING_LIMIT) delete _readings[_readingOrder.shift()];
+    if (!_readings.has(address)) _readingOrder.push(address);
+    _readings.set(address, picture);
+    while (_readingOrder.length > READING_LIMIT) _readings.delete(_readingOrder.shift());
 }
 
 // Keep the last 64 failed picture addresses, newest first. A radio left

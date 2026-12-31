@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The recorder logs a song heard twice on the tap.
+
+history:
+  The tap still points at the station while the listener is behind it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (!root._tsPaused && (hitMixClock.tap || (!timeshift.shifted && (!timeshift.active || timeshift.shiftPosMs < 0))))
+
+replace:
+  if (!root._tsPaused)
+
+expect:
+  Killed by tests/test_radiohistory.py::test_radio_history.

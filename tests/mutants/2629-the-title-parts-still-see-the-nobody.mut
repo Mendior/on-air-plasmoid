@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The nobody is taken off the act but stays in the line the title parts read.
+
+history:
+  A named mix is matched on parts read from the whole line, so "Adele / Various
+  Artists - Hello (Radio Edit)" still asked the video to say "Various Artists
+  Hello" and was refused.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+      if (named.length < acts.length)
+          return downloadPick(`${named.join(" / ") || acts[0]} - ${asked.title}`, titles, channels,
+                              ["Unknown", named.join(" / "), asked.title].filter(Boolean).join(" - "));
+
+replace:
+      if (named.length < acts.length)
+          asked.artist = named.join(" / ");
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_download_pick_leaves_nobody_out_of_the_acts.

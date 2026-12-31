@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The previous reader can finish the new station's question.
+
+history:
+  A station can start with the player on the old buffer or with no source at all.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (root._icyInFlight && (timeshift.shifted || !playMusic.source.toString())) root._icyUrlGen++;
+
+replace:
+  if (false) root._icyUrlGen++;
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

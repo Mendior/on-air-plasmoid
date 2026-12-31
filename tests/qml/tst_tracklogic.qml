@@ -133,7 +133,7 @@ TestCase {
         // A tagline of five words before the address is not a tagline.
         compare(TrackLogic.preCleanTrack("Song by Band - One Two Three Four Five walmradio.com"),
                 "Song by Band - One Two Three Four Five walmradio.com")
-        // A padded slash already splits artist from title: today's parse stays.
+        // A padded slash may already split artist from title, so no rewrite.
         compare(TrackLogic.preCleanTrack("Medley / Song by Band - walmradio.com"),
                 "Medley / Song by Band - walmradio.com")
         compare(TrackLogic.preCleanTrack(""), "")
@@ -324,6 +324,17 @@ TestCase {
         compare(p.title, "B - C")
     }
 
+    function test_a_bare_slash_is_part_of_a_name() {
+        // A space on one side only is not a separator either.
+        var whole = ["AC/DC", "On Air 24/7",
+                     "We Are The World /USA For Africa", "Symphony No. 5/ Allegro"]
+        for (var i = 0; i < whole.length; i++) {
+            var p = TrackLogic.parseTrackString(whole[i])
+            compare(p.artist, "", whole[i])
+            compare(p.title, whole[i])
+        }
+    }
+
     function test_dashes_and_slashes_split_only_when_padded() {
         var p = TrackLogic.parseTrackString("ABBA – Dancing Queen")
         compare(p.artist, "ABBA")
@@ -336,6 +347,54 @@ TestCase {
         compare(p.artist, "Jay-Z")
         p = TrackLogic.parseTrackString("AC/DC - Thunderstruck")
         compare(p.artist, "AC/DC")
+        var halfPadded = ["We Are The World -USA For Africa", "Symphony No. 5- Allegro"]
+        for (var i = 0; i < halfPadded.length; i++)
+            compare(TrackLogic.parseTrackString(halfPadded[i]).artist, "", halfPadded[i])
+        // Without a dash the first slash splits, and the rest is the title.
+        p = TrackLogic.parseTrackString("A / B / C")
+        compare(p.artist, "A")
+        compare(p.title, "B / C")
+    }
+
+    // The header, the song line and the download have to name the same record.
+    function _splitsAs(rows) {
+        for (var i = 0; i < rows.length; i++) {
+            var line = rows[i][0], station = rows[i][1]
+            var roads = [TrackLogic.parseTrackString(TrackLogic.preCleanTrack(line, station)),
+                         TrackLogic.songLine(line, station),
+                         TrackLogic.downloadHalves(TrackLogic.downloadQuery(line))]
+            for (var r = 0; r < roads.length; r++) {
+                compare(roads[r].artist, rows[i][2], "road " + r + ": " + line)
+                compare(roads[r].title, rows[i][3], "road " + r + ": " + line)
+            }
+        }
+    }
+
+    function test_a_padded_dash_is_looked_for_before_a_padded_slash() {
+        _splitsAs([["Queen / David Bowie - Under Pressure", "", "Queen / David Bowie", "Under Pressure"],
+                   ["Queen / David Bowie – Under Pressure", "", "Queen / David Bowie", "Under Pressure"],
+                   ["Queen / David Bowie — Under Pressure", "", "Queen / David Bowie", "Under Pressure"],
+                   ["AC/DC - Thunderstruck", "", "AC/DC", "Thunderstruck"],
+                   ["Artist / Title", "", "Artist", "Title"]])
+        var p = TrackLogic.parseTrackString("A - B / C")
+        compare(p.artist, "A")
+        compare(p.title, "B / C")
+        var names = ""
+        for (var i = 0; i < 2000; i++) names += "Name / "
+        _splitsAs([[names + "Name - Title", "", names + "Name", "Title"]])
+    }
+
+    // Lines stations have sent, and what the same rule does to one shaped
+    // like "Artist / Title - Edition": the place decides, not the meaning.
+    function test_station_lines_with_a_slash_and_a_dash() {
+        _splitsAs([["ЖЕНЯ ТРОФИМОВ / КОМНАТА КУЛЬТУРЫ - ПОЕЗДА", "",
+                    "ЖЕНЯ ТРОФИМОВ / КОМНАТА КУЛЬТУРЫ", "ПОЕЗДА"],
+                   ["Traditional / Karl Enslin,Traditional - Kling Glöckchen, klingeling", "",
+                    "Traditional / Karl Enslin,Traditional", "Kling Glöckchen, klingeling"],
+                   ["Boney M. - Mary's Boy Child / Oh My Lord", "", "Boney M.", "Mary's Boy Child / Oh My Lord"],
+                   ["What Christmas Means To Me - Cher / Stevie Wonder", "",
+                    "What Christmas Means To Me", "Cher / Stevie Wonder"],
+                   ["ABBA / Dancing Queen - Radio Edit", "", "ABBA / Dancing Queen", "Radio Edit"]])
     }
 
     function test_a_bare_title_has_no_artist() {
@@ -456,6 +515,51 @@ TestCase {
         compare(TrackLogic.downloadTitleParts("Queen - Radio Ga Ga"), [])
     }
 
+    // Two acts with a slash before the song. The header shows both as the
+    // artist, but a video's title joins them any way it likes, so the parts
+    // are those of the same line with a dash where the slash is: the first
+    // act by its own name, then the second one with the song behind it, or,
+    // where the station left the edition without brackets, the second act
+    // and the song with its edition. Only the slash that comes first is read
+    // that way.
+    function test_download_title_parts_of_two_acts_before_the_song_data() {
+        var names = ""
+        for (var i = 0; i < 2000; i++) names += "Name / "
+        return [
+            {tag: "an edition in brackets", said: "Queen / David Bowie - Under Pressure (Rah Mix)",
+             parts: ["Queen", "David Bowie - Under Pressure", "(Rah Mix)"]},
+            {tag: "a concert in brackets", said: "Elton John / Kiki Dee - Don't Go Breaking My Heart (Live Aid 1985)",
+             parts: ["Elton John", "Kiki Dee - Don't Go Breaking My Heart", "(Live Aid 1985)"]},
+            {tag: "an en dash before the song", said: "Queen / David Bowie – Under Pressure (Rah Mix)",
+             parts: ["Queen", "David Bowie – Under Pressure", "(Rah Mix)"]},
+            {tag: "three acts", said: "A / B / C - Song (Remix)", parts: ["A", "B / C - Song", "(Remix)"]},
+            {tag: "the lead-in leaves before the slash is read", said: "NP - Queen / David Bowie - Under Pressure (Rah Mix)",
+             parts: ["Queen", "David Bowie - Under Pressure", "(Rah Mix)"]},
+            {tag: "an edition without brackets", said: "Calvin Harris / Dua Lipa - One Kiss Radio Edit",
+             parts: ["Calvin Harris", "Dua Lipa", "(One Kiss Radio Edit)"]},
+            {tag: "the edition alone behind the dash", said: "ABBA / Dancing Queen - Radio Edit",
+             parts: ["ABBA", "Dancing Queen", "(Radio Edit)"]},
+            {tag: "a second slash stays", said: "Queen / David Bowie - Under Pressure / Rah Mix",
+             parts: ["Queen", "David Bowie", "(Under Pressure / Rah Mix)"]},
+            {tag: "three names and no dash", said: "A / B / C (Remix)", parts: ["A", "B / C", "(Remix)"]},
+            {tag: "no edition", said: "Queen / David Bowie - Under Pressure", parts: []},
+            {tag: "a slash behind a hyphen", said: "Boney M. - Mary's Boy Child / Oh My Lord (Radio Edit)",
+             parts: ["Boney M.", "Mary's Boy Child / Oh My Lord", "(Radio Edit)"]},
+            {tag: "a slash behind an en dash", said: "Boney M. – Mary's Boy Child / Oh My Lord (Radio Edit)",
+             parts: ["Boney M.", "Mary's Boy Child / Oh My Lord", "(Radio Edit)"]},
+            {tag: "a slash behind an en dash, the edition without brackets", said: "Boney M. – Mary's Boy Child / Oh My Lord Radio Edit", parts: []},
+            {tag: "a slash behind an em dash", said: "Boney M. — Mary's Boy Child / Oh My Lord (Radio Edit)",
+             parts: ["Boney M.", "Mary's Boy Child / Oh My Lord", "(Radio Edit)"]},
+            {tag: "a slash inside a name", said: "AC/DC - Thunderstruck (Live)", parts: ["AC/DC", "Thunderstruck", "(Live)"]},
+            {tag: "two thousand names", said: names + "Name - Title (Live)",
+             parts: ["Name", (names + "Name - Title").substring("Name / ".length), "(Live)"]},
+            {tag: "nothing", said: "", parts: []},
+        ]
+    }
+    function test_download_title_parts_of_two_acts_before_the_song(row) {
+        compare(TrackLogic.downloadTitleParts(row.said), row.parts)
+    }
+
     function test_the_station_saying_its_own_name_is_station_talk() {
         verify(TrackLogic.stationTalk("Dance Wave!", "Dance Wave!"))
         verify(TrackLogic.stationTalk("DANCE  WAVE", "Dance Wave!"))
@@ -565,6 +669,55 @@ TestCase {
         verify(TrackLogic.historyTakes(_rows(list), "ABBA", "Waterloo", "Elmar"))
         list.splice(9, 1)
         verify(!TrackLogic.historyTakes(_rows(list), "ABBA", "Waterloo", "Elmar"))
+    }
+
+    readonly property double _now: new Date(2026, 9, 1, 14, 0, 0).getTime()
+
+    function _aged(artist, title, ts) {
+        return { artist: artist, trackName: title, station: "Elmar", ts: ts }
+    }
+
+    function _takesAfter(rows) {
+        return TrackLogic.historyTakes(_rows(rows), "ABBA", "Waterloo", "Elmar", _now)
+    }
+
+    // Yesterday's play of a song must not keep today's out of the list.
+    function test_a_row_counts_as_a_repeat_for_ninety_minutes() {
+        var limit = 90 * 60 * 1000
+        var other = _aged("X", "Y", _now - 1000)
+        var ages = [[0, false], [limit - 1000, false], [limit - 1, false], [limit, true],
+                    [24 * 60 * 60 * 1000, true], [-60 * 1000, false], [-2 * limit, false]]
+        for (var i = 0; i < ages.length; i++) {
+            var row = _aged("ABBA", "Waterloo", _now - ages[i][0])
+            compare(_takesAfter([row]), ages[i][1], "newest row, age " + ages[i][0])
+            compare(_takesAfter([other, row]), ages[i][1], "second row, age " + ages[i][0])
+        }
+    }
+
+    // Another station after a day away: yesterday's row there says nothing.
+    function test_an_old_newest_row_from_another_station_is_no_repeat() {
+        var old = _aged("ABBA", "Waterloo", _now - 24 * 60 * 60 * 1000)
+        verify(TrackLogic.historyTakes(_rows([old]), "ABBA", "Waterloo", "Radio X", _now))
+    }
+
+    // Rows saved before there was a timestamp load with 0.
+    function test_a_row_of_unknown_age_is_still_a_repeat() {
+        var unknown = [0, undefined, null, "", "yesterday", NaN, -1]
+        for (var i = 0; i < unknown.length; i++)
+            verify(!_takesAfter([_aged("ABBA", "Waterloo", unknown[i])]), String(unknown[i]))
+        verify(!_takesAfter([_row("ABBA", "Waterloo", "Elmar")]))
+    }
+
+    function test_an_old_match_does_not_hide_a_fresh_one_below_it() {
+        var old = _aged("ABBA", "Waterloo", _now - 24 * 60 * 60 * 1000)
+        verify(!_takesAfter([old, _aged("ABBA", "Waterloo", _now - 1000)]))
+        verify(!_takesAfter([old, _aged("ABBA", "Waterloo", 0)]))
+        var list = []
+        for (var i = 0; i < 10; i++) list.push(_aged("A", "Song " + i, _now - 1000))
+        list.push(_aged("ABBA", "Waterloo", _now - 1000))
+        verify(_takesAfter(list))
+        list.splice(9, 1)
+        verify(!_takesAfter(list))
     }
 
     function test_local_cleanup_matches_its_promise() {

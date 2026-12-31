@@ -12,6 +12,8 @@ import "PlaylistLogic.js" as PlaylistLogic
 import "PodcastLogic.js" as PodcastLogic
 import "RecLogic.js" as RecLogic
 import "StreamLogic.js" as StreamLogic
+import "TableLogic.js" as TableLogic
+import "TrackLogic.js" as TrackLogic
 
 // ── The recording engine ─────────────────────────────────────────────────────
 // A SECOND ffmpeg connection captures the raw stream bit-exactly (-c copy),
@@ -48,6 +50,7 @@ Item {
     property string _recStationName: ""
     property string _recFilePath: ""
     property string _recTracksPath: ""
+    property var _lastTrack: null
     property string _recPart: ""
     // Wall-clock seconds since REC was pressed. The completion verdicts
     // (ran full, too small, failed fast) read this one, less what was slept.
@@ -64,6 +67,8 @@ Item {
     property double _recCapturedAt: 0
     property int _recElapsedSlept: 0
     property int _recCapturedSlept: 0
+    // Each of those sleeps with its place on the counter, for the tracklist.
+    property var _recSleeps: []
     onRecOnDiskChanged: if (recOnDisk) _recCapturedAt = Date.now()
     // Which recording a disk probe was asked for; an answer for an older
     // one is dropped.
@@ -110,7 +115,7 @@ Item {
     // an empty one.
     property string _recUrlFile: _recUrlBase
     // When this engine came up. A file whose name carries an earlier start
-    // time is a session's before this one, and the first cleanup takes it.
+    // time belongs to an earlier session. Recovery takes it after the lists.
     property double _recBornMs: Date.now()
     // The start time the last recording's token carries; the next one's
     // comes after it.
@@ -268,8 +273,8 @@ Item {
                  + (_recAskFile ? " " + PodcastLogic.shQuote(_recAskFile) : "") + "; true # " + app.nextSeq());
         if (!wasScheduled || key === "") return;
         if (stopped) {
-            delete _recRetryCount[key];
-            delete _recRetryAfter[key];
+            _recRetryCount = TableLogic.without(_recRetryCount, key);
+            _recRetryAfter = TableLogic.without(_recRetryAfter, key);
             _recSchedAdvance(key);
             return;
         }
@@ -279,6 +284,8 @@ Item {
             ? Date.now() + 3600000
             : Date.now() + Math.min(240000, 30000 * Math.pow(2, n - 1));
     }
+
+    function recordsStation(url, home) { return RecLogic.sameStation(_recUrl, _recAsked.home, url, home); }
 
     function recStop() {
         if (!recording) return;
@@ -345,11 +352,13 @@ Item {
         _recScheduled = scheduled;
         if (!scheduled) _recActiveSchedKey = "";
         _recStopRequested = false;
+        _lastTrack = null;
         recElapsedSec = 0;
         recOnDisk = false;
         recCapturedSec = 0;
         _recElapsedAt = _recCapturedAt = d.getTime();
         _recElapsedSlept = _recCapturedSlept = 0;
+        _recSleeps = [];
         _recGen++;
         _recLastMs = RecLogic.startStamp(d.getTime(), _recBornMs, _recLastMs);
         _recToken = _recGen + "." + _recLastMs;
@@ -508,13 +517,10 @@ Item {
         // The write says which recording it is for, as the disk probe does,
         // so its answer can be told from an earlier recording's.
         //
-        // It first takes the files of recordings started before this one.
-        // None of them is needed any more: a recording starts only when the
-        // one before has ended or was called off. One can be left when a
-        // write lands after its own cleanup, or when a capture shell is
-        // killed outright, and it holds an address.
+        // A late write can leave a station address behind. Only sweep this
+        // session: recovery may still need an older recording's track list.
         app.exec(": REC_URL " + _recGen + "; umask 077; "
-            + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recLastMs)
+            + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recLastMs, _recBornMs)
             + (_recAskFile ? "printf '%s' " + PodcastLogic.shQuote(RecLogic.captureConfig(url, false))
                              + " > " + PodcastLogic.shQuote(_recAskFile) + " && " : "")
             + "printf '%s' "
@@ -573,6 +579,13 @@ Item {
         _saveRecSchedules();
     }
 
+    // The running instant recording knows its station by its home. The
+    // caller moves it only where it has rewritten the station's own address:
+    // otherwise the station is still opened under the old one.
+    function moveHome(oldUrl, newUrl) {
+        if (!_recScheduled && _recAsked.home === oldUrl) _recAsked.home = newUrl;
+    }
+
     // A scheduled recording carries its own copy of the address and has no
     // heal road at all: after a station moved, ffmpeg was started on the dead
     // address every day and the programme was never recorded.
@@ -609,12 +622,12 @@ Item {
     function _recSchedRefiled(was, key) {
         if (_recActiveSchedKey === was) _recActiveSchedKey = key;
         if (_recSchedNotified[was]) {
-            delete _recSchedNotified[was];
+            _recSchedNotified = TableLogic.without(_recSchedNotified, was);
             _recSchedNotified[key] = true;
         }
-        delete _recRetryCount[was];
-        delete _recRetryAfter[was];
-        delete _recDoorEmpty[was];
+        _recRetryCount = TableLogic.without(_recRetryCount, was);
+        _recRetryAfter = TableLogic.without(_recRetryAfter, was);
+        _recDoorEmpty = TableLogic.without(_recDoorEmpty, was);
     }
 
     function removeRecSchedule(index) {
@@ -645,10 +658,10 @@ Item {
         if (!key) return;
         // The occurrence is over — its failure backoff dies with it (the key
         // embeds nextRun, so the advanced entry gets a clean slate anyway).
-        delete _recRetryCount[key];
-        delete _recRetryAfter[key];
-        delete _recSchedNotified[key];
-        delete _recDoorEmpty[key];
+        _recRetryCount = TableLogic.without(_recRetryCount, key);
+        _recRetryAfter = TableLogic.without(_recRetryAfter, key);
+        _recSchedNotified = TableLogic.without(_recSchedNotified, key);
+        _recDoorEmpty = TableLogic.without(_recDoorEmpty, key);
         var list = recSchedules.slice();
         for (var i = 0; i < list.length; i++) {
             var s = list[i];
@@ -807,6 +820,7 @@ Item {
 
     function _countCaptured(nowMs) {
         var c = RecLogic.countOn(recCapturedSec, _recCapturedAt, nowMs);
+        if (c.slept > 0) _recSleeps.push({ from: recCapturedSec, sec: c.slept });
         recCapturedSec = c.seconds;
         _recCapturedAt = c.markMs;
         _recCapturedSlept += c.slept;
@@ -827,12 +841,21 @@ Item {
 
     // The instant-recording tracklist sidecar: one line per title change
     // while THIS stream records. target is _icyStreamTarget(playerSource),
-    // computed by the app because it owns the player.
-    function noteTrack(target, artist, title) {
+    // computed by the app because it owns the player. lagSec says how long
+    // ago the song went on air, when the listener hears it behind live.
+    function noteTrack(target, artist, title, lagSec) {
         if (recording && !_recScheduled && _recTracksPath !== ""
-            && target === _recUrl && title) {
+            && recordsStation(target, app._currentOrigUrl) && title) {
+            if (_lastTrack && TrackLogic.sameSong(_lastTrack, artist, title)) return;
             if (recOnDisk) _countCaptured(Date.now());
-            var recLine = "[" + RecLogic.elapsedText(recCapturedSec - _recCapturedSlept) + "] "
+            var lag = typeof lagSec === "number" && isFinite(lagSec) && lagSec > 0 ? lagSec : 0;
+            // Only the sleeps before the song went on air move its place: a
+            // delay reaching back over a later one already has it inside.
+            var aired = RecLogic.placeInFile(recCapturedSec - lag, _recSleeps);
+            // On air before the file began: no row, and the song may still get one.
+            if (aired < 0) return;
+            _lastTrack = { artist: artist, trackName: title };
+            var recLine = "[" + RecLogic.elapsedText(aired) + "] "
                           + (artist ? artist + " - " : "") + title;
             app.exec(": REC_TRACK; umask 077; printf '%s\\n' " + PodcastLogic.shQuote(recLine)
                      + " >> " + PodcastLogic.shQuote(_recTrackPart));
@@ -865,28 +888,38 @@ Item {
         app.exec(": REC_CLEAN; p=$(cat " + readerPid + " 2>/dev/null);"
             + " if [ -n \"$p\" ]; then for f in " + PodcastLogic.shQuote(_recUrlBase + "-") + "*; do"
             + " [ -f \"$f\" ] && [ \"/proc/$p/fd/3\" -ef \"$f\" ] && kill -TERM \"$p\" 2>/dev/null; done; fi;"
+            // The pid and the mark go before the wait below: a recording started meanwhile has its own.
             + " rm -f " + readerPid + "; p=$(cat '" + safePid + "' 2>/dev/null);"
-            + " if [ -n \"$p\" ]; then ours=; for f in " + PodcastLogic.shQuote(_recUrlBase + "-") + "*; do"
-            + " [ -f \"$f\" ] && [ \"/proc/$p/fd/3\" -ef \"$f\" ] && { ours=1; break; }; done;"
+            + " rm -f '" + safePid + "' " + PodcastLogic.shQuote(_recStopFile) + ";"
+            + " if [ -n \"$p\" ]; then ours=; held=; for f in " + PodcastLogic.shQuote(_recUrlBase + "-") + "*; do"
+            + " [ -f \"$f\" ] && [ \"/proc/$p/fd/3\" -ef \"$f\" ] && { ours=1; held=$f; break; }; done;"
             + " if [ -z \"$ours\" ] && grep -qx ffmpeg \"/proc/$p/comm\" 2>/dev/null; then"
             + " parent=$(awk '/^PPid:/{print $2}' \"/proc/$p/status\" 2>/dev/null);"
             + " grep -qzF ': REC_START;' \"/proc/$parent/cmdline\" 2>/dev/null"
             + " && grep -qzF -- " + PodcastLogic.shQuote(legacyPidWrite) + " \"/proc/$parent/cmdline\" 2>/dev/null && ours=1; fi;"
             + " if [ -n \"$ours\" ]; then sig=TERM;"
             + " grep -qzxF nut \"/proc/$p/cmdline\" 2>/dev/null && grep -qzxF pipe:1 \"/proc/$p/cmdline\" 2>/dev/null && sig=KILL;"
-            + " kill \"-$sig\" \"$p\" 2>/dev/null; fi; fi; "
-            // The pid and the mark go now. What follows may wait for a writer
-            // to end, and a recording started meanwhile has its own.
-            + "rm -f '" + safePid + "' "
-            + PodcastLogic.shQuote(_recStopFile) + "; true; "
-            // Recordings Plasma ended in the middle of are saved under their
-            // names. Before the sweep below, which takes their track lists.
-            + RecLogic.recoverLine(app.downloadDirPath, _recUrlBase, app._mprisId, _recBornMs)
+            + " kill \"-$sig\" \"$p\" 2>/dev/null;"
+            // The old shell deletes the pid files on its way out and its own
+            // address file last. Until then those names are not free: the
+            // next recording's pid would go too, and Stop would miss it. A
+            // file no process has open belongs to a shell killed outright.
+            + " i=0; while [ -n \"$held\" ] && [ -e \"$held\" ] && [ \"$i\" -lt 50 ]; do busy=;"
+            + " for q in /proc/[0-9]*/fd/3; do [ \"$q\" -ef \"$held\" ] && { busy=1; break; }; done;"
+            + " [ -n \"$busy\" ] || break; sleep 0.1; i=$((i+1)); done; fi; fi; true");
+    }
+
+    // Rewriting a long file can take a minute. Give the schedule its turn
+    // as soon as the old recorder is stopped, while this command is still out.
+    function _recoverRecordings() {
+        app.exec(": REC_RECOVER; "
+            + RecLogic.recoverLine(app.downloadDirPath, _recUrlBase, app._mprisId, _recBornMs, _recFinisher)
             // Address files a session before this one left behind, a crash
             // among them, and the one name older versions wrote under. A
             // recording of this session is never older than the session,
             // so this line can run as late as it likes.
-            + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs)
+            + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs, 0,
+                                      app.downloadDirPath + "/.onair-" + app._mprisId + "-")
             + "rm -f " + PodcastLogic.shQuote(_recUrlBase) + "; true");
     }
 
@@ -928,8 +961,10 @@ Item {
         }
             if (cmd.indexOf(": REC_CLEAN;") === 0) {
             Qt.callLater(_recScheduleTick);
+            _recoverRecordings();
             return true;
         }
+            if (cmd.indexOf(": REC_RECOVER;") === 0) return true;
             if (cmd.indexOf(": REC_START;") === 0) {
             if (_recRetryRefused(stdout, stderr)) return true;
             var recKept = (stdout || "").indexOf("__REC_KEPT__") !== -1;
@@ -990,6 +1025,9 @@ Item {
             var recOk = recDone && !recOverran
                         && (recWasStopRequested || (recRanFull && recRc === 0 && !recShort))
                         && !recTooSmall;
+            // The copier reached its own limit (RecLogic.jumpCheck): the whole
+            // length is in the file, and the reader's cut write is no failure.
+            recOk = recOk || (recDone && !recOverran && !recTooSmall && recOut.indexOf("__REC_FULL__") !== -1);
             var recInterrupted = recDone && !recOk;
             var recTitle = "", recText, recIcon;
             if (recOut.indexOf("__NO_FFMPEG__") !== -1) {
@@ -1061,16 +1099,16 @@ Item {
                 if (recOk || recWasStopRequested) {
                     // The occurrence is done — move the entry forward (or
                     // drop a "once") only NOW, after the actual outcome.
-                    delete _recRetryCount[recSchedKey];
-                    delete _recRetryAfter[recSchedKey];
+                    _recRetryCount = TableLogic.without(_recRetryCount, recSchedKey);
+                    _recRetryAfter = TableLogic.without(_recRetryAfter, recSchedKey);
                     _recSchedAdvance(recSchedKey);
                 } else if (recNoFfmpeg || recNoSpace) {
                     // ffmpeg (or the missing disk space) will not appear
                     // inside this window — retrying is pointless. Give up
                     // on the occurrence with the one toast already shown,
                     // and advance it.
-                    delete _recRetryCount[recSchedKey];
-                    delete _recRetryAfter[recSchedKey];
+                    _recRetryCount = TableLogic.without(_recRetryCount, recSchedKey);
+                    _recRetryAfter = TableLogic.without(_recRetryAfter, recSchedKey);
                     _recSchedAdvance(recSchedKey);
                 } else if (recDoorFailed) {
                     // No wait and no second word: the look that follows this
@@ -1091,8 +1129,8 @@ Item {
                 } else {
                     // A real interruption mid-window (stream died after
                     // recording a while): resume with the remaining time.
-                    delete _recRetryCount[recSchedKey];
-                    delete _recRetryAfter[recSchedKey];
+                    _recRetryCount = TableLogic.without(_recRetryCount, recSchedKey);
+                    _recRetryAfter = TableLogic.without(_recRetryAfter, recSchedKey);
                 }
             }
             return true;

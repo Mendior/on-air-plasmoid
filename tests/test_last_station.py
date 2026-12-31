@@ -31,6 +31,7 @@ import "ui/CastLogic.js" as CastLogic
 import "ui/DoorLogic.js" as DoorLogic
 import "ui/FaviconLogic.js" as FaviconLogic
 import "ui/SearchLogic.js" as SearchLogic
+import "ui/TableLogic.js" as TableLogic
 import "ui/TransportLogic.js" as TransportLogic
 TestCase {
     id: root
@@ -116,6 +117,19 @@ TestCase {
         refreshServer(2, true); refreshServer(1, true)
         starts()
         compare(lastPlay, 1)
+    }
+    // The listener's own press lets a dead station's lookup be asked again at
+    // once; the widget's own replay leaves that lock where it is.
+    function test_a_press_releases_only_that_stations_lookup_lock() {
+        const one = station("One", 1).hostname, two = station("Two", 2).hostname
+        var stamps = {}
+        stamps[one] = 11; stamps[two] = 22
+        _healTried = stamps
+        refreshServer(1, false)
+        compare(_healTried[two], 22)
+        refreshServer(1, true)
+        compare(Object.keys(_healTried), [one])
+        compare(_healTried[one], 11)
     }
     function test_it_is_found_again_in_a_list_that_changed_data() {
         return [

@@ -3,6 +3,7 @@
 import QtQuick
 import "HostGuard.js" as HostGuard
 import "SearchLogic.js" as SearchLogic
+import "TableLogic.js" as TableLogic
 
 // Check only public directory results. Neither view passes its saved stations.
 QtObject {
@@ -81,6 +82,16 @@ QtObject {
         for (const url of pass.knock) probe(url)
     }
 
+    // The verdicts still young enough, in a new table: an aged one is left
+    // out, not deleted. A finished question leaves `pending` the same way
+    // (TableLogic.js says why).
+    function freshVerdicts(now) {
+        const kept = {}
+        for (const url in verdicts)
+            if (now - verdicts[url].t < ttl) kept[url] = verdicts[url]
+        return kept
+    }
+
     // The status is read at the headers, and the views' question ends there
     // (HeaderAsk): XMLHttpRequest's abort() ends only our side of a stream,
     // which goes on downloading. The abort is deferred because from inside
@@ -96,10 +107,9 @@ QtObject {
                 Qt.callLater(function() { try { xhr.abort() } catch (e) {} })
             } else if (xhr.readyState === xhr.DONE) {
                 timerOwner._clearXhrTimeout(guard)
-                delete pending[url]
+                pending = TableLogic.without(pending, url)
                 var now = Date.now()
-                for (var key in verdicts)
-                    if (now - verdicts[key].t >= ttl) delete verdicts[key]
+                verdicts = freshVerdicts(now)
                 // Qt fills responseURL after HEADERS_RECEIVED. A redirect
                 // into the listener's own network may not supply a verdict.
                 var verdict = HostGuard.answerFromPublicHost(xhr)
@@ -109,7 +119,7 @@ QtObject {
             }
         }
         xhr.open("GET", url)
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47")
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48")
         guard = timerOwner._armXhrTimeout(xhr, 6000)
         xhr.send()
     }

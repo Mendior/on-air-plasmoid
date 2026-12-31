@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end stops a relay whose writer has ended for good.
+
+history:
+  Nothing starts by itself once the window is full, so the timer leaves the widget as it stands.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  timeshift.active && !timeshift.shifted
+
+replace:
+  !timeshift.shifted
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_the_sleep_timers_end_leaves_what_will_not_start, a relay past its writer). Line-neutral.

@@ -25,11 +25,11 @@ find:
 
 replace:
           if (HealLogic.commitVerdict(byUuid, HealLogic.stationHome(oldUrl),
-              HealLogic.stationHome(newUrl), exact) !== "permanent") { delete _healTried[oldUrl];
+              HealLogic.stationHome(newUrl), exact) !== "permanent") { _healTried = TableLogic.without(_healTried, oldUrl);
 
 expect:
   Killed by test_invariants.py
   test_the_heal_commit_gate_is_the_tested_one_and_the_stopgap_keeps_the_lock:
-  "delete _healTried" reappears inside the gate's stopgap stretch.
+  _healTried reappears inside the gate's stopgap stretch.
   Line-neutral — main.qml sits under the line ratchet, and a growing
   mutant would be "killed" by the size lock instead of the real guard.

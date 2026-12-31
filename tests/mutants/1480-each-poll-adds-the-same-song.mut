@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every confirmation costs a place in the buffer.
+
+history:
+  A long song would push out others that can still be heard.
+
+target:
+  package/contents/ui/NameTrailLogic.js
+
+find:
+  if (last && song(last.text) === song(text)) {
+
+replace:
+  if (false) {
+
+expect:
+  Killed by tests/qml/tst_nametraillogic.qml::test_a_repeat_confirms_the_song_without_moving_its_start.

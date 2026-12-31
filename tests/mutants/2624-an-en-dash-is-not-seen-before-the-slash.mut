@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  An en dash before the slash does not count as the first separator.
+
+history:
+  A station that writes its dash as an en dash has the slash in the song:
+  "Boney M. – Mary's Boy Child / Oh My Lord Radio Edit". With the en dash left
+  out, the slash was taken for the cut, "Oh My Lord Radio Edit" became the mix
+  asked for and a video without those words was refused.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+      const track = downloadHalves(_downloadSource(query).replace(/\s+[-–—\/]\s+/, " - "));
+
+replace:
+      const track = downloadHalves(_downloadSource(query).replace(/\s+[-—\/]\s+/, " - "));
+
+expect:
+  Killed by tests/qml/tst_tracklogic.qml::test_download_title_parts_of_two_acts_before_the_song.
+  Line-neutral.

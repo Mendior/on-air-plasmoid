@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A clock set back dates the next name before its song.
+
+history:
+  The writer still put one more poll of music in the file.
+
+target:
+  package/contents/ui/NameTrailLogic.js
+
+find:
+  (gap > 2 * step || gap < 0)
+
+replace:
+  (gap > 2 * step)
+
+expect:
+  Killed by tests/qml/tst_nametraillogic.qml::test_a_broken_clock_does_not_replace_a_good_name.

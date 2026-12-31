@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Sleep is measured by the step chosen on waking.
+
+history:
+  A writer that slept holds one tick of the old step, not of the new one.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  sleptMs += NameTrailLogic.skipped(polledAt, now, polledStep);
+
+replace:
+  sleptMs += NameTrailLogic.skipped(polledAt, now, pollMs);
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

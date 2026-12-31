@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A park in the single file is read at the player's position.
+
+history:
+  A player just let go of reports nought, which is the oldest name in the file.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  stepMs >= 0 ? stepMs : engine.tapPosition(player.position)
+
+replace:
+  engine.tapPosition(player.position)
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

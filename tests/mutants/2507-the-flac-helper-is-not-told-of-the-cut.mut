@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recovered FLAC is finished as if its recording had ended by itself.
+
+history:
+  A file cut off with the power stops inside a page. The helper leaves such a
+  file as it was found, which is right for one that was meant to be whole.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  + " --cut-short \"$a\" </dev/null >/dev/null 2>&1;; "
+
+replace:
+  + " \"$a\" </dev/null >/dev/null 2>&1;; "
+
+expect:
+  Killed by tests/test_recovery_length.py::test_a_recovered_recording_says_how_long_it_is.

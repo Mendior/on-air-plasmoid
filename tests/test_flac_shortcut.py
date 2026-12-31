@@ -4,6 +4,7 @@
 
 import importlib
 import json
+import queue
 import shutil
 import socket
 import subprocess
@@ -60,6 +61,52 @@ def station(reply):
     finally:
         server.shutdown()
         server.server_close()
+        thread.join(5)
+
+
+@contextmanager
+def silent_port(patience: float):
+    """A port that takes connections and says nothing; yields its base URL and how each one ended.
+
+    It hangs up by itself after patience seconds, so a listener without a
+    limit of its own fails a test instead of holding it up.
+    """
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(4)
+    ended: queue.Queue[str] = queue.Queue()
+
+    def hold(conn: socket.socket) -> None:
+        deadline = time.monotonic() + patience
+        with conn:
+            try:
+                while (left := deadline - time.monotonic()) > 0:
+                    conn.settimeout(left)
+                    if not conn.recv(4096):
+                        ended.put("the listener left")
+                        return
+            except TimeoutError:
+                pass
+            except OSError:
+                ended.put("the listener left")
+                return
+            ended.put("the port hung up")
+
+    def accept() -> None:
+        while True:
+            try:
+                conn, _ = listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=hold, args=(conn,), daemon=True).start()
+
+    thread = threading.Thread(target=accept, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{listener.getsockname()[1]}", ended
+    finally:
+        listener.shutdown(socket.SHUT_RDWR)
+        listener.close()
         thread.join(5)
 
 
@@ -143,6 +190,9 @@ def test_silence_after_a_partial_header_uses_only_the_remaining_time(
         writer.sendall(b"O")
         tail = threading.Timer(0.9, writer.sendall, args=(b"ggS",))
         tail.start()
+        # A read without a limit of its own ends here and fails the test.
+        hangup = threading.Timer(8, writer.shutdown, args=(socket.SHUT_WR,))
+        hangup.start()
         try:
             began = time.monotonic()
             with pytest.raises(TimeoutError):
@@ -150,7 +200,9 @@ def test_silence_after_a_partial_header_uses_only_the_remaining_time(
             assert 1.3 < time.monotonic() - began < 2.0
         finally:
             tail.cancel()
+            hangup.cancel()
             tail.join()
+            hangup.join()
 
 
 def test_one_byte_at_a_time_cannot_extend_the_shortcut_deadline(
@@ -192,29 +244,26 @@ def test_a_remembered_port_that_is_gone_falls_back_to_the_saved_address(buffer, 
 
 
 def test_a_remembered_port_that_never_answers_costs_a_bounded_wait(buffer, tmp_path, broadcast, monkeypatch):
-    monkeypatch.setattr(buffer, "SHORTCUT_WAIT", 0.6)
-    silent = socket.socket()
-    silent.bind(("127.0.0.1", 0))
-    silent.listen(4)
-    try:
-        with station(audio(broadcast)) as (studio, _), \
-                station(moved(studio + "/radio.ogg")) as (door, door_asked):
-            saved = door + "/radio.ogg"
-            buffer._remember(saved, f"http://127.0.0.1:{silent.getsockname()[1]}/radio.ogg")
-            began = time.monotonic()
-            rc, output = listen(buffer, tmp_path, saved)
-            assert time.monotonic() - began < 5
-            assert rc == 0 and output.stat().st_size > 1000 and len(door_asked) == 1
-            # A port that may only be slow is not learned again: every other
-            # start would wait for it.
-            assert direct(tmp_path, saved) == ""
-            began = time.monotonic()
-            rc, output = listen(buffer, tmp_path, saved)
-            assert rc == 0 and output.stat().st_size > 1000 and len(door_asked) == 2
-            assert time.monotonic() - began < 0.5 + buffer.SHORTCUT_WAIT / 2
-            assert direct(tmp_path, saved) == ""
-    finally:
-        silent.close()
+    # Long enough for a slow start of curl: it has to reach the silent port.
+    monkeypatch.setattr(buffer, "SHORTCUT_WAIT", 2.0)
+    with silent_port(patience=8) as (silent, ended), \
+            station(audio(broadcast)) as (studio, _), \
+            station(moved(studio + "/radio.ogg")) as (door, door_asked):
+        saved = door + "/radio.ogg"
+        buffer._remember(saved, silent + "/radio.ogg")
+        began = time.monotonic()
+        rc, output = listen(buffer, tmp_path, saved)
+        assert time.monotonic() - began < 5
+        assert ended.get(timeout=10) == "the listener left"
+        assert rc == 0 and output.stat().st_size > 1000 and len(door_asked) == 1
+        # A port that may only be slow is not learned again: every other
+        # start would wait for it.
+        assert direct(tmp_path, saved) == ""
+        began = time.monotonic()
+        rc, output = listen(buffer, tmp_path, saved)
+        assert rc == 0 and output.stat().st_size > 1000 and len(door_asked) == 2
+        assert time.monotonic() - began < 0.5 + buffer.SHORTCUT_WAIT / 2
+        assert direct(tmp_path, saved) == ""
 
 
 def test_only_the_same_host_and_path_without_a_query_is_remembered(buffer, tmp_path, broadcast):

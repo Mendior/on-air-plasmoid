@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A rewritten recording takes the found one's place without its audio being
+  compared.
+
+history:
+  A copy that lost its end can still end with success and be a file with sound
+  in it. The one that was found is the only copy there is.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  && [ -s \"$x\" ] && [ \"$(pk \"$x\")\" = \"$h\" ] "
+
+replace:
+  && [ -s \"$x\" ] "
+
+expect:
+  Killed by tests/test_recovery_length.py::test_the_file_found_is_what_is_saved_when_no_better_one_can_be_made.

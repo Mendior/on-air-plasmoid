@@ -61,6 +61,7 @@ import QtMultimedia
 import "ui"
 import "ui/EpisodeState.js" as EpisodeState
 import "ui/PodcastLogic.js" as PodcastLogic
+import "ui/TableLogic.js" as TableLogic
 import "ui/TransportLogic.js" as TransportLogic
 
 TestCase {

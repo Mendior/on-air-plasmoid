@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A buffer played to its end starts a timer that empties the header.
+
+history:
+  The song often goes on past the end of the buffer. The header stood empty
+  over it until the station named the next one.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  liveReturnAt = nowMs; sleeveGuard.stop();   // a return
+
+replace:
+  liveReturnAt = nowMs; sleeveGuard.restart();   // a return
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

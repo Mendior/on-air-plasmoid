@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A file written 23 hours ago counts as a day old.
+
+history:
+  Another widget can still have written to a folder long after it made
+  it. Each write starts the wait over.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  -mindepth 1 -mmin -1440
+
+replace:
+  -mindepth 1 -mmin -1380
+
+expect:
+  Killed by tests/test_recovery_other_widgets.py::test_another_widgets_folder_younger_than_a_day_is_left.

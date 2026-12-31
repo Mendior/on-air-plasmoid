@@ -387,6 +387,9 @@ TestCase {
         for (var i = 0; i < 300; i++) CL.keepInk("https://kept/" + i + ".png", ink)
         compare(CL.keptInk("https://kept/first.png"), null)
         compare(CL.keptInk("https://kept/299.png"), ink)
+        // Keeping one that is already there pushes no other out.
+        CL.keepInk("https://kept/299.png", ink)
+        compare(CL.keptInk("https://kept/0.png"), ink)
     }
 
     function test_the_last_few_logos_read_are_kept() {

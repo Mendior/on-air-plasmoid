@@ -1658,6 +1658,96 @@ TestCase {
         compare(SL.downloadPick(row.said, row.found.map(f => f[0]), row.found.map(f => f[1])), row.pick)
     }
 
+    // Two acts and a slash before the song, and a named edition after it. The
+    // video is found whatever its title puts between the two names. Asked for
+    // as the one artist "Queen / David Bowie" it was found only where that was
+    // punctuation: with "&", "feat." or "x" between them the download gave up.
+    function test_download_pick_finds_two_acts_however_the_video_joins_them_data() {
+        const said = "Queen / David Bowie - Under Pressure (Rah Mix)"
+        const joined = [", ", " & ", " and ", " feat. ", " ft. ", " x ", " / "].map(join => (
+            {tag: "joined by '" + join.trim() + "'", said: said, pick: 0,
+             found: [["Queen" + join + "David Bowie - Under Pressure (Rah Mix)", "Queen Official"]]}))
+        return joined.concat([
+            {tag: "the edition without brackets", said: said, pick: 0,
+             found: [["Queen & David Bowie - Under Pressure Rah Mix [HD]", "Queen Official"]]},
+            {tag: "a colon and the label", said: said, pick: 0,
+             found: [["Queen & David Bowie: Under Pressure (Rah Mix) | Parlophone", "Parlophone"]]},
+            {tag: "another song on the album of that name", said: said, pick: -1,
+             found: [["Queen, David Bowie - Cool Cat (Rah Mix) [Under Pressure]", "Queen Official"]]},
+            {tag: "a longer name that begins like the second act", said: said, pick: -1,
+             found: [["Queen, David Bowie Tribute Band - Under Pressure (Rah Mix)", "Tribute Nights"]]},
+            {tag: "a cover that names them", said: said, pick: -1,
+             found: [["The Used - Under Pressure (Rah Mix) (Queen, David Bowie cover)", "The Used"]]},
+            {tag: "the right one after a wrong one", said: said, pick: 1,
+             found: [["Queen, David Bowie - Cool Cat (Rah Mix) [Under Pressure]", "Queen Official"],
+                     ["Queen & David Bowie - Under Pressure (Rah Mix)", "Queen Official"]]},
+        ])
+    }
+    function test_download_pick_finds_two_acts_however_the_video_joins_them(row) {
+        compare(SL.downloadPick(row.said, row.found.map(f => f[0]), row.found.map(f => f[1])), row.pick)
+    }
+
+    // "Various Artists" is none of the acts a slash joins, so the video is
+    // judged by the real ones. With nobody else on the line it is read the way
+    // "Traditional - Greensleeves" is. A mix behind the dash, or one sent
+    // without brackets, is still asked for.
+    function test_download_pick_leaves_nobody_out_of_the_acts_data() {
+        const adele = [["Adele - Someone Like You", "AdeleVEVO"], ["Adele - Hello", "AdeleVEVO"]]
+        const green = [["Greensleeves", "Choir"]]
+        return [
+            {tag: "nobody first", said: "Various Artists / Adele - Hello", pick: 1, found: adele},
+            {tag: "nobody second", said: "Adele / Various Artists - Hello", pick: 1, found: adele},
+            {tag: "another song of the act", said: "Various Artists / Adele - Hello", pick: -1, found: [adele[0]]},
+            {tag: "nobody between two acts", said: "Queen / VA / David Bowie - Under Pressure (Rah Mix)", pick: 0,
+             found: [["Queen & David Bowie - Under Pressure (Rah Mix)", "Queen Official"]]},
+            {tag: "a mix, nobody second", said: "Adele / Various Artists - Hello (Radio Edit)", pick: 0,
+             found: [["Adele - Hello (Radio Edit)", "AdeleVEVO"]]},
+            {tag: "a mix on the act's channel", said: "Various Artists / Adele - Hello (Radio Edit)", pick: 0,
+             found: [["Hello (Radio Edit)", "Adele"]]},
+            {tag: "a concert behind the dash", said: "Unknown / Silent Night - Live", pick: 0,
+             found: [["Silent Night (Live)", "Choir"]]},
+            {tag: "a concert behind the dash, another song", said: "Unknown / Silent Night - Live", pick: -1,
+             found: [["Saturday Night Live", "NBC"]]},
+            {tag: "a concert behind the dash, nobody second", said: "Silent Night / Traditional - Live", pick: 0,
+             found: [["Silent Night (Live)", "Choir"]]},
+            {tag: "another song, nobody second", said: "Silent Night / Traditional - Live", pick: -1,
+             found: [["Saturday Night Live", "NBC"]]},
+            {tag: "a concert behind the dash by its act", said: "Various Artists / Billie Jean - Live", pick: 0,
+             found: [["Michael Jackson - Billie Jean (Live)", "Michael Jackson"]]},
+            {tag: "the plain video for a mix without brackets", said: "Unknown / Adele - Someone Like You Radio Edit",
+             pick: -1, found: [adele[0]]},
+            {tag: "two nobodies and a mix without brackets", said: "Various Artists / Unknown / Adele - Someone Like You Radio Edit",
+             pick: 0, found: [["Adele - Someone Like You (Radio Edit)", "AdeleVEVO"]]},
+            {tag: "nobody at all, a mix without brackets", said: "Unknown / Various Artists - Greensleeves Acoustic Version",
+             pick: 0, found: [["Greensleeves Acoustic (Full Version)", "Choir"]]},
+            {tag: "one of two acts", said: "Queen / Unknown / David Bowie - Under Pressure", pick: 0,
+             found: [["David Bowie - Under Pressure", "David Bowie"]]},
+            {tag: "a space only before the slash", said: "Various Artists /Adele - Hello", pick: -1, found: [adele[1]]},
+            {tag: "a space only after the slash", said: "Various Artists/ Adele - Hello", pick: -1, found: [adele[1]]},
+            {tag: "initials with dots", said: "Adele / V.A. - Hello (Radio Edit)", pick: 0,
+             found: [["Adele - Hello (Radio Edit)", "AdeleVEVO"]]},
+            {tag: "nobody at all", said: "Unknown / Various Artists - Greensleeves", pick: 0, found: green},
+            {tag: "nobody at all, a concert", said: "Unknown / Various Artists - Greensleeves (Live)", pick: 0,
+             found: [["Greensleeves (Live)", "Choir"]]},
+            {tag: "nobody at all, the act at the end", said: "Unknown / Various Artists - A Merry Jingle by The Greedies", pick: 0,
+             found: [["A Merry Jingle", "The Greedies - Topic"]]},
+            {tag: "nobody at all, a dash in the song", said: "Unknown / Various Artists - Silent Night - Holy Night",
+             pick: -1, found: [["O Holy Night", "Choir"]]},
+            {tag: "a name with unknown in it", said: "Unknown / The Unknown - Greensleeves", pick: 1,
+             found: [["Greensleeves", "Choir"], ["Greensleeves", "The Unknown"]]},
+            {tag: "a name with traditional in it", said: "Unknown / Traditional Jazz Band - Greensleeves", pick: 1,
+             found: [["Greensleeves", "Choir"], ["Greensleeves", "Traditional Jazz Band"]]},
+            {tag: "a slash without spaces", said: "Various/Unknown - Greensleeves", pick: -1, found: green},
+            {tag: "an empty name", said: "Various Artists /  / Adele - Hello", pick: 1, found: adele},
+            {tag: "a long list of nobody", said: "Unknown / ".repeat(40) + "Adele - Hello", pick: 1, found: adele},
+            {tag: "nothing found", said: "Various Artists / Adele - Hello", pick: -1, found: []},
+            {tag: "an empty line", said: "", pick: -1, found: adele},
+        ]
+    }
+    function test_download_pick_leaves_nobody_out_of_the_acts(row) {
+        compare(SL.downloadPick(row.said, row.found.map(f => f[0]), row.found.map(f => f[1])), row.pick)
+    }
+
     function test_country_display_name_only_trusts_an_exact_locale() {
         compare(SL.countryDisplayName("FI", "en_US"), "Finland")
         compare(SL.countryDisplayName("DE", "en_US"), "Germany")

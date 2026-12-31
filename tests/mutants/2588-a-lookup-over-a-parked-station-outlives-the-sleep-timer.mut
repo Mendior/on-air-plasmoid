@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end leaves a lookup under way because a station is parked beneath it.
+
+history:
+  A search result picked over a paused station was still looked up at the last tick and then played.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  !root._tsPaused) || root._lookingUp !== ""
+
+replace:
+  !root._tsPaused) || (root._lookingUp !== "" && !root._tsPaused)
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_an_audition_still_looked_up_at_the_timers_end_stays_silent, over a parked station). Line-neutral.

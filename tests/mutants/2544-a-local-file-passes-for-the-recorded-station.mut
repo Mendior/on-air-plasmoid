@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A chime or a file under the same home leaves the recording running.
+
+history:
+  Only a stream has a station behind it.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  if (!recUrl || !/^https?:\/\//i.test(to)) return false;
+
+replace:
+  if (!recUrl || !to) return false;
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_the_recorded_station_is_known_at_another_address.

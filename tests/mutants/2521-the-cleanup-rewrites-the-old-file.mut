@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The command that stops the old recorder also rewrites its file.
+
+history:
+  The panel checks the schedule on the first answer. A rewrite in that
+  command holds up even a programme on a different station.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  i=$((i+1)); done; fi; fi; true");
+
+replace:
+  i=$((i+1)); done; fi; fi; " + RecLogic.recoverLine(app.downloadDirPath, _recUrlBase, app._mprisId, _recBornMs, _recFinisher) + "true");
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_the_start_of_the_panel_takes_what_older_sessions_left
+  and tests/test_recovery_length.py::test_the_schedule_can_resume_before_a_slow_rewrite.

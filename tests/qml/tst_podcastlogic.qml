@@ -1198,13 +1198,16 @@ TestCase {
     function test_a_show_claims_the_history_set_aside_under_its_episodes() {
         var played = { "\u001f?g1": { at: 100 }, "\u001f?not-listed": { at: 5 } }
         var positions = { "\u001f?g2": { sec: 30, dur: 100, at: 90 } }
-        var changed = claim(positions, played, listed(["g1", "g2"]))
-        verify(changed.played)
-        verify(changed.positions)
-        compare(JSON.stringify(played[filedAs("g1")]), '{"at":100}')
-        compare(JSON.stringify(positions[filedAs("g2")]), '{"sec":30,"dur":100,"at":90}')
-        compare(Object.keys(played).sort().join("|"), [filedAs("g1"), "\u001f?not-listed"].sort().join("|"))
-        compare(Object.keys(positions).join(), filedAs("g2"))
+        var out = claim(positions, played, listed(["g1", "g2"]))
+        verify(out.played !== played)
+        verify(out.positions !== positions)
+        compare(JSON.stringify(out.played[filedAs("g1")]), '{"at":100}')
+        compare(JSON.stringify(out.positions[filedAs("g2")]), '{"sec":30,"dur":100,"at":90}')
+        compare(Object.keys(out.played).sort().join("|"), [filedAs("g1"), "\u001f?not-listed"].sort().join("|"))
+        compare(Object.keys(out.positions).join(), filedAs("g2"))
+        // The tables handed in are left as they were.
+        compare(Object.keys(played).sort().join("|"), "\u001f?g1|\u001f?not-listed")
+        compare(Object.keys(positions).join(), "\u001f?g2")
     }
 
     // Keys from before the upgrade name no show at all. A claimed mark is an
@@ -1212,13 +1215,13 @@ TestCase {
     function test_a_bare_key_is_claimed_and_its_mark_stays_inferred() {
         var played = { "g1": 11, "g3": { at: 13 } }
         var positions = { "g2": { sec: 5, dur: 9, at: 3 } }
-        var changed = claim(positions, played, listed(["g1", "g2", "g3"]))
-        compare(JSON.stringify(played[filedAs("g1")]), '{"at":11}')
-        compare(JSON.stringify(played[filedAs("g3")]), '{"at":13}')
-        compare(positions[filedAs("g2")].sec, 5)
-        compare(Object.keys(played).length, 2)
-        compare(Object.keys(positions).join(), filedAs("g2"))
-        verify(changed.played && changed.positions)
+        var out = claim(positions, played, listed(["g1", "g2", "g3"]))
+        compare(JSON.stringify(out.played[filedAs("g1")]), '{"at":11}')
+        compare(JSON.stringify(out.played[filedAs("g3")]), '{"at":13}')
+        compare(out.positions[filedAs("g2")].sec, 5)
+        compare(Object.keys(out.played).length, 2)
+        compare(Object.keys(out.positions).join(), filedAs("g2"))
+        verify(out.played !== played && out.positions !== positions)
     }
 
     function test_a_key_another_show_answers_to_is_taken() {
@@ -1255,10 +1258,10 @@ TestCase {
         var played = { "\u001f?g1": { at: 1 }, "\u001f?g2": { at: 2 } }
         var taken = Object.create(null)
         taken["g1"] = true
-        PL.claimHistory({}, played, "https://a.example/f", listed(["g1", "g2"]), taken)
-        verify(played["\u001f?g1"] !== undefined)
-        verify(played[filedAs("g1")] === undefined)
-        verify(played[filedAs("g2")] !== undefined)
+        var out = PL.claimHistory({}, played, "https://a.example/f", listed(["g1", "g2"]), taken)
+        verify(out.played["\u001f?g1"] !== undefined)
+        verify(out.played[filedAs("g1")] === undefined)
+        verify(out.played[filedAs("g2")] !== undefined)
     }
 
     function test_a_record_made_since_the_upgrade_outranks_the_old_one() {
@@ -1276,14 +1279,14 @@ TestCase {
         // A mark that was itself claimed says nothing about finishing.
         played[filedAs("half")] = { at: 100 }
         positions["\u001f?half"] = { sec: 3, at: 100 }
-        claim(positions, played, listed(["p", "m", "done", "again", "half"]))
-        compare(JSON.stringify(positions[filedAs("p")]), '{"sec":40,"at":200}')
-        compare(played[filedAs("m")], 300)
-        verify(positions[filedAs("done")] === undefined)
-        compare(JSON.stringify(played[filedAs("again")]), '{"at":100}')
-        compare(JSON.stringify(positions[filedAs("half")]), '{"sec":3,"at":100}')
-        compare(Object.keys(positions).sort().join("|"), [filedAs("again"), filedAs("half"), filedAs("p")].sort().join("|"))
-        compare(Object.keys(played).sort().join("|"),
+        var out = claim(positions, played, listed(["p", "m", "done", "again", "half"]))
+        compare(JSON.stringify(out.positions[filedAs("p")]), '{"sec":40,"at":200}')
+        compare(out.played[filedAs("m")], 300)
+        verify(out.positions[filedAs("done")] === undefined)
+        compare(JSON.stringify(out.played[filedAs("again")]), '{"at":100}')
+        compare(JSON.stringify(out.positions[filedAs("half")]), '{"sec":3,"at":100}')
+        compare(Object.keys(out.positions).sort().join("|"), [filedAs("again"), filedAs("half"), filedAs("p")].sort().join("|"))
+        compare(Object.keys(out.played).sort().join("|"),
                 [filedAs("again"), filedAs("done"), filedAs("half"), filedAs("m")].sort().join("|"))
     }
 
@@ -1296,26 +1299,28 @@ TestCase {
         positions["\u001f?s"] = 12
         played[""] = 1
         var before = JSON.stringify([positions, played])
-        var changed = claim(positions, played,
-                            listed([PL.historyKey("x", "https://b.example/f"), "\u001f?y",
-                                    "constructor", "__proto__", "toString", "n", "s"])
-                            .concat([{ guid: "", url: "" }, {}]))
+        var out = claim(positions, played,
+                        listed([PL.historyKey("x", "https://b.example/f"), "\u001f?y",
+                                "constructor", "__proto__", "toString", "n", "s"])
+                        .concat([{ guid: "", url: "" }, {}]))
         compare(JSON.stringify([positions, played]), before)
-        verify(!changed.positions && !changed.played)
-        verify(!claim({}, {}, []).played)
+        // Nothing moved, so the very tables come back.
+        verify(out.positions === positions && out.played === played)
+        var none = {}
+        verify(claim({}, none, []).played === none)
         var stored = JSON.parse('{"__proto__":7,"constructor":8}')
-        claim({}, stored, listed(["__proto__", "constructor"]))
-        compare(JSON.stringify(stored[filedAs("__proto__")]), '{"at":7}')
-        compare(JSON.stringify(stored[filedAs("constructor")]), '{"at":8}')
-        compare(Object.keys(stored).length, 2)
+        var kept = claim({}, stored, listed(["__proto__", "constructor"])).played
+        compare(JSON.stringify(kept[filedAs("__proto__")]), '{"at":7}')
+        compare(JSON.stringify(kept[filedAs("constructor")]), '{"at":8}')
+        compare(Object.keys(kept).length, 2)
     }
 
     function test_a_guid_too_long_to_keep_is_claimed_under_its_capped_key() {
         var guid = "g".repeat(400) + "-tail"
         var played = {}
         played["\u001f?" + PL.episodeKey(guid, "")] = { at: 4 }
-        claim({}, played, listed([guid]))
-        compare(JSON.stringify(played[filedAs(PL.episodeKey(guid, ""))]), '{"at":4}')
+        var out = claim({}, played, listed([guid]))
+        compare(JSON.stringify(out.played[filedAs(PL.episodeKey(guid, ""))]), '{"at":4}')
     }
 
     function test_thousands_of_episodes_are_claimed() {
@@ -1324,9 +1329,53 @@ TestCase {
             keys.push("ep-" + i)
             if (i % 5 === 0) played["\u001f?ep-" + i] = { at: i }
         }
-        claim({}, played, listed(keys))
-        compare(Object.keys(played).length, 1000)
-        compare(JSON.stringify(played[filedAs("ep-4995")]), '{"at":4995}')
-        verify(played["\u001f?ep-4995"] === undefined)
+        var out = claim({}, played, listed(keys))
+        compare(Object.keys(out.played).length, 1000)
+        compare(JSON.stringify(out.played[filedAs("ep-4995")]), '{"at":4995}')
+        verify(out.played["\u001f?ep-4995"] === undefined)
+    }
+
+    // ── A history map loses a key to a new map ─────────────────────────────
+    // The engine keeps these maps as long as the widget lives, so nothing is
+    // deleted from them (TableLogic.js says why).
+
+    function test_a_move_files_the_records_into_a_new_map() {
+        var a = "https://a.example/f", b = "https://b.example/f"
+        var map = {}
+        map[PL.historyKey("1", a)] = 1
+        map[PL.historyKey("2", a)] = 2
+        map[PL.historyKey("2", b)] = 3
+        map[PL.historyKey("3", "https://c.example/f")] = 4
+        var before = JSON.stringify(map)
+        var moved = PL.moveHistory(map, a, b)
+        verify(moved !== map)
+        compare(moved[PL.historyKey("1", b)], 1)
+        compare(moved[PL.historyKey("2", b)], 3)
+        compare(moved[PL.historyKey("3", "https://c.example/f")], 4)
+        compare(Object.keys(moved).sort().join("|"),
+                [PL.historyKey("1", b), PL.historyKey("2", b),
+                 PL.historyKey("3", "https://c.example/f")].sort().join("|"))
+        compare(JSON.stringify(map), before)
+        // Nothing to move, so the very map comes back.
+        verify(PL.moveHistory(map, "https://x.example/f", b) === map)
+        verify(PL.moveHistory(map, a, "http://A.example/f/") === map)
+    }
+
+    function test_bare_keys_are_filed_into_a_new_map() {
+        var a = "https://a.example/f"
+        var map = { "1": 11, "2": 12, "3": 99 }
+        map[PL.historyKey("3", a)] = 13
+        var before = JSON.stringify(map)
+        var filed = PL.recoverHistory(map, { "one.mp3": { key: "1", feed: a },
+                                             "three.mp3": { key: "3", feed: a } }, [], {}, true)
+        verify(filed !== map)
+        compare(JSON.stringify(filed[PL.historyKey("1", a)]), '{"at":11}')
+        compare(JSON.stringify(filed["\u001f?2"]), '{"at":12}')
+        // The record filed under its show since outranks the bare one.
+        compare(filed[PL.historyKey("3", a)], 13)
+        compare(Object.keys(filed).length, 3)
+        compare(JSON.stringify(map), before)
+        // Nothing bare, so the very map comes back.
+        verify(PL.recoverHistory(filed, {}, [], {}, true) === filed)
     }
 }

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A timer left over from an unanswered Live empties the header after the tap fell.
+
+history:
+  Taking the restart out left the earlier press's clock running.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  if (shifted) { liveReturnAt = nowMs; sleeveGuard.stop(); }
+
+replace:
+  if (shifted) { liveReturnAt = nowMs; }
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

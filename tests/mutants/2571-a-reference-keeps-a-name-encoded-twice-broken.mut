@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A name encoded twice stays broken when a reference in it stands for a mark
+  outside ASCII.
+
+history:
+  "&rsquo;" was read first, the bytes of the whole name no longer read as
+  UTF-8, and no cover was found under the broken artist.
+
+target:
+  package/contents/ui/reader.py
+
+find:
+                      cleaned_title = unescaped(_undoubled(sent)).strip()
+
+replace:
+                      cleaned_title = unescaped(sent).strip()
+
+expect:
+  Killed by tests/test_reader_double_utf8.py::test_a_name_encoded_twice_is_put_right_beside_a_reference.
+  Line-neutral.

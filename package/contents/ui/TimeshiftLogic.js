@@ -159,9 +159,10 @@ function diskFloor(dirPath, outPath, floorKiB) {
 // same song. They stay until live says otherwise — its first title either
 // agrees, and nothing blinks, or replaces them. Without this the restart
 // wiped both and the listener looked at an empty sleeve until the first
-// title came in and the cover was found again. The keep is bounded: a
-// station that never sends a title must not wear the old one for good,
-// and a listener who pressed stop in the meantime gets a clean header.
+// title came in and the cover was found again. After a press of Live the
+// keep is bounded: a station that never sends a title must not wear the
+// old one for good. A listener who pressed stop in the meantime gets a
+// clean header.
 // Contract: true only while the listener still wants sound, a return was
 // noted (returnAtMs > 0) and no more than SLEEVE_KEEP_MS have passed.
 var SLEEVE_KEEP_MS = 15000;

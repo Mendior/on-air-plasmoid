@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Let a Stop for the devices take the early way out while a lower bitrate is about to be tried.
+
+history:
+  The pending retry started the stream on this computer 600 ms after the listener had stopped everything.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  playMusic.mediaStatus !== MediaPlayer.LoadingMedia && !bitrateFallbackTimer.running
+
+replace:
+  playMusic.mediaStatus !== MediaPlayer.LoadingMedia
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_stop_reaches_what_is_still_opening_beside_a_device, a lower bitrate about to be tried). Line-neutral.

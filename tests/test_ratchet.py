@@ -124,3 +124,27 @@ def test_no_shell_walks_around_the_facade_via_connectsource():
         "— route it through the facade.%s"
         % (total, ceiling, total - ceiling, _RAISE)
     )
+
+
+def test_no_more_tables_lose_a_key_by_delete():
+    r"""Before Qt 6.11.2 a key deleted from a plain object and added back to it
+    is a step towards a crash of the whole shell (QTBUG-147153). A table that
+    lives as long as the widget is rebuilt without the key (TableLogic.without)
+    or kept in a Map.
+
+    Every delete counts, also two on one line and one with the table in brackets.
+
+    Re-measure: grep -rhoE '\bdelete[[:space:]]+\(?[A-Za-z_$][A-Za-z0-9_$.]*\)?[[:space:]]*\[' package/contents --include='*.qml' --include='*.js' | wc -l
+    """
+    computed = re.compile(r"\bdelete\s+\(?[A-Za-z_$][A-Za-z0-9_$.]*\)?\s*\[")
+    total = 0
+    for source in sorted((ROOT / "package" / "contents").rglob("*")):
+        if source.suffix in (".qml", ".js"):
+            lines = source.read_text(encoding="utf-8").splitlines()
+            total += sum(len(computed.findall(line)) for line in lines)
+    ceiling = RATCHET["computed_key_deletes"]
+    assert total <= ceiling, (
+        "%d places delete a computed key, ceiling is %d (+%d). Rebuild the table "
+        "without the key (TableLogic.without) or keep it in a Map.%s"
+        % (total, ceiling, total - ceiling, _RAISE)
+    )

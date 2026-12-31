@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A slash with no spaces around it splits the acts as well.
+
+history:
+  Such a slash belongs to the name, as in AC/DC. Split there, "Various/Unknown -
+  Greensleeves" had two nobodies for its acts, and any video called Greensleeves
+  would do for it.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+      const acts = asked.artist.split(/\s+\/\s+/);
+
+replace:
+      const acts = asked.artist.split(/\s*\/\s*/);
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_download_pick_leaves_nobody_out_of_the_acts.
+  Line-neutral.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The line asked again without its nobody no longer names the mix.
+
+history:
+  "Unknown / Silent Night - Live" was asked again as "Silent Night - Live", a
+  song called "Live" by an act called Silent Night, and took "Saturday Night
+  Live".
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+      const required = (own.length ? own : TrackLogic.downloadTitleParts(mixLine))
+
+replace:
+      const required = (own)
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_download_pick_leaves_nobody_out_of_the_acts.
+  Line-neutral.

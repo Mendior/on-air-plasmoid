@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A scheduled recording's remembered home is rewritten as if it were one by hand.
+
+history:
+  A move during a programme touched what the programme had been asked for.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  if (!_recScheduled && _recAsked.home === oldUrl) _recAsked.home = newUrl;
+
+replace:
+  if (_recAsked.home === oldUrl) _recAsked.home = newUrl;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_move_takes_the_home_of_the_instant_recording.

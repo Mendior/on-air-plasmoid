@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 
 summary:
-  A station title encoded as UTF-8 twice goes to the screen as sent.
+  A title encoded twice and written for a web page as well goes to the screen
+  half read.
 
 history:
   FinEst Radio sends its titles encoded twice, and the cover search finds
-  nothing under the broken spelling.
+  nothing under the broken spelling. The same spelling can also arrive
+  written as references, which only read as broken letters once they are
+  plain text.
 
 target:
   package/contents/ui/reader.py
@@ -18,5 +21,5 @@ replace:
                   cleaned_title = stream_title.strip()
 
 expect:
-  Killed by tests/test_reader_double_utf8.py::test_the_station_title_is_put_right_and_its_link_left.
+  Killed by tests/test_reader_double_utf8.py::test_what_a_reference_leaves_goes_through_the_usual_cleaning.
   Line-neutral.

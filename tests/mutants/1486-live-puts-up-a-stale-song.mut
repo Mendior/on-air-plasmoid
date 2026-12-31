@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Live brings an unconfirmed song back.
+
+history:
+  The last poll that got an answer can be many songs old.
+
+target:
+  package/contents/ui/NameTrailLogic.js
+
+find:
+  || now - last.seen >= step) return null;
+
+replace:
+  ) return null;
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

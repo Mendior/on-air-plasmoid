@@ -27,6 +27,7 @@ import QtQuick
 import QtTest
 import "ui"
 import "ui/HealLogic.js" as HealLogic
+import "ui/TableLogic.js" as TableLogic
 
 TestCase {
     id: root

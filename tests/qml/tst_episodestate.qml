@@ -41,12 +41,19 @@ TestCase {
         ES.markPlayed(m, "x", 500)
         compare(m.x, 500)
         compare(ES.stateOf(m, {}, "x"), "played")
-        ES.markUnplayed(m, "x")
-        compare(m.x, undefined)
-        compare(ES.stateOf(m, {}, "x"), "unplayed")
+        ES.markPlayed(m, "y", 600)
+        var out = ES.markUnplayed(m, "x")
+        compare(out.x, undefined)
+        compare(out.y, 600)
+        compare(ES.stateOf(out, {}, "x"), "unplayed")
+        // The map handed in keeps its mark, and an unknown key returns it.
+        compare(m.x, 500)
+        verify(ES.markUnplayed(m, "nope") === m)
         // An empty key is a no-op, never an "" entry.
         ES.markPlayed(m, "", 1)
         compare(m[""], undefined)
+        var odd = { "": 1 }
+        verify(ES.markUnplayed(odd, "") === odd)
     }
 
     function test_prune_keeps_the_newest() {

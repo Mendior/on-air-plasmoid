@@ -98,4 +98,44 @@ TestCase {
         tryVerify(() => knocks.length === 1)
         compare(knocks, [other])
     }
+
+    // A finished question leaves its address free and takes the aged answers
+    // with it, while the other question still out stays known: its answer has
+    // to count when it comes, and closing the view has to give it up.
+    function test_a_finished_question_takes_only_its_own_and_the_aged_out() {
+        const first = "https://example.org/first", second = "https://example.org/second"
+        const third = "https://example.org/third"
+        const old = "https://example.org/old", young = "https://example.org/young"
+        const sent = [], aborted = []
+        const checks = createTemporaryObject(checksComp, tc, {model: null})
+        // var inside the nested functions: a const there makes qmllint drop
+        // the rest of the file without a word.
+        checks.makeRequest = () => {
+            var x = {DONE: 4, HEADERS_RECEIVED: 2, readyState: 0, status: 0, responseURL: "",
+                       open: function(method, url) { x.url = url }, setRequestHeader: function() {},
+                       getResponseHeader: function() { return "audio/mpeg" }, send: function() { sent.push(x) },
+                       abort: function() { aborted.push(x.url) }}
+            return x
+        }
+        const answer = function(x) { x.readyState = x.DONE; x.status = 200; x.onreadystatechange() }
+        const book = {}
+        book[old] = {v: 1, t: Date.now() - checks.ttl - 1000}
+        book[young] = {v: 0, t: Date.now() - checks.ttl + 60000}
+        checks.verdicts = book
+
+        checks.probe(first)
+        checks.probe(second)
+        checks.probe(third)
+        answer(sent[0])
+        compare(Object.keys(checks.pending).sort(), [second, third])
+        compare(Object.keys(checks.verdicts).sort(), [first, young])
+        compare([checks.verdicts[first].v, checks.verdicts[young].v], [1, 0])
+        answer(sent[1])
+        compare(Object.keys(checks.pending), [third])
+        compare(Object.keys(checks.verdicts).sort(), [first, second, young])
+
+        checks.destroy()
+        tryVerify(() => aborted.length > 0)
+        compare(aborted, [third])
+    }
 }

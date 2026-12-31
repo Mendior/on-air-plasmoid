@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Of the acts left beside a nobody, only the first one is asked for.
+
+history:
+  "Queen / Unknown / David Bowie - Under Pressure" then wanted Queen alone and
+  would not take the video on David Bowie's own channel.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+          return downloadPick(`${named.join(" / ") || acts[0]} - ${asked.title}`, titles, channels,
+
+replace:
+          return downloadPick(`${named[0] || acts[0]} - ${asked.title}`, titles, channels,
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_download_pick_leaves_nobody_out_of_the_acts.
+  Line-neutral.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end sets the level over a Stop that is still fading out.
+
+history:
+  The station would jump back to the listener's full level for the length of the Stop's
+  fade, at the very moment the timer is putting them to sleep.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  if (faded && !fadeOutAnimation.running) playMusicOutput.volume = targetVolume();
+
+replace:
+                  if (faded) playMusicOutput.volume = targetVolume();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_the_sleep_timers_end_raises_nothing_that_still_plays). Line-neutral.

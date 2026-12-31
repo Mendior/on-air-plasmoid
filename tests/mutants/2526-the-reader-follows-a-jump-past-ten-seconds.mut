@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The reader follows jumps as large as 25 seconds.
+
+history:
+  A jump ahead can leave a hole. A jump back can keep the reader
+  from stopping at the end of the programme.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  var JUMP_SEC = 10
+
+replace:
+  var JUMP_SEC = 25
+
+expect:
+  Killed by tests/test_hls_jump_limits.py::test_the_recorder_follows_only_small_steps_in_the_station_clock.

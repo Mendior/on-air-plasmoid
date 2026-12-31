@@ -14,10 +14,10 @@ target:
   package/contents/ui/SearchLogic.js
 
 find:
-      var parts = String(s === undefined || s === null ? "" : s).split(/\s*([,;\/\u00d7\u3001\uff06\uff0c])\s*/), out = [];
+      var parts = String(s === undefined || s === null ? "" : s).replace(/\s+\/\s+/g, ", ").split(/\s*([,;\/\u00d7\u3001\uff06\uff0c])\s*/), out = [];
 
 replace:
-      var parts = String(s === undefined || s === null ? "" : s).split(/\s*([;\/\u00d7\u3001\uff06\uff0c])\s*/), out = [];
+      var parts = String(s === undefined || s === null ? "" : s).replace(/\s+\/\s+/g, ", ").split(/\s*([;\/\u00d7\u3001\uff06\uff0c])\s*/), out = [];
 
 expect:
   Killed by tst_artpick::test_a_list_of_performers_still_holds_its_first_one.

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A nobody joined to an act by a slash is asked for like an act.
+
+history:
+  "Various Artists / Adele - Hello" wanted half of the act's three words in the
+  video, and the official one has only Adele: "No matching recording found".
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+      const named = acts.filter(name => !TrackLogic._NOBODY.includes(TrackLogic._bare(name)));
+
+replace:
+      const named = acts;
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_download_pick_leaves_nobody_out_of_the_acts.
+  Line-neutral.

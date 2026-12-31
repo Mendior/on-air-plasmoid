@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The owner takes a track list from the widget saving the recording.
+
+history:
+  Another widget can have the folder lock but still be checking for a
+  writer when the owner finishes its own sweep.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  [ $? != 75 ] || continue; fi;; esac;
+
+replace:
+  true; fi;; esac;
+
+expect:
+  Killed by tests/test_recovery_other_widgets.py::test_the_owner_leaves_the_list_for_the_widget_that_has_the_lock.

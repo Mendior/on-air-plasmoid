@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The writer asks as often as the player.
+
+history:
+  Each ICY question opens a new connection to the station.
+
+target:
+  package/contents/ui/NameTrailLogic.js
+
+find:
+  Math.max(10000, RetryLogic.titlePollInterval(
+
+replace:
+  Math.max(0, RetryLogic.titlePollInterval(
+
+expect:
+  Killed by tests/qml/tst_nametraillogic.qml::test_a_station_is_asked_no_faster_than_its_usual_step_or_ten_seconds.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A second poll asks for a live title on a delayed HitMix tap.
+
+history:
+  The tap already dates the song from its first packet.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  engine.active && clock && !clock.tap
+
+replace:
+  engine.active && clock
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

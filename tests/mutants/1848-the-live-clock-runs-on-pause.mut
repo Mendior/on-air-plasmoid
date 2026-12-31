@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The broadcast ends a song while the listener is still on pause.
+
+history:
+  The published time belongs to the live broadcast.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (delayed) stop();
+              else if (!hitMixClock.tap) {
+
+replace:
+  if (delayed) return;
+              else if (!hitMixClock.tap) {
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

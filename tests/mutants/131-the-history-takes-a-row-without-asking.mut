@@ -15,7 +15,7 @@ target:
   package/contents/ui/main.qml
 
 find:
-          if (!TrackLogic.historyTakes(historyModel, artist, trackName, station)) return;
+          if (!TrackLogic.historyTakes(historyModel, artist, trackName, station, Date.now())) return;
 
 replace:
           if (!trackName) return;

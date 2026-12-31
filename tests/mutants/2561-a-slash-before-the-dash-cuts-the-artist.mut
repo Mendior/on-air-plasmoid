@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A padded slash splits the line even when a padded dash follows it.
+
+history:
+  Russian Rock sent two performers joined by a slash, then the dash and the
+  song, and the second performer was shown as part of the title.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+      var m = s.match(/\s+[-–—]\s+/) || s.match(/\s+\/\s+/);
+
+replace:
+      var m = s.match(/\s+[-–—\/]\s+/);
+
+expect:
+  Killed by tests/qml/tst_tracklogic.qml::test_a_padded_dash_is_looked_for_before_a_padded_slash.

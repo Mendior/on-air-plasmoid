@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A temporary outage clears the name.
+
+history:
+  An empty StreamTitle ends the song. A silent station gives no such word.
+
+target:
+  package/contents/ui/NameTrailLogic.js
+
+find:
+  if (!text || text === "__STATION_PLAYLIST_UNAVAILABLE__") return null;
+
+replace:
+  if (!text || text === "__STATION_PLAYLIST_UNAVAILABLE__") return "";
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

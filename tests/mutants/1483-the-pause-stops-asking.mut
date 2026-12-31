@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The pause stops collecting names.
+
+history:
+  The reader has no player address while the writer goes on.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  running: trail.delayed && trail.engine.writerUp
+
+replace:
+  running: trail.delayed && !trail.app._tsPaused && trail.engine.writerUp
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

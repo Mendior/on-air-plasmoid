@@ -77,7 +77,8 @@ Usage: scripts/dev.sh <command>
   locale-install  only the catalog half of install: compile po/ into the LOCAL install
   build     build on-air-<Version>.plasmoid into the repo root (7z, compiles po/ -> locale/)
   mutants   break the widget on purpose, one shipped bug at a time, and demand
-            the gate goes red (scripts/mutants.py; slow — one full check per mutant)
+            the gate goes red (scripts/mutants.py; one full check per mutant, or
+            with --named only the tests each mutant names)
   bench     the offline ultrasonic rig from its own branch: plays the widget's
             own stimulus through a simulated speaker and reads it with
             calibrate.py's own detector, no sound and no hardware

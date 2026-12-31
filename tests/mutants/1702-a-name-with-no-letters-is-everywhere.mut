@@ -18,4 +18,4 @@ replace:
 
 expect:
   Killed by
-  tests/qml/tst_searchlogic.qml::test_download_pick_wants_the_song_and_its_act.
+  tests/qml/tst_searchlogic.qml::test_download_pick_without_an_act_wants_the_very_name.

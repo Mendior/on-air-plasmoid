@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A damaged page ending in zeros counts as the last page.
+
+history:
+  A power cut can leave empty blocks at the end of a recording.
+  Data beyond the zeros means the damage may be in the middle.
+
+target:
+  package/contents/ui/flacfinish.py
+
+find:
+  page.endswith(bytes(16)) and _only_zeros(source.read(27), source)
+
+replace:
+  page.endswith(bytes(16))
+
+expect:
+  Killed by tests/test_recovery_length.py::test_a_nonzero_byte_after_a_damaged_ogg_page_rules_out_an_empty_tail.

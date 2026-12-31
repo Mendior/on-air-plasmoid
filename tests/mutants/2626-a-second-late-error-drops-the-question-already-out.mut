@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A second late error with nothing left to ask by ends the question an earlier one still has out.
+
+history:
+  The sleep timer's end then left the search result alone, and the directory's answer started it afterwards.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (root._tsPaused && (root._previewUuid === "" || root._previewIdRetried)) return;
+
+replace:
+  // every late error goes on
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_late_errors_question_still_out_at_the_timers_end_stays_silent, another while the first is being asked about). Line-neutral.

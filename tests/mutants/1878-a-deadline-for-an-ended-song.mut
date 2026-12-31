@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Coming back arms a timer for a song that is already over.
+
+history:
+  Qt turns a negative interval into a warning and a timer that keeps restarting.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (left > 0) { record = root.metadata; interval = left; start(); }
+
+replace:
+  record = root.metadata; interval = left; start();
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

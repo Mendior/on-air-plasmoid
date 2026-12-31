@@ -295,13 +295,13 @@ TestCase {
     readonly property string urlFiles: "'/run/user/1000/arp-rec-url-42-'"
 
     function test_older_files_are_taken_by_the_time_in_their_name() {
-        compare(RecLogic.olderFilesLine(urlFiles, 1794300000000),
+        compare(RecLogic.olderFilesLine(urlFiles, 1794300000000, 1794299999000),
                 "for f in '/run/user/1000/arp-rec-url-42-'*; do t=${f##*.};"
-                + " [ \"$t\" -lt 1794300000000 ] 2>/dev/null && rm -f \"$f\"; done; ")
+                + " [ \"$t\" -lt 1794300000000 ] 2>/dev/null && [ \"$t\" -ge 1794299999000 ] || continue; rm -f \"$f\"; done; ")
         // A folder with a quote and a space in its name, quoted as shQuote does.
         compare(RecLogic.olderFilesLine("'/run/o'\\''neil x/arp-rec-url-42-'", 5),
                 "for f in '/run/o'\\''neil x/arp-rec-url-42-'*; do t=${f##*.};"
-                + " [ \"$t\" -lt 5 ] 2>/dev/null && rm -f \"$f\"; done; ")
+                + " [ \"$t\" -lt 5 ] 2>/dev/null && [ \"$t\" -ge 0 ] || continue; rm -f \"$f\"; done; ")
     }
 
     function test_the_edges_of_a_time_that_can_stand_in_a_command() {
@@ -314,6 +314,10 @@ TestCase {
 
     function test_a_time_that_is_no_whole_number_takes_nothing() {
         // No line at all: nothing half-meant goes to the shell.
+        compare(RecLogic.olderFilesLine(urlFiles, born, NaN), "")
+        compare(RecLogic.olderFilesLine(urlFiles, born, -1), "")
+        compare(RecLogic.olderFilesLine(urlFiles, born, "0; exit"), "")
+        compare(RecLogic.olderFilesLine(urlFiles, born, 1e21), "")
         compare(RecLogic.olderFilesLine(urlFiles, NaN), "")
         compare(RecLogic.olderFilesLine(urlFiles, -1), "")
         compare(RecLogic.olderFilesLine(urlFiles, 1.5), "")
@@ -346,30 +350,33 @@ TestCase {
         compare(RecLogic.olderFilesLine(urlFiles, Number.MAX_VALUE), "")
         // A very long folder name is only a long line.
         var deep = "'/" + new Array(5001).join("d") + "/arp-rec-url-42-'"
-        var line = RecLogic.olderFilesLine(deep, 5)
+        var line = RecLogic.olderFilesLine(deep, 5, 1)
         compare(line.indexOf("for f in " + deep + "*; do "), 0)
-        verify(line.length > deep.length && line.length < deep.length + 100)
+        verify(line.length > deep.length && line.length < deep.length + 120)
     }
 
     // What the recovery does is tried under sh in test_recording_recovery.py;
     // here is only what it refuses to be built from.
     function test_the_recovery_is_built_only_from_what_it_can_trust() {
         var folder = "/home/x/Music/OnAir", base = "/run/user/1000/arp-rec-url-42", born = 1794300000000
-        verify(RecLogic.recoverLine(folder, base, "42", born).indexOf("/.onair-42-*") !== -1)
-        compare(RecLogic.recoverLine("Music", base, "42", born), "")
-        compare(RecLogic.recoverLine("", base, "42", born), "")
-        compare(RecLogic.recoverLine(null, base, "42", born), "")
-        compare(RecLogic.recoverLine(folder, "arp-rec-url-42", "42", born), "")
-        compare(RecLogic.recoverLine(folder, "", "42", born), "")
-        compare(RecLogic.recoverLine(folder, base, "", born), "")
-        compare(RecLogic.recoverLine(folder, base, "4*", born), "")
-        compare(RecLogic.recoverLine(folder, base, "42; rm -rf ~", born), "")
-        compare(RecLogic.recoverLine(folder, base, 42, born), "")
-        compare(RecLogic.recoverLine(folder, base, "42", NaN), "")
-        compare(RecLogic.recoverLine(folder, base, "42", -1), "")
-        compare(RecLogic.recoverLine(folder, base, "42", 1.5), "")
-        compare(RecLogic.recoverLine(folder, base, "42", 1e21), "")
-        compare(RecLogic.recoverLine(folder, base, "42", "1794300000000"), "")
+        var tool = "/usr/share/plasma/flacfinish.py"
+        var line = RecLogic.recoverLine(folder, base, "42", born, tool)
+        verify(line.indexOf("w='42'; ") !== -1, line)
+        verify(line.indexOf("python3 '" + tool + "' --cut-short ") !== -1, line)
+        compare(RecLogic.recoverLine("Music", base, "42", born, tool), "")
+        compare(RecLogic.recoverLine("", base, "42", born, tool), "")
+        compare(RecLogic.recoverLine(null, base, "42", born, tool), "")
+        compare(RecLogic.recoverLine(folder, "arp-rec-url-42", "42", born, tool), "")
+        compare(RecLogic.recoverLine(folder, "", "42", born, tool), "")
+        compare(RecLogic.recoverLine(folder, base, "", born, tool), "")
+        compare(RecLogic.recoverLine(folder, base, "4*", born, tool), "")
+        compare(RecLogic.recoverLine(folder, base, "42; rm -rf ~", born, tool), "")
+        compare(RecLogic.recoverLine(folder, base, 42, born, tool), "")
+        compare(RecLogic.recoverLine(folder, base, "42", NaN, tool), "")
+        compare(RecLogic.recoverLine(folder, base, "42", -1, tool), "")
+        compare(RecLogic.recoverLine(folder, base, "42", 1.5, tool), "")
+        compare(RecLogic.recoverLine(folder, base, "42", 1e21, tool), "")
+        compare(RecLogic.recoverLine(folder, base, "42", "1794300000000", tool), "")
         compare(RecLogic.recoverLine(folder, base, "42"), "")
     }
 
@@ -689,11 +696,50 @@ TestCase {
         compare(RecLogic.countOn(10, 1000000, 1060000).slept, 0);
     }
 
+    function test_only_the_sleep_before_a_moment_comes_off_its_place() {
+        var sleeps = [{ from: 100, sec: 600 }, { from: 800, sec: 100 }];
+        compare(RecLogic.placeInFile(99, sleeps), 99);
+        compare(RecLogic.placeInFile(100, sleeps), 100);
+        compare(RecLogic.placeInFile(400, sleeps), 100);
+        compare(RecLogic.placeInFile(701, sleeps), 101);
+        compare(RecLogic.placeInFile(950, sleeps), 250);
+        compare(RecLogic.placeInFile(50, []), 50);
+        compare(RecLogic.placeInFile(-5, sleeps), -5);
+    }
+
     function test_a_clock_set_back_never_takes_the_counter_back() {
         var c = RecLogic.countOn(100, 5000000, 1000000);
         compare(c.seconds, 100);
         compare(c.markMs, 1000000);
         c = RecLogic.countOn(c.seconds, c.markMs, 1002000);
         compare(c.seconds, 102);
+    }
+
+    // The instant recording ends for another station, not for the station it
+    // is recording opened again from a better mount or a front door.
+    function test_the_recorded_station_is_known_at_another_address_data() {
+        var u = "http://radio.example/128.mp3", v = "http://radio.example/320.mp3"
+        var home = "http://radio.example/listen.pls"
+        var huge = "http://radio.example/" + new Array(100001).join("a")
+        return [
+            {tag: "the same station from another address", rec: u, recHome: home, url: v, home: home, same: true},
+            {tag: "the very address", rec: u, recHome: home, url: u, home: home, same: true},
+            {tag: "the very address, home unknown", rec: u, recHome: undefined, url: u, home: "", same: true},
+            {tag: "capital letters in the scheme", rec: u, recHome: home, url: "HTTPS://radio.example/320.mp3", home: home, same: true},
+            {tag: "another station", rec: u, recHome: home, url: v, home: "http://jazz.example/x", same: false},
+            {tag: "one letter off", rec: u, recHome: home, url: v, home: "http://radio.example/listen.plt", same: false},
+            {tag: "one letter off, the address", rec: u, recHome: "", url: u + "x", home: "", same: false},
+            {tag: "no home on either side", rec: u, recHome: "", url: v, home: "", same: false},
+            {tag: "no home at all", rec: u, recHome: undefined, url: v, home: undefined, same: false},
+            {tag: "a local file", rec: u, recHome: home, url: Qt.url("file:///tmp/chime.ogg"), home: home, same: false},
+            {tag: "nothing starting", rec: u, recHome: home, url: "", home: home, same: false},
+            {tag: "null", rec: u, recHome: home, url: null, home: home, same: false},
+            {tag: "nothing recorded yet", rec: "", recHome: home, url: v, home: home, same: false},
+            {tag: "a very long address", rec: huge, recHome: "", url: huge, home: "", same: true},
+            {tag: "a very long address, last letter off", rec: huge + "a", recHome: "", url: huge + "b", home: "", same: false}
+        ]
+    }
+    function test_the_recorded_station_is_known_at_another_address(row) {
+        compare(RecLogic.sameStation(row.rec, row.recHome, row.url, row.home), row.same)
     }
 }

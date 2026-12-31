@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A relay buffer played out forgets the station's second chance.
+
+history:
+  The listener never pressed Live, and the station stayed nameless until the next start.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  liveReturnAt = nowMs; sleeveGuard.stop();   // a return
+
+replace:
+  // a return
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

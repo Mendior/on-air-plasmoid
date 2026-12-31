@@ -9,7 +9,7 @@ history:
 target:
   package/contents/ui/main.qml
 find:
-  delete root._healDeadSince[m.oldUrl]; kinHunt.forget(m.oldUrl);
+  root._healDeadSince = TableLogic.without(root._healDeadSince, m.oldUrl); kinHunt.forget(m.oldUrl);
 replace:
   kinHunt.forget(m.oldUrl);
 expect:

@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A due programme resumes only when recovery answers.
+
+history:
+  A long file can take longer to rewrite than the rest of the programme
+  has left to run.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+              Qt.callLater(_recScheduleTick);
+              _recoverRecordings();
+              return true;
+          }
+              if (cmd.indexOf(": REC_RECOVER;") === 0) return true;
+
+replace:
+              _recoverRecordings();
+              return true;
+          }
+              if (cmd.indexOf(": REC_RECOVER;") === 0) { Qt.callLater(_recScheduleTick); return true; }
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_due_programme_resumes_while_recovery_is_still_out.

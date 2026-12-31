@@ -63,6 +63,17 @@ function countOn(seconds, markMs, nowMs) {
              slept: passed > SLEPT_AFTER_SEC ? passed : 0 }
 }
 
+// Where in the file a moment of the recording's counter is. The file holds
+// nothing of what was slept, so each sleep before that moment comes off it,
+// and a moment inside a sleep is where the file breaks off. sleeps is a list
+// of { from, sec } on the counter.
+function placeInFile(atSec, sleeps) {
+    var place = atSec
+    for (var i = 0; i < sleeps.length; i++)
+        if (atSec > sleeps[i].from) place -= Math.min(sleeps[i].sec, atSec - sleeps[i].from)
+    return place
+}
+
 // Whether a finished capture with nothing on disk needs no word said. The
 // listener asked for the stop, so nothing on disk is what was asked for;
 // it used to read "Recording failed". The schedule tick's own stop, of a
@@ -139,23 +150,60 @@ function _wholeMs(ms) {
     return (typeof ms === "number" && isFinite(ms) && ms >= 0) ? Math.floor(ms) : 0
 }
 
-// The shell line that removes the address files of recordings started before
-// beforeMs. A file's name ends in its recording's start time, so which files
+// A new recording sweeps from sinceMs (the panel's start) up to beforeMs
+// (the recording's start). Recovery can go all the way back to zero once
+// it has the track lists. A file's name ends in its start time, so which files
 // are older is read from the names and does not depend on when the line
 // runs: run late, it still takes nothing that was started after it.
 // quotedPrefix is the files' common beginning as shQuote gives it. The line
 // is empty, and nothing is removed, unless that is a quoted name (a bare *
-// would run through whatever folder the shell stands in) and beforeMs is a
-// whole number that prints as its digits.
-function olderFilesLine(quotedPrefix, beforeMs) {
+// would run through whatever folder the shell stands in) and both times
+// are whole numbers that print as their digits.
+function olderFilesLine(quotedPrefix, beforeMs, sinceMs, folderPrefix) {
     if (typeof quotedPrefix !== "string" || quotedPrefix.length < 3
         || quotedPrefix.charAt(0) !== "'" || quotedPrefix.charAt(quotedPrefix.length - 1) !== "'")
         return ""
     // Past 2^53 a number's last digits are not the ones that were meant.
-    if (beforeMs !== _wholeMs(beforeMs) || beforeMs > 9007199254740991)
+    if (sinceMs === undefined) sinceMs = 0
+    if (beforeMs !== _wholeMs(beforeMs) || beforeMs > 9007199254740991
+        || sinceMs !== _wholeMs(sinceMs) || sinceMs > 9007199254740991)
         return ""
+    // Another widget can hold the folder lock and still be looking for a
+    // writer. Leave its list until it has taken the recording. Addresses
+    // can go even when the folder is busy.
+    const keepList = folderPrefix
+        ? `case $f in ${quotedPrefix}tracks-*) d=${PodcastLogic.shQuote(folderPrefix)}"\${f##*-}"; `
+          + "if [ -d \"$d\" ] && [ ! -L \"$d\" ]; then flock -n -E 75 9 2>/dev/null 9<\"$d\"; "
+          + "[ $? != 75 ] || continue; fi;; esac; "
+        : ""
     return "for f in " + quotedPrefix + "*; do t=${f##*.}; [ \"$t\" -lt " + beforeMs
-           + " ] 2>/dev/null && rm -f \"$f\"; done; "
+           + " ] 2>/dev/null && [ \"$t\" -ge " + sinceMs + " ] || continue; "
+           + keepList + "rm -f \"$f\"; done; "
+}
+
+// Another widget's folder is taken once its start and its last write are this old.
+var FOREIGN_AGE_MS = 86400000
+
+// A recording cut off with the power has the header it was begun with: the
+// three hours of the cap, or no length at all. mend writes the audio into a
+// new file beside it, which replaces the old only when every byte of audio
+// came over (pk) and, for Matroska and MP3, the old header was wrong (len),
+// so a finished file or an MP3 at one rate is left as it was. A WAV's sizes
+// stay unset whatever length is read off it, and FLAC is flacfinish's.
+function _mendLines(finisher) {
+    return "pk() { timeout 600 ffmpeg -nostdin -v error -i \"$1\" -map 0:a:0 -c copy -f hash -hash md5 - </dev/null 2>/dev/null; }; "
+        + "len() { timeout 60 ffprobe -v error -show_entries format=duration -of csv=p=0 \"$1\" 2>/dev/null; }; "
+        + "mend() { case $e in "
+        + "flac|ogg|oga) timeout 900 nice -n 10 python3 " + PodcastLogic.shQuote(finisher || "")
+        + " --cut-short \"$a\" </dev/null >/dev/null 2>&1;; "
+        + "mka|wav|mp3) x=$d/fixed.$e; r=; [ $e != wav ] || r='-rf64 auto'; "
+        + "h=$(pk \"$a\") && [ -n \"$h\" ] "
+        + "&& timeout 600 nice -n 10 ffmpeg -nostdin -v error -i \"$a\" -map 0:a:0 -c copy $r \"$x\" </dev/null >/dev/null 2>&1 "
+        + "&& [ -s \"$x\" ] && [ \"$(pk \"$x\")\" = \"$h\" ] "
+        + "&& awk -v o=\"$(len \"$a\")\" -v n=\"$(len \"$x\")\" -v e=$e "
+        + "'BEGIN { exit !(n + 0 > 0 && (e == \"wav\" || o - n > 1 || n - o > 1)) }' "
+        + "&& touch -r \"$a\" \"$x\" && sync \"$x\" && mv -f \"$x\" \"$a\"; "
+        + "rm -f \"$x\";; esac; }; "
 }
 
 // The shell lines a panel's start runs for recordings it never finished:
@@ -163,41 +211,57 @@ function olderFilesLine(quotedPrefix, beforeMs) {
 // .onair-<id>-<number>.<start ms>. Only sessions before beforeMs are looked at.
 // Each recording gets the name its capture wrote beside the folder, or one made
 // from its start time, with " (2)", " (3)" and so on when that is taken, as a
-// saved song does, and its track list goes along. Nothing is overwritten and no
-// audio is removed. A folder is left alone while a process still names it,
-// which the capture shell and its ffmpeg both do from first to last. "" when
-// an input cannot be trusted in a command.
-function recoverLine(folder, urlBase, id, beforeMs) {
+// saved song does, and its track list goes along. No file the user sees is
+// overwritten and no audio is lost. A folder is left alone while a process
+// still names it, which the capture shell and its ffmpeg both do from first to
+// last. A widget removed from the panel and added again has a new number, so
+// other numbers' folders are taken too, once they are this user's and a day
+// old. "" when an input cannot be trusted in a command.
+function recoverLine(folder, urlBase, id, beforeMs, finisher) {
     if (typeof folder !== "string" || folder.charAt(0) !== "/"
         || typeof urlBase !== "string" || urlBase.charAt(0) !== "/"
         || typeof id !== "string" || !/^\d+$/.test(id)
         || beforeMs !== _wholeMs(beforeMs) || beforeMs > 9007199254740991)
         return ""
     var q = PodcastLogic.shQuote
-    var ours = "/.onair-" + id + "-"
-    return "m=" + q(folder) + "; u=" + q(urlBase) + "; "
-        + "for d in \"$m\"" + ours + "*; do [ -d \"$d\" ] && [ ! -L \"$d\" ] || continue; "
-        + "k=${d##*" + ours + "}; case $k in *[!0-9.]*|*.*.*|.*|*.) continue;; *.*) ;; *) continue;; esac; "
+    return "m=" + q(folder) + "; u=" + q(urlBase) + "; w=" + q(id) + "; "
+        + _mendLines(finisher)
+        + "for d in \"$m\"/.onair-*; do [ -d \"$d\" ] && [ ! -L \"$d\" ] || continue; "
+        + "j=${d##*/.onair-}; o=${j%%-*}; k=${j#*-}; case $o in ''|*[!0-9]*) continue;; esac; "
+        + "case $k in *[!0-9.]*|*.*.*|.*|*.) continue;; *.*) ;; *) continue;; esac; "
         + "ms=${k#*.}; [ \"$ms\" -lt " + beforeMs + " ] 2>/dev/null || continue; "
+        // Another number's folder is taken only when everything in it is this
+        // user's, and a day has passed since its start and its last write.
+        + "if [ \"$o\" != \"$w\" ]; then [ \"$ms\" -lt " + (beforeMs - FOREIGN_AGE_MS) + " ] 2>/dev/null || continue; "
+        + "j=$(find \"$d\" ! -user \"$(id -u)\" 2>&1 && find \"$d\" -mindepth 1 -mmin -1440 2>&1) "
+        + "&& [ -z \"$j\" ] || continue; fi; "
+        // One start at a time works a folder. Without flock a widget still
+        // takes its own.
+        + "( flock -n -E 75 9 2>/dev/null; r=$?; [ $r != 75 ] && { [ $r = 0 ] || [ \"$o\" = \"$w\" ]; } && [ -d \"$d\" ] || exit 0; "
         // Five seconds for a writer the start has just ended. The pattern goes
-        // in on stdin, or grep would find it in its own command line.
+        // in on stdin, or grep would find it in its own command line. Another
+        // number's writer is not waited for.
         + "i=0; while printf %s \"${d##*/}/\" | grep -qsFf - /proc/[0-9]*/cmdline; do "
-        + "[ $i -lt 25 ] || continue 2; i=$((i+1)); sleep 0.2; done; [ -d \"$d\" ] || continue; "
+        + "[ \"$o\" = \"$w\" ] && [ $i -lt 25 ] || exit 0; i=$((i+1)); sleep 0.2; done; [ -d \"$d\" ] || exit 0; "
         // A name without its newline was cut off while it was written.
         + "b=; [ -f \"$d.name\" ] && [ ! -L \"$d.name\" ] && IFS= read -r b < \"$d.name\" || b=; "
         + "case $b in */*) b=;; 'REC '?*) ;; *) b=;; esac; "
         + "[ -n \"$b\" ] || { s=${ms%???}; b=" + q("REC " + sanitizeStationName("") + " ")
-        + "\"$(date -d \"@$s\" '+%Y-%m-%d %H.%M.%S').${ms#\"$s\"}-" + id + "\"; }; "
-        + "t=$u-tracks-$k; [ -s \"$t\" ] || t=$d/audio.tracks.txt; "
+        + "\"$(date -d \"@$s\" '+%Y-%m-%d %H.%M.%S').${ms#\"$s\"}-$o\"; }; "
+        + "t=${u%-*}-$o-tracks-$k; [ -s \"$t\" ] || t=$d/audio.tracks.txt; "
+        + "rm -f \"$d\"/fixed.* \"$d\"/.onair-flac-*.part; "
         + "for a in \"$d\"/audio.*; do case $a in *.tracks.txt) continue;; esac; "
         + "[ -f \"$a\" ] && [ ! -L \"$a\" ] && [ -s \"$a\" ] || continue; "
-        + "e=${a##*.}; n=1; while [ $n -le 1000 ]; do c=$m/$b; [ $n -eq 1 ] || c=\"$c ($n)\"; "
+        // Keep the list beside its audio so another restart, even a reboot
+        // during the rewrite, can find both in the same folder.
+        + "mv -nT \"$t\" \"$d/audio.tracks.txt\" 2>/dev/null; [ -s \"$t\" ] || t=$d/audio.tracks.txt; "
+        + "e=${a##*.}; mend; n=1; while [ $n -le 1000 ]; do c=$m/$b; [ $n -eq 1 ] || c=\"$c ($n)\"; "
         + "if ! { [ -e \"$c.$e\" ] || [ -L \"$c.$e\" ] || [ -e \"$c.tracks.txt\" ] || [ -L \"$c.tracks.txt\" ]; }; then "
         + "mv -nT \"$a\" \"$c.$e\" 2>/dev/null; "
         + "[ -e \"$a\" ] || { [ -s \"$t\" ] && mv -nT \"$t\" \"$c.tracks.txt\" 2>/dev/null; break; }; "
         // Not moved and nothing there either: another name will not help.
         + "[ -e \"$c.$e\" ] || break; fi; n=$((n+1)); done; done; "
-        + "rmdir \"$d\" 2>/dev/null && rm -f \"$d.name\"; done; "
+        + "rmdir \"$d\" 2>/dev/null && rm -f \"$d.name\"; ) 9<\"$d\"; done; "
 }
 
 // Where a capture writes and how: { ext, args, copy, narrow }. A stream copy
@@ -335,6 +399,29 @@ function readAheadCheck() {
     return `ahead=; if ffmpeg ${READ_AHEAD} -version >/dev/null 2>&1; then ahead="${READ_AHEAD}"; fi; `;
 }
 
+// A station starts its clock over at an ad break, forwards or back, and a
+// recording went by the new stamps: the reader slept a jump ahead out and its
+// -t counted it, and a jump back pressed what followed into one instant. Past
+// JUMP_SEC the reader now drops the stamp, and its -re and -t go by what it
+// estimates. The filter gets every dropped stamp as the same value, which is
+// how it knows them, and writes each such packet right after the one before.
+// The step is counted in samples: 1024 at 44.1 kHz are 2089.8 of the
+// station's ticks, and adding 2089 each time lost 1.4 s in an hour.
+var JUMP_SEC = 10
+function jumpArgs() {
+    const step = `if(gt(PREV_OUTDURATION\\,0)\\,PREV_OUTDURATION\\,DURATION)`;
+    return `-dts_error_threshold ${JUMP_SEC} -bsf:a 'setts=ts=if(eq(N\\,0)\\,PTS\\,`
+           + `if(min(between(PTS-PREV_INPTS\\,-1/TB\\,${JUMP_SEC}/TB)\\,`
+           + `not(min(eq(PTS\\,PREV_INPTS)\\,eq(NEXT_PTS\\,PTS))))\\,PREV_OUTPTS+PTS-PREV_INPTS\\,`
+           + `if(gt(SR\\,0)\\,round((round(PREV_OUTPTS*TB*SR)+round(${step}*TB*SR))/SR/TB)\\,`
+           + `PREV_OUTPTS+${step})))'`;
+}
+// Sets $jumps for the reader below. An FFmpeg that cannot do this reads as before.
+function jumpCheck() {
+    return `jumps=; if ffmpeg -v quiet -f lavfi -i anullsrc -frames:a 2 -c:a pcm_s16le ${jumpArgs()}`
+           + ` -f null - </dev/null >/dev/null 2>&1; then jumps=1; fi; `;
+}
+
 // The HLS demuxer needs the original address to resolve relative media
 // URLs. Only its local concat descriptor comes from stdin.
 function captureInput(hls, configPath, curlOnly) {
@@ -401,15 +488,21 @@ function pipedRecordingCommand(cfg, pidFile, stopFile, token, seconds, wallSec, 
     // Ogg page. FFmpeg checks -t before its bitstream filters. Copy the
     // corrected packets to the local muxer and apply the limit there.
     var input = vorbis ? `${captureInput(false, cfg, true)} | ${vorbisPacketStream()}`
-                       : `${captureInput(true, cfg)} -t ${seconds} -c:a copy -f nut -flush_packets 1 pipe:1`;
-    var source = recordedInputCommand(pidFile, stopFile, token, wallSec, input);
+                       : `${captureInput(true, cfg)} \${jumps:+${jumpArgs()}} -t ${seconds} -c:a copy -f nut -flush_packets 1 pipe:1`;
+    var source = (vorbis ? "" : jumpCheck()) + recordedInputCommand(pidFile, stopFile, token, wallSec, input);
     // The capped Vorbis muxer finishes while curl is still receiving radio.
     // Close that reader even after a successful capture or a silent upstream
     // could hold the recording open. The muxer owns this branch's status.
     var stopReader = stopReaderCommand(pidFile, cfg, true);
+    // A codec FFmpeg cannot time gives the reader no clock after a jump, and
+    // its -t never comes. The copier stops a second later, and says so when
+    // the reader is still sending. Its -t is on the input: on the output it
+    // would be the length in the header of a file that never got finished.
+    var full = `if [ "$rc" -eq 0 ] && [ "$(timeout 10 head -c 1 | wc -c)" -gt 0 ]; then echo __REC_FULL__; ${stopReader}; fi; `;
     var sink = "ffmpeg -hide_banner -nostdin -loglevel error -f " + (vorbis ? "ogg" : "nut") + " -probesize 2048 -analyzeduration 1"
+               + (vorbis ? "" : ` -t ${seconds + 1}`)
                + " -i pipe:0 " + (vorbis ? `-t ${seconds} ` : "") + output + "; rc=$?; "
-               + (vorbis ? stopReader : `if [ "$rc" -ne 0 ]; then ${stopReader}; fi`) + "; exit \"$rc\"";
+               + (vorbis ? stopReader : `${full}if [ "$rc" -ne 0 ]; then ${stopReader}; fi`) + "; exit \"$rc\"";
     return (vorbis ? "bash -c " : "bash -o pipefail -c ") + q(`${vorbis ? "" : readAheadCheck()}${source} | { ${sink}; }`);
 }
 
@@ -455,3 +548,14 @@ function startsWithin(schedules, nowMs, withinMs) {
     return nearest < 0 ? -1 : Math.max(1, Math.ceil(nearest))
 }
 
+// Whether what is starting is the station the instant recording is capturing.
+// The same station comes back at other addresses (a better mount, a front
+// door, a recovery), so besides the very address being recorded, one opened
+// under the recording's home, the address the list knows the station by, is
+// it too. Only a stream can be: a chime or a file of one's own has no station
+// behind it. With nothing being recorded yet there is no home to go by.
+function sameStation(recUrl, recHome, url, home) {
+    var to = String(url || "");
+    if (!recUrl || !/^https?:\/\//i.test(to)) return false;
+    return to === recUrl || (!!home && home === recHome);
+}

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The player treats the station's file as a local album.
+
+history:
+  Both the single file and the sliding list have file addresses.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  && (source.indexOf("file://") !== 0 || (timeshift.active && source === "file://" + timeshift.bufPath)))
+
+replace:
+  && source.indexOf("file://") !== 0)
+
+expect:
+  Killed by tests/test_radiohistory.py::test_radio_history.

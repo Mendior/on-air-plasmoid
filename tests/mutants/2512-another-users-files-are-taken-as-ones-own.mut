@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A folder holding another user's files is taken.
+
+history:
+  A music folder can be shared, and the number in the folder's name is only a
+  number in one user's panel.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  + "j=$(find \"$d\" ! -user \"$(id -u)\" 2>&1 && find
+
+replace:
+  + "j=$(find
+
+expect:
+  Killed by tests/test_recovery_other_widgets.py::test_a_folder_of_another_users_files_is_left.

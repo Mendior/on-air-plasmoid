@@ -1353,7 +1353,9 @@ def test_every_automatic_recovery_road_asks_the_intent_not_the_state():
     # entirely. It carries its own identity check (_previewSeq/_previewUrl)
     # that every rung passes through, and the park rides along there.
     prev = _function_body(src, "_previewRetryByIdentity")
-    assert "_tsPaused" in prev, (
+    guard = prev[prev.index("var live = function()") :]
+    guard = guard[: guard.index("};")]
+    assert "!root._tsPaused" in guard[guard.index("return") :], (
         "_previewRetryByIdentity no longer checks the park — a parked "
         "audition can be retried into playing by a late directory reply")
 
@@ -2079,7 +2081,7 @@ def test_the_heal_commit_gate_is_the_tested_one_and_the_stopgap_keeps_the_lock()
     contains-match on zeno.fm could rewrite a user's saved station into a
     different tenant for good. This holds the wiring to the tested gate.
 
-    The stopgap branch must also KEEP the 10-minute lookup lock: deleting
+    The stopgap branch must also KEEP the 10-minute lookup lock: releasing
     it there let a flapping backup ride the search-and-notify ring with
     no backoff at all. The lock's release moved to the user's own press
     (refreshServer, userInitiated), where the fresh mandate actually is.
@@ -2094,15 +2096,16 @@ def test_the_heal_commit_gate_is_the_tested_one_and_the_stopgap_keeps_the_lock()
     assert "HealLogic.commitVerdict(" in gate, (
         "the permanent-write decision left the tested gate - an inline "
         "base-domain comparison brought the zeno.fm rewrite back")
-    assert "delete _healTried" not in gate, (
+    # Not touched at all: a release can be spelled more than one way.
+    assert "_healTried" not in gate, (
         "the stopgap releases the lookup lock again - a flapping backup "
         "loops search-and-notify with no backoff")
 
     refresh = src.split("function refreshServer(", 1)[1].split("\n    function ", 1)[0]
-    # The guard and the delete on ONE line: the same guard phrase exists
+    # The guard and the release on ONE line: the same guard phrase exists
     # elsewhere in refreshServer, and two separate substring checks once
-    # stayed green with the delete made unconditional.
-    assert "if (userInitiated !== false) delete _healTried[origHost];" in refresh, (
+    # stayed green with the release made unconditional.
+    assert "if (userInitiated !== false) _healTried = TableLogic.without(_healTried, origHost);" in refresh, (
         "the user's own press no longer releases the heal-lookup lock "
         "guardedly - either the release is gone (a deliberate replay "
         "knocks on the dead address for ten minutes) or its guard is "
@@ -3683,7 +3686,7 @@ def test_a_directory_nobody_reached_is_not_a_dead_station():
             "                                              FaviconLogic.webUrlOrEmpty, run.profile)" in heal), (
         "the identity rung reads the answer by hand, or forgot the wake-up's single door")
     name = _code_only(_function_body(src, "_healNameSearch"))
-    assert "run.nameAnswered = true;" in name and "_healTried[" not in name
+    assert "run.nameAnswered = true;" in name and "_healTried" not in name
     adv = _code_only(_function_body(src, "_healAdvance"))
     assert 'HealLogic.unheard(reason !== "directory", root._healRetryAttempts,' in adv
     assert (adv.index("HealLogic.lookupFailure(run)") < adv.index("HealLogic.unheard(")
@@ -3697,7 +3700,6 @@ def test_a_directory_nobody_reached_is_not_a_dead_station():
     for m in re.finditer(r"_healTried\[[^\]]*\]", code):
         near = re.sub(r"\s+", " ", code[max(0, m.start() - 160):code.find("\n", m.end())])
         assert ("HealLogic.lockHolds(" in near or "HealLogic.unheard(" in near
-                or "delete _healTried[" in near
                 or re.search(r"_healTried\[[^\]]*\] = (deaf \? deaf\.stamp : )?Date\.now\(\);", near)), (
             "the lookup stamp is read as a plain moment again: " + near[-90:])
 
@@ -3898,7 +3900,7 @@ def test_the_history_asks_the_tested_rules_before_it_takes_a_row():
     that the one place a row is born asks them first."""
     code = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
     body = _function_body(code, "_pushHistory")
-    ask = body.find("if (!TrackLogic.historyTakes(historyModel, artist, trackName, station)) return;")
+    ask = body.find("if (!TrackLogic.historyTakes(historyModel, artist, trackName, station, Date.now())) return;")
     born = body.find("historyModel.insert(")
     assert ask != -1, "_pushHistory no longer asks TrackLogic.historyTakes"
     assert born != -1 and ask < born, "a row is inserted before the rules are asked"
@@ -4491,7 +4493,10 @@ def test_a_heal_is_written_only_over_an_address_that_stayed_dead():
     again = 'if (verdict === "again") { healProofTimer.interval = HealLogic.DEATH_PROOF_MS; healProofTimer.restart(); return; }'
     keep = 'if (verdict === "keep") {'
     assert again in timer, "an address nobody could vouch for either way is not looked at again"
-    assert keep in timer and "return; }" in timer[timer.index(keep):timer.index(keep) + 200]
+    # The keep block has no braces of its own, so it ends at the first one,
+    # and the return is the last thing in it.
+    assert keep in timer and timer[timer.index(keep) + len(keep):].split("}", 1)[0].rstrip().endswith("return;"), (
+        "a saved address that answered again is moved all the same")
     assert timer.index(again) < timer.index(keep) < timer.index("root._healCommit();"), (
         "the move is written before the verdict was read")
     assert "aliveAnswer" not in timer, "the timer judges the answer itself again, where no test sees it"
@@ -4499,7 +4504,7 @@ def test_a_heal_is_written_only_over_an_address_that_stayed_dead():
     assert "_healLater = null;" in clear and "healProofTimer.stop();" in clear, (
         "a stop or another station leaves a move waiting to be written under it")
     assert ("if (root._healPendingUrl === \"\" && root._healBackupFor === \"\") "
-            "delete root._healDeadSince[root._currentOrigUrl];") in src, (
+            "root._healDeadSince = TableLogic.without(root._healDeadSince, root._currentOrigUrl);") in src, (
         "a saved address that plays again keeps its old death on the books")
 
 
@@ -6155,8 +6160,9 @@ def test_how_far_behind_is_read_off_the_engine():
     eng = (UI / "TimeshiftEngine.qml").read_text(encoding="utf-8")
     # goneMs: the broadcast goes on after a capture has ended, and the pill
     # reads the distance to it, not to the end of what was kept.
-    assert ("if (slide) return SlideLogic.clockText(SlideLogic.behindMs(runMs + goneMs - liveLagMs, shifted ? placeMs : shiftPosMs));"
-            in _function_body(eng, "behindText"))
+    assert "SlideLogic.clockText(behindMs(posMs, nowMs))" in _function_body(eng, "behindText")
+    assert ("SlideLogic.behindMs(runMs + goneMs - liveLagMs, stepMs >= 0 ? stepMs : shifted ? placeMs : shiftPosMs)"
+            in _function_body(eng, "behindMs"))
 
 
 def test_the_sleep_timer_ends_a_park_in_the_sliding_buffer():
@@ -7052,3 +7058,12 @@ def test_a_finger_can_reach_the_delete_button_in_my_music():
     button = page[page.index("id: fileRemoveBtn") :]
     at_rest = re.search(r"\n +opacity: [^\n]* : (\d\.\d+)\)\n", button)
     assert at_rest and float(at_rest[1]) > 0.2
+
+
+def test_the_bitrate_fallback_never_ends_a_recording():
+    """The fallback gives the player another address of the same station. The
+    recorder holds its own connection and says itself when that one is gone."""
+    main = _code_only((UI / "main.qml").read_text(encoding="utf-8"))
+    block = main[main.index("id: bitrateFallbackTimer"):]
+    block = block[:block.index("\n    }\n")]
+    assert "recStop(" not in block

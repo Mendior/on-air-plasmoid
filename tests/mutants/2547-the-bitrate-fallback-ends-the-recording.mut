@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The bitrate fallback ends the instant recording again.
+
+history:
+  The recorder has its own connection and the show was cut off.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  playMusic.source = fallbackUrl;
+
+replace:
+  if (recording && !_recScheduled) recStop(); playMusic.source = fallbackUrl;
+
+expect:
+  Killed by tests/test_recording_reopen.py::test_recording_reopen.

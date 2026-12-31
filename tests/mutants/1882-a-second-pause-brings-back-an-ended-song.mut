@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A second pause after Live puts an ended song back on the header.
+
+history:
+  Live had taken the name down, and the trail only knows where a song began.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+   && app.metadata !== "") follow
+
+replace:
+  ) follow
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

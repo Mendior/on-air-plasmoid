@@ -29,7 +29,33 @@ Item {
     readonly property alias ticker: infoTimer
     readonly property alias retry: fastRetryTimer
     readonly property alias recheck: noIcyRecheck
+    readonly property alias trail: nameTrail
     property var _source: TitlePollLogic.fresh(0)
+    property string recheckFor: ""
+    readonly property string liveTarget: nameTrail.buffered && !nameTrail.delayed ? nameTrail.target : ""
+
+    // Live can replace the tap. Wait for the station to own a buffer again.
+    onLiveTargetChanged: {
+        if (!liveTarget || !recheckFor) return;
+        if (liveTarget === recheckFor && app._noIcySource === recheckFor) noIcyRecheck.restart();
+        recheckFor = "";
+    }
+
+    NameTrail {
+        id: nameTrail
+        app: names.app
+        engine: names.engine
+        clock: names.clock
+        player: names.player
+        onDelayedChanged: {
+            if (!buffered && !names.engine.liveReturnAt) names.recheckFor = "";
+            if (!delayed) return;
+            names.recheckFor = noIcyRecheck.running ? names.app._noIcySource : "";
+            infoTimer.stop();
+            fastRetryTimer.stop();
+            noIcyRecheck.stop();
+        }
+    }
 
     Connections {
         target: names.player

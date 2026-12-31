@@ -4,7 +4,8 @@
     "_how_to_remeasure": [
         "lines:            wc -l package/contents/ui/main.qml package/contents/ui/FullRepresentation.qml",
         "direct_exec:      grep -rhoE 'executable\\.exec\\(' package --include='*.qml' | wc -l   (then subtract the facade's own body — tests/test_ratchet.py does that part)",
-        "connectsource:    grep -rn 'connectSource(\"' package --include='*.qml' | wc -l"
+        "connectsource:    grep -rn 'connectSource(\"' package --include='*.qml' | wc -l",
+        "computed_deletes: grep -rhoE '\\bdelete[[:space:]]+\\(?[A-Za-z_$][A-Za-z0-9_$.]*\\)?[[:space:]]*\\[' package/contents --include='*.qml' --include='*.js' | wc -l"
     ],
     "lines": {
         "package/contents/ui/main.qml": 7637,
@@ -12,5 +13,6 @@
         "package/contents/ui/SyncEngine.qml": 5791
     },
     "direct_exec_calls": 42,
-    "direct_connectsource_calls": 2
+    "direct_connectsource_calls": 2,
+    "computed_key_deletes": 24
 }

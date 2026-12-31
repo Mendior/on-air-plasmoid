@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The start looks only at hidden folders of its own widget number.
+
+history:
+  A widget taken off the panel and added again gets a new number, so what it
+  had left unfinished stayed hidden for good.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  for d in \"$m\"/.onair-*; do
+
+replace:
+  for d in \"$m\"/.onair-\"$w\"-*; do
+
+expect:
+  Killed by tests/test_recovery_other_widgets.py::test_a_removed_widgets_recording_comes_back_after_a_day.

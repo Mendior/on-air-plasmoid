@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A song that began before the recording gets a row with a time below zero.
+
+history:
+  Its start is not in the file.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  if (aired < 0) return;
+
+replace:
+  if (false) return;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_song_older_than_the_recording_is_left_for_later.

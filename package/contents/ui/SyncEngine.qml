@@ -10,6 +10,7 @@ import "ParkLogic.js" as ParkLogic
 import QtQuick
 import "ReloopLogic.js" as ReloopLogic
 import "SyncJournal.js" as SyncJournal
+import "TableLogic.js" as TableLogic
 
 // ── The whole-room sync engine ───────────────────────────────────────────────
 // One null sink feeds one loopback per real hardware output, each with a real
@@ -613,10 +614,9 @@ Item {
             if (swFail || !swNew.length) {
                 // A speaker whose old loopback died and whose new one never
                 // came is a silent speaker — and an EMPTY answer means the
-                // shell died mid-swap, which must not be adopted as a
-                // success: rebuild the group whole. That
-                // costs the re-roll this road exists to avoid — once, as a
-                // rescue, not as the plan.
+                // shell died mid-swap, which must not be adopted as a success:
+                // rebuild the group whole. That costs the re-roll this road
+                // exists to avoid — once, as a rescue, not as the plan.
                 console.log("[ARP] sync: settle swap failed — rebuilding the group");
                 _combineRebuildLoopbacks();
                 return true;
@@ -887,7 +887,7 @@ Item {
                 _calibHeard = heard;
                 // A speaker the microphone heard clears its eviction slate —
                 // strikes accumulate only across runs that stayed deaf to it.
-                for (var hh in heard) delete _verifyPartialStrikes[hh];
+                for (var hh in heard) _verifyPartialStrikes = TableLogic.without(_verifyPartialStrikes, hh);
                 var leveled = false;
                 var trimsReplaced = false;
                 var masterLifted = 0;
@@ -1503,7 +1503,7 @@ Item {
                     var evStrikes = (_verifyPartialStrikes[pM[1]] || 0) + 1;
                     _verifyPartialStrikes[pM[1]] = evStrikes;
                     if (evStrikes >= 2) {
-                        delete _verifyPartialStrikes[pM[1]];
+                        _verifyPartialStrikes = TableLogic.without(_verifyPartialStrikes, pM[1]);
                         setSyncDeviceIncluded(_trimKeyForSink(pM[1]), false);
                         app.notify(i18n("Sync check"),
                                    i18n("%1 stayed silent through both rounds — it was left out of the group. Tick it back in the speaker list any time.",
@@ -3205,7 +3205,7 @@ Item {
                     cmds += "; [ -n \"$id\" ] && { sleep 1.2;"
                          + " pactl suspend-sink '" + s + "' 1;"
                          + " pactl suspend-sink '" + s + "' 0; }";
-                    delete _birthFlushOwed[sinks[i]];
+                    _birthFlushOwed = TableLogic.without(_birthFlushOwed, sinks[i]);
                 } else _birthFlushOwed[sinks[i]] = true;
             }
             // Its previous loopback stays loaded otherwise — feeding a sink that
@@ -5581,7 +5581,7 @@ Item {
                 if (_btMacOfSink(String(outs[o].id)) === known) { here = true; break; }
             if (here) continue;
             var lastName = _btMembersSeen[known];
-            delete _btMembersSeen[known];
+            _btMembersSeen = TableLogic.without(_btMembersSeen, known);
             // A speaker the listener has sat out is not lost, it is dismissed.
             if (!syncDeviceIncluded(String(known).toUpperCase())) continue;
             console.log("[ARP] sync: " + lastName + " left the group without being"
@@ -5641,7 +5641,7 @@ Item {
     // "did not join the sync" toast once the slot freed up.
     function _btJoinWatchDismiss(mac) {
         var want = String(mac).toUpperCase();
-        if (_btMembersSeen[want] !== undefined) delete _btMembersSeen[want];
+        _btMembersSeen = TableLogic.without(_btMembersSeen, want);
         var keep = [];
         for (var i = 0; i < _btJoinWatchQueue.length; i++)
             if (String(_btJoinWatchQueue[i].mac).toUpperCase() !== want)

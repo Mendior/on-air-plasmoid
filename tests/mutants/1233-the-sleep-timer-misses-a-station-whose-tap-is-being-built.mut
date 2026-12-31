@@ -19,4 +19,4 @@ replace:
 
 expect:
   Killed by tests/test_relay_roads.py::test_relay_roads
-  (RelayRoads::test_an_audition_in_the_gap_is_silenced_by_the_sleep_timer). Line-neutral.
+  (RelayRoads::test_a_tap_still_owed_at_the_timers_end_is_stopped_like_any_other). Line-neutral.

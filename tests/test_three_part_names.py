@@ -18,7 +18,8 @@ def _between(start: str, end: str) -> str:
 
 
 def test_the_song_line_keeps_every_part_and_the_cover_is_asked_as_before(tmp_path):
-    handler = _between("            var parts = metadata.indexOf", "parsed.artist, parsed.title);\n")
+    handler = _between("            var parts = metadata.indexOf", ": 0);\n")
+    assert "recordingEngine.noteTrack(" in handler
     key = block(MAIN, "function trackArtistTitleKey()")
     query = block(MAIN, "function _currentTrackQuery()")
     run_qml(tmp_path, """

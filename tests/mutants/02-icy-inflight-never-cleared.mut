@@ -19,11 +19,11 @@ target:
   package/contents/ui/main.qml
 
 find:
-  // exit from this handler.
+  // Only this generation owns its pending read.
               root._icyInFlight = false;
 
 replace:
-  // exit from this handler.
+  // Only this generation owns its pending read.
               // root._icyInFlight = false;
 
 expect:

@@ -12,12 +12,12 @@ target:
   package/contents/ui/PodcastEngine.qml
 
 find:
-          if (changed.played) {
-              _savePodPlayed();
+          if (claimed.played !== _podPlayed) {
+              _podPlayed = claimed.played;
 
 replace:
           if (true) {
-              _savePodPlayed();
+              _podPlayed = claimed.played;
 
 expect:
   Killed by tests/qml/tst_podcastengine.qml::test_opening_a_show_writes_only_what_it_changed.

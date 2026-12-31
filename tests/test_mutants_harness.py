@@ -9,26 +9,17 @@ worse, not at all: anchors that rotted, a mutant that fakes its kill through
 the size ratchet, an expect field that points at a test which does not exist.
 """
 
-import importlib.util
+import io
 import json
 import re
 import sys
 from pathlib import Path
 
+from mutant_tree import TEST_THING, build, gone, run, verdicts
+from mutant_tree import load as _harness
+
 ROOT = Path(__file__).resolve().parent.parent
 MUTANTS_DIR = ROOT / "tests" / "mutants"
-
-
-def _harness():
-    spec = importlib.util.spec_from_file_location(
-        "mutants", ROOT / "scripts" / "mutants.py"
-    )
-    assert spec is not None and spec.loader is not None, "mutants.py is not loadable"
-    mod = importlib.util.module_from_spec(spec)
-    # dataclass introspection needs the module registered before exec.
-    sys.modules["mutants"] = mod
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def _all(mod):
@@ -288,3 +279,685 @@ def test_a_shard_is_not_blamed_for_survivors_it_never_ran(tmp_path, capsys, monk
     out = capsys.readouterr().out
     assert rc == 0
     assert "Good news" not in out
+
+
+# The --named run. Each test below builds its own few-line tree, so these
+# spawn a handful of pytest processes and no gate.
+
+
+def test_a_test_is_found_by_path_by_module_and_by_its_name(tmp_path, monkeypatch):
+    mod, tree = build(tmp_path, monkeypatch, {})
+    by_path = mod.named_tests(tree, "Killed by tests/test_thing.py.")
+    by_module = mod.named_tests(tree, "Killed by tst_thing.")
+    by_name = mod.named_tests(tree, "The check\n  test_double sees it.")
+    assert by_path.files == ["tests/test_thing.py"]
+    assert by_module.files == ["tests/qml/tst_thing.qml"]
+    assert by_name.files == ["tests/test_thing.py"]
+    assert by_name.tests == {"tests/test_thing.py": {"test_double"}}
+    both = mod.named_tests(tree, "tst_thing::test_answer, and test_double.")
+    assert both.files == ["tests/qml/tst_thing.qml", "tests/test_thing.py"]
+    assert both.tests == {
+        "tests/qml/tst_thing.qml": {"test_answer"},
+        "tests/test_thing.py": {"test_double"},
+    }
+    assert both.missing == []
+
+
+def test_a_name_that_leads_nowhere_is_not_the_same_as_naming_nothing(
+    tmp_path, monkeypatch
+):
+    mod, tree = build(tmp_path, monkeypatch, {})
+    lost = mod.named_tests(tree, "tests/test_thing.py::test_gone or tests/test_old.py")
+    assert lost.files == ["tests/test_thing.py"]
+    assert lost.missing == ["tests/test_old.py", "test_gone"]
+    assert mod.named_tests(tree, "The lint rule in dev.sh.") == mod.Named([], {}, [])
+
+
+def test_a_red_control_stops_before_any_mutant(tmp_path, monkeypatch, capsys):
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {"01-double": ("pkg/thing.py", "x * 2", "x * 3", "test_double")},
+        files={"tests/test_thing.py": TEST_THING.replace("== 4", "== 5")},
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert code == 2
+    assert "unmutated control RED" in out and "tests/test_thing.py" in out
+    assert verdicts(out) == {}
+
+
+def test_a_mutant_that_names_no_test_has_a_lint_control(tmp_path, monkeypatch, capsys):
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {"01-name": ("pkg/thing.py", '"thing"', '"other"', "The lint rule.")},
+        files={"scripts/dev.sh": "#!/bin/sh\necho 'lint FAILED'\nexit 1\n"},
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert code == 2
+    assert "unmutated control RED" in out and "dev.sh lint" in out
+    assert verdicts(out) == {}
+
+
+def test_a_named_run_kills_and_names_the_survivor(tmp_path, monkeypatch, capsys):
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-double": ("pkg/thing.py", "x * 2", "x * 3", "test_double"),
+            "02-name": ("pkg/thing.py", '"thing"', '"other"', "tst_thing"),
+            "03-lint": ("pkg/thing.py", '"thing"', '"x"', "The lint rule."),
+            "04-xfail": ("pkg/thing.py", "SLEEP = 0", "SLEEP = 1", "test_xf"),
+        },
+        files={
+            "tests/test_thing.py": TEST_THING
+            + "\n\n@pytest.mark.xfail\ndef test_xf():\n    assert False\n"
+        },
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named", "--jobs", "2")
+    assert verdicts(out) == {
+        "01-double": "killed",
+        "02-name": "SURVIVED",
+        "03-lint": "killed",
+        "04-xfail": "SURVIVED",
+    }
+    assert code == 1
+    assert "2/4 killed" in out
+
+
+def test_a_timeout_is_not_a_kill_and_the_rest_still_run(tmp_path, monkeypatch, capsys):
+    pid = tmp_path / "child.pid"
+    waits = """
+
+def test_waits():
+    if thing.SLEEP:
+        child = subprocess.Popen(["sleep", str(thing.SLEEP)])
+        pathlib.Path(%r).write_text(str(child.pid))
+        child.wait()
+""" % str(pid)
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-hang": ("pkg/thing.py", "SLEEP = 0", "SLEEP = 120", "test_waits"),
+            "02-double": ("pkg/thing.py", "x * 2", "x * 3", "test_double"),
+        },
+        files={"tests/test_thing.py": TEST_THING + waits},
+    )
+    monkeypatch.setattr(mod, "NAMED_TIMEOUT", 8, raising=False)
+    code, out = run(mod, monkeypatch, capsys, "--named", "--jobs", "1")
+    assert verdicts(out) == {"01-hang": "INCOMPLETE", "02-double": "killed"}
+    assert "timed out" in out and "1/1 killed" in out
+    assert code == 2
+    # What the test started goes with it, or a long run fills up with strays.
+    assert gone(int(pid.read_text()))
+
+
+def test_a_skipped_named_test_is_neither_a_kill_nor_a_survivor(
+    tmp_path, monkeypatch, capsys
+):
+    skipped = """
+
+@pytest.mark.skipif(True, reason="needs yt-dlp")
+def test_name():
+    assert thing.NAME == "thing"
+"""
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-name": ("pkg/thing.py", '"thing"', '"other"', "test_name"),
+            "02-name": ("pkg/thing.py", '"thing"', '"x"', "tests/test_needs.py"),
+        },
+        files={
+            "tests/test_thing.py": TEST_THING + skipped,
+            "tests/test_needs.py": "import pytest\n\n"
+            'pytest.importorskip("no_such_module_here")\n\n\n'
+            "def test_x():\n    pass\n",
+        },
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert verdicts(out) == {"01-name": "NOT LOOKED AT", "02-name": "NOT LOOKED AT"}
+    assert code == 0
+    assert "2 not looked at" in out
+    assert "tests/test_thing.py::test_name" in out and "tests/test_needs.py" in out
+
+
+def test_a_missing_runner_or_test_is_incomplete_not_a_kill(
+    tmp_path, monkeypatch, capsys
+):
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-qml": ("pkg/thing.js", '"pass"', '"fail"', "tst_thing"),
+            "02-gone": (
+                "pkg/thing.py",
+                '"thing"',
+                '"x"',
+                "tests/test_thing.py::test_gone",
+            ),
+        },
+    )
+    monkeypatch.setattr(mod, "QML_RUNNER", str(tmp_path / "nowhere"), raising=False)
+    code, out = run(mod, monkeypatch, capsys, "--named", "--trust-green")
+    assert verdicts(out) == {"01-qml": "INCOMPLETE", "02-gone": "INCOMPLETE"}
+    assert "is not installed" in out and "test_gone" in out
+    assert code == 2
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert code == 2
+    assert "unmutated control INCOMPLETE" in out
+    assert verdicts(out) == {}
+
+
+def test_a_qml_verdict_comes_from_the_runners_own_lines(tmp_path, monkeypatch, capsys):
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-fail": ("pkg/thing.js", '"pass"', '"fail"', "tst_thing::test_answer"),
+            "02-load": ("pkg/thing.js", '"pass"', '"compile"', "tst_thing"),
+            "03-skip": ("pkg/thing.js", '"pass"', '"skip"', "tst_thing::test_answer"),
+            "04-crash": ("pkg/thing.js", '"pass"', '"crash"', "tst_thing"),
+            "05-same": ("pkg/thing.js", "= 42", "= 43", "tst_thing"),
+        },
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert verdicts(out) == {
+        "01-fail": "killed",
+        "02-load": "killed",
+        "03-skip": "NOT LOOKED AT",
+        "04-crash": "INCOMPLETE",
+        "05-same": "SURVIVED",
+    }
+    assert "no longer loads" in out
+    assert code == 2
+
+
+def test_the_clock_zones_come_from_the_gate():
+    line = next(
+        text
+        for text in (ROOT / "scripts" / "dev.sh").read_text().splitlines()
+        if "for zone in" in text
+    )
+    zones = tuple(line.split(" in ", 1)[1].split(";")[0].split())
+    assert zones
+    assert _harness().clock_zones(ROOT) == ("tests/qml/tst_alarmlogic.qml", zones)
+
+
+def test_a_clock_change_test_runs_in_the_gates_zones(tmp_path, monkeypatch, capsys):
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {"01-zone": ("pkg/thing.js", '"pass"', '"zone"', "tst_thing::test_answer")},
+        files={
+            "scripts/dev.sh": "#!/bin/sh\n"
+            "for zone in Zone/One Zone/Two; do :; done  # -input "
+            "tests/qml/tst_thing.qml\n"
+        },
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert verdicts(out) == {"01-zone": "killed"}
+    assert code == 0
+
+
+def test_named_shards_judge_every_mutant_exactly_once(tmp_path, monkeypatch, capsys):
+    names = ["0%d-m" % i for i in range(1, 6)]
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            name: ("pkg/thing.py", "x * 2", "x * %d" % (i + 3), "test_double")
+            for i, name in enumerate(names)
+        },
+    )
+    seen = []
+    for spec in ("1/2", "2/2"):
+        code, out = run(
+            mod, monkeypatch, capsys, "--named", "--trust-green", "--shard", spec
+        )
+        assert code == 0
+        seen += list(verdicts(out))
+    assert sorted(seen) == names
+
+
+def test_flags_that_would_be_ignored_are_refused(tmp_path, monkeypatch, capsys):
+    import pytest
+
+    mutant = {"01-name": ("pkg/thing.py", '"thing"', '"other"', "test_double")}
+    mod, _ = build(tmp_path, monkeypatch, mutant)
+    for args in (["--named", "--quick"], ["--jobs", "4"], ["--named", "--jobs", "0"]):
+        with pytest.raises(SystemExit):
+            run(mod, monkeypatch, capsys, *args)
+
+
+def test_the_full_gate_may_take_45_minutes(tmp_path, monkeypatch):
+    import subprocess
+
+    mod = _harness()
+    seen = {}
+
+    def fake(cmd, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(cmd, 0, "check OK", "")
+
+    monkeypatch.setattr(mod.subprocess, "run", fake)
+    mod.run_gate(tmp_path, quick=False)
+    assert seen["timeout"] == 2700
+
+
+def test_a_temp_folder_that_will_not_go_does_not_end_the_run(
+    tmp_path, monkeypatch, capsys
+):
+    """A nightly run ended on "Directory not empty" while it was clearing up
+    after a mutant, and every mutant after it went unjudged."""
+    import errno
+    import os
+
+    import pytest
+
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {"01-name": ("pkg/thing.py", '"thing"', '"other"', "test_double")},
+    )
+    real = os.rmdir
+
+    def stubborn(path, *args, **kwargs):
+        if os.path.basename(os.fspath(path)) == "tree":
+            raise OSError(errno.ENOTEMPTY, "Directory not empty")
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "rmdir", stubborn)
+    try:
+        code, out = run(mod, monkeypatch, capsys, "--quick")
+    except OSError as err:
+        pytest.fail("the run ended while clearing up: %s" % err)
+    assert code == 0 and "1/1 killed" in out
+
+
+HARNESS = """
+
+QML = '''
+function test_inner() {}
+'''
+
+
+def test_wrapper():
+    assert thing.NAME == "thing"
+"""
+
+
+def test_a_function_inside_a_harness_is_not_waited_for_on_its_own(
+    tmp_path, monkeypatch, capsys
+):
+    """pytest reports the function that runs a QML harness, never the ones the
+    harness holds."""
+    both = "tests/test_thing.py::test_wrapper, in test_inner."
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-inner": ("pkg/thing.py", "SLEEP = 0", "SLEEP = 1", "test_inner"),
+            "02-both": ("pkg/thing.py", "SLEEP = 0", "SLEEP = 1", both),
+            "03-caught": ("pkg/thing.py", '"thing"', '"other"', both),
+        },
+        files={"tests/test_thing.py": TEST_THING + HARNESS},
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert verdicts(out) == {
+        "01-inner": "SURVIVED",
+        "02-both": "SURVIVED",
+        "03-caught": "killed",
+    }
+    assert "not the test it names" not in out
+    assert code == 1
+
+
+def test_a_skipped_test_is_seen_when_it_is_named_like_its_file(
+    tmp_path, monkeypatch, capsys
+):
+    skipped = """
+
+@pytest.mark.skipif(True, reason="needs ffmpeg")
+def test_thing():
+    assert thing.NAME == "thing"
+"""
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-name": (
+                "pkg/thing.py",
+                '"thing"',
+                '"other"',
+                "tests/test_thing.py::test_thing.",
+            )
+        },
+        files={"tests/test_thing.py": TEST_THING + skipped},
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert verdicts(out) == {"01-name": "NOT LOOKED AT"}
+    assert code == 0
+
+
+def test_a_test_file_that_does_not_parse_is_a_control_line(
+    tmp_path, monkeypatch, capsys
+):
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {"01-double": ("pkg/thing.py", "x * 2", "x * 3", "tests/test_thing.py")},
+        files={"tests/test_thing.py": "def test_broken(:\n"},
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert code == 2
+    assert "unmutated control INCOMPLETE  tests/test_thing.py" in out
+
+
+def _span(log, name, before=""):
+    """A test file that writes down when its run began and ended."""
+    return """import pathlib
+import time
+
+
+def test_span_%s():
+%s    log = pathlib.Path(%r)
+    with log.open("a") as out:
+        out.write("+%s\\n")
+    time.sleep(0.6)
+    with log.open("a") as out:
+        out.write("-%s\\n")
+""" % (name, before, str(log), name, name)
+
+
+def _beside(log, name):
+    """The runs that were going on while one of `name` was."""
+    going, met = [], []
+    for line in log.read_text().split():
+        sign, who = line[0], line[1:]
+        if sign == "-":
+            going.remove(who)
+            continue
+        if who == name:
+            met += going
+        elif name in going:
+            met.append(who)
+        going.append(who)
+    return met
+
+
+def _spans(tmp_path, monkeypatch, busy):
+    """Six survivors, two on each of three files; `busy` is the third file."""
+    log = tmp_path / "spans"
+    mutants = {
+        "%02d-%s" % (i, name): (
+            "pkg/thing.py",
+            "SLEEP = 0",
+            "SLEEP = %d" % i,
+            "tests/test_%s.py" % name,
+        )
+        for i, name in enumerate(("a", "a", "b", "b", "busy", "busy"), 1)
+    }
+    files = {
+        "tests/test_a.py": _span(log, "a"),
+        "tests/test_b.py": _span(log, "b"),
+        "tests/test_busy.py": busy(log),
+    }
+    mod, _ = build(tmp_path, monkeypatch, mutants, files=files)
+    return mod, log
+
+
+def test_a_listed_load_sensitive_file_never_shares_the_machine(
+    tmp_path, monkeypatch, capsys
+):
+    mod, log = _spans(tmp_path, monkeypatch, lambda log: _span(log, "busy"))
+    listed = frozenset({"tests/test_busy.py"})
+    monkeypatch.setattr(mod, "LOAD_SENSITIVE", listed, raising=False)
+    code, out = run(mod, monkeypatch, capsys, "--named", "--jobs", "4")
+    assert set(verdicts(out).values()) == {"SURVIVED"} and len(verdicts(out)) == 6
+    assert log.read_text().count("+busy") == 3
+    assert _beside(log, "busy") == []
+    assert code == 1
+
+
+def test_a_file_that_is_red_only_beside_others_is_run_on_its_own(
+    tmp_path, monkeypatch, capsys
+):
+    """One timing test lost to fifteen other runs, and no mutant was judged."""
+    once = (
+        "    flag = pathlib.Path(%r)\n"
+        "    if not flag.exists():\n"
+        "        flag.write_text('')\n"
+        "        raise AssertionError('a busy machine')\n"
+    ) % str(tmp_path / "seen")
+    mod, log = _spans(tmp_path, monkeypatch, lambda log: _span(log, "busy", once))
+    code, out = run(mod, monkeypatch, capsys, "--named", "--jobs", "4")
+    assert "load sensitive: tests/test_busy.py" in out
+    assert "unmutated control RED" not in out
+    assert set(verdicts(out).values()) == {"SURVIVED"} and len(verdicts(out)) == 6
+    # The first run failed before it wrote anything: these are the ones after.
+    assert log.read_text().count("+busy") == 3
+    assert _beside(log, "busy") == []
+    assert code == 1
+
+
+def test_a_red_file_ends_the_control_before_the_lint_pass(
+    tmp_path, monkeypatch, capsys
+):
+    ran = tmp_path / "gate-ran"
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-double": ("pkg/thing.py", "x * 2", "x * 3", "test_double"),
+            "02-lint": ("pkg/thing.py", '"thing"', '"x"', "The lint rule."),
+        },
+        files={
+            "scripts/dev.sh": "#!/bin/sh\ntouch '%s'\necho 'lint OK'\n" % ran,
+            "tests/test_thing.py": TEST_THING.replace("== 4", "== 5"),
+        },
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert code == 2 and verdicts(out) == {}
+    assert not ran.exists()
+
+
+def test_a_kill_by_a_test_it_does_not_name_is_looked_at_again(
+    tmp_path, monkeypatch, capsys
+):
+    """With -x a flaky test ahead of the named one reads as a kill."""
+    stray = """import os
+
+
+def test_stray():
+    flag = pathlib.Path(%r)
+    if os.environ.get("ONAIR_ACTIVE_MUTANT") and not flag.exists():
+        flag.write_text("")
+        raise AssertionError("a busy machine")
+
+
+def test_name():
+    assert thing.NAME == "thing"
+
+
+def test_double""" % str(tmp_path / "stray")
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-flake": ("pkg/thing.py", "SLEEP = 0", "SLEEP = 1", "test_double"),
+            "02-other": ("pkg/thing.py", '"thing"', '"other"', "test_double"),
+        },
+        files={"tests/test_thing.py": TEST_THING.replace("def test_double", stray)},
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named", "--jobs", "1")
+    assert verdicts(out) == {"01-flake": "SURVIVED", "02-other": "killed"}
+    assert out.count("running it again on its own") == 2
+    assert "tests/test_thing.py::test_name (not the test it names)" in out
+    assert code == 1
+
+
+def test_nothing_a_named_test_started_outlives_its_run(tmp_path, monkeypatch, capsys):
+    pid = tmp_path / "stray.pid"
+    leaves = """
+
+def test_leaves():
+    child = subprocess.Popen(["sleep", "60"])
+    pathlib.Path(%r).write_text(str(child.pid))
+""" % str(pid)
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {"01-double": ("pkg/thing.py", "x * 2", "x * 3", "test_double")},
+        files={"tests/test_thing.py": TEST_THING + leaves},
+    )
+    code, _ = run(mod, monkeypatch, capsys, "--named")
+    assert code == 0
+    assert gone(int(pid.read_text()))
+
+
+def test_the_header_and_the_control_are_out_before_the_mutants_run(
+    tmp_path, monkeypatch
+):
+    """A job killed at its time limit keeps only what it had already flushed."""
+
+    class Piped(io.StringIO):
+        sent = ""
+
+        def flush(self):
+            self.sent = self.getvalue()
+
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {"01-double": ("pkg/thing.py", "x * 2", "x * 3", "test_double")},
+    )
+    out, seen, real = Piped(), [], mod._run_file
+
+    def spy(*args, **kwargs):
+        seen.append(out.sent)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(mod, "_run_file", spy)
+    monkeypatch.setattr(sys, "argv", ["mutants.py", "--named"])
+    monkeypatch.setattr(sys, "stdout", out)
+    assert mod.main() == 0
+    assert "Running 1 mutant(s)" in seen[0]
+    assert "unmutated control: 1 test file(s) green" in seen[1]
+
+
+def test_a_file_named_as_a_whole_names_every_test_in_it(tmp_path, monkeypatch, capsys):
+    expect = "test_double, and tests/qml/tst_thing.qml."
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {"01-answer": ("pkg/thing.js", '"pass"', '"fail"', expect)},
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert verdicts(out) == {"01-answer": "killed"}
+    assert "tests/qml/tst_thing.qml::test_answer" in out
+    assert "not the test it names" not in out and "on its own" not in out
+    assert code == 0
+
+
+def test_a_red_tree_is_said_at_the_first_file_that_is_red_on_its_own(
+    tmp_path, monkeypatch, capsys
+):
+    """A broken branch must get its line before a job runs out of time."""
+    log = tmp_path / "runs"
+    red = """import pathlib
+
+
+def test_%s():
+    with pathlib.Path(%r).open("a") as out:
+        out.write("%s ")
+    raise AssertionError("broken")
+"""
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-a": ("pkg/thing.py", "x * 2", "x * 3", "tests/test_a.py"),
+            "02-b": ("pkg/thing.py", "x * 2", "x * 4", "tests/test_b.py"),
+        },
+        files={
+            "tests/test_a.py": red % ("a", str(log), "a"),
+            "tests/test_b.py": red % ("b", str(log), "b"),
+        },
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named", "--jobs", "2")
+    assert code == 2 and verdicts(out) == {}
+    assert out.count("red beside the others") == 2
+    assert out.count("unmutated control RED") == 1
+    assert sorted(log.read_text().split()) == ["a", "a", "b"]
+
+
+def test_every_listed_load_sensitive_file_exists():
+    """A renamed file would drop out of the list without a word."""
+    listed = getattr(_harness(), "LOAD_SENSITIVE", frozenset())
+    assert listed
+    assert [rel for rel in listed if not (ROOT / rel).is_file()] == []
+
+
+def test_a_mutant_that_names_a_gate_script_gets_the_lint_when_its_tests_pass(
+    tmp_path, monkeypatch, capsys
+):
+    """What qmllint alone can see has no test to name, only the script."""
+    backed = "The lint, scripts/dev.sh. tests/test_thing.py::test_double backs it."
+    skipped = """
+
+@pytest.mark.skipif(True, reason="needs yt-dlp")
+def test_name():
+    assert thing.NAME == "thing"
+"""
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-name": ("pkg/thing.py", '"thing"', '"other"', backed),
+            "02-sleep": ("pkg/thing.py", "SLEEP = 0", "SLEEP = 1", backed),
+            "03-skipped": ("pkg/thing.py", '"thing"', '"x"', "scripts/dev.sh, test_name"),
+            "04-double": ("pkg/thing.py", "x * 2", "x * 3", "test_double"),
+            "05-unseen": (
+                "pkg/thing.py",
+                "SLEEP = 0",
+                "SLEEP = 2",
+                "scripts/dev.sh, test_name",
+            ),
+        },
+        files={"tests/test_thing.py": TEST_THING + skipped},
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert verdicts(out) == {
+        "01-name": "killed",
+        "02-sleep": "SURVIVED",
+        "03-skipped": "killed",
+        "04-double": "killed",
+        "05-unseen": "NOT LOOKED AT",
+    }
+    # The lint pass has the machine to itself, after what runs side by side.
+    assert out.index("04-double") < out.index("01-name")
+    assert "test file(s) and dev.sh lint green" in out
+    assert code == 1
+
+
+def test_a_red_lint_stops_a_mutant_that_names_a_gate_script(
+    tmp_path, monkeypatch, capsys
+):
+    mod, _ = build(
+        tmp_path,
+        monkeypatch,
+        {
+            "01-name": (
+                "pkg/thing.py",
+                '"thing"',
+                '"other"',
+                "scripts/dev.sh, behind tests/test_thing.py::test_double.",
+            )
+        },
+        files={"scripts/dev.sh": "#!/bin/sh\necho 'lint FAILED'\nexit 1\n"},
+    )
+    code, out = run(mod, monkeypatch, capsys, "--named")
+    assert code == 2 and verdicts(out) == {}
+    assert "unmutated control RED" in out and "dev.sh lint" in out

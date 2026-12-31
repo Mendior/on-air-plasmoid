@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A resumed programme starts while the old recorder still has the pid files.
+
+history:
+  The old shell deleted the new recording's pid on its way out, and Stop
+  no longer reached it.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  [ \"$i\" -lt 50 ]
+
+replace:
+  [ \"$i\" -lt 0 ]
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_the_next_recording_waits_until_the_old_one_let_go.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Play misses a title that the step already put on screen.
+
+history:
+  The first sound need not change the header.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  else heard(text);
+
+replace:
+  else preview = "";
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end leaves a relay the engine is starting over.
+
+history:
+  The writer reached its end, the new tap answered after the last tick and the station came on.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  (timeshift.relay && timeshift.active && !timeshift.shifted && !root._tsPaused)) stopWithFade();
+
+replace:
+  false) stopWithFade();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_relay_started_over_at_the_timers_end_stays_silent). Line-neutral.

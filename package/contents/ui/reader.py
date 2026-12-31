@@ -7,6 +7,8 @@ Prints "<title>\t<stream_url>" when the stream's ICY title differs from the
 previous metadata (argv[2]). Prints "__NO_ICY__" when the stream can't or
 won't deliver usable metadata, so the plasmoid stops respawning us.
 """
+import html
+import html.entities
 import os
 import re
 import signal
@@ -318,6 +320,32 @@ def extract_field(raw_meta: bytes, key: bytes) -> str:
     return val.strip()
 
 
+# A reference written whole, semicolon and all. html.unescape on its own also
+# takes "&copy 2020" and "Rock &not Roll", which are names as they stand.
+_REFERENCE = re.compile(r"&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);")
+
+
+def unescaped(title: str) -> str:
+    """A name written the way a web page writes it, "Simon &amp; Garfunkel",
+    as plain text. One pass: "&amp;amp;" is left saying "&amp;"."""
+
+    def plain(found: re.Match[str]) -> str:
+        written, body = found[0], found[1]
+        if not body.startswith("#"):
+            # An unknown name stays. html.unescape would read "&notit;" as
+            # "&not" followed by "it;".
+            return html.entities.html5.get(body + ";", written)
+        code = int(body[2:], 16) if body[1] in "xX" else int(body[1:])
+        # html.unescape drops or replaces some control characters. Written as
+        # a reference they must come out like the bare character, so that the
+        # cleaning below treats both alike.
+        if code < 32 or code == 127:
+            return chr(code)
+        return html.unescape(written)
+
+    return _REFERENCE.sub(plain, title)
+
+
 def _icy_blocks(chunks: Iterable[bytes], interval: int, started: float) -> Iterator[bytes]:
     """Yield complete metadata blocks, including zero-length unchanged blocks."""
     buf = bytearray()
@@ -492,17 +520,27 @@ def _report(status: int, metaint: str, chunks: Iterable[bytes], started: float):
         blocks = _icy_blocks(chunks, icy_metaint, started)
         for count, raw_meta in enumerate(blocks, start=1):
             if b'StreamTitle=' in raw_meta:
-                stream_title = extract_field(raw_meta, b'StreamTitle=')
+                sent = extract_field(raw_meta, b'StreamTitle=')
+                stream_title = unescaped(sent)
                 stream_url = extract_field(raw_meta, b'StreamUrl=')
 
                 cleaned_title = _undoubled(stream_title.strip())
+                if cleaned_title == stream_title.strip():
+                    # A reference can stand for a mark, such as the curly quote
+                    # of "&rsquo;", that keeps the bytes of a name from reading
+                    # as UTF-8. Such a name is put right as it was sent. Never
+                    # both: a name already right can read as UTF-8 once more.
+                    cleaned_title = unescaped(_undoubled(sent)).strip()
                 if not cleaned_title:
                     # A new listener at KEXP gets its own preroll. Opening
                     # the connection afresh just gets that same ad again.
                     if extract_field(raw_meta, b'insertionType=') == "preroll":
                         intro = True
                         continue
-                    if re.search(rb"(?:^|;)\s*StreamTitle='\s*'(?:;|$)", raw_meta):
+                    # extract_field has trimmed bare blanks away, so a title
+                    # still holding some here wrote them as references.
+                    blanks = stream_title and not stream_title.encode().strip()
+                    if blanks or re.search(rb"(?:^|;)\s*StreamTitle='\s*'(?:;|$)", raw_meta):
                         print("__ICY_CLEAR__")
                     return
                 # Boom Radio UK says "Unknown" where others send an empty

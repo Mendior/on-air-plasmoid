@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A start time less than a day old counts as old enough.
+
+history:
+  An old write time alone cannot tell when another widget began its
+  recording. The folder name has to be a day old as well.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  var FOREIGN_AGE_MS = 86400000
+
+replace:
+  var FOREIGN_AGE_MS = 82800000
+
+expect:
+  Killed by tests/test_recovery_other_widgets.py::test_another_widgets_folder_younger_than_a_day_is_left.

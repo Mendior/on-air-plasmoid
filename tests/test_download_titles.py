@@ -95,9 +95,12 @@ def test_a_failed_download_says_why(tmp_path: Path) -> None:
     runner = os.environ.get("QMLTESTRUNNER", "/usr/lib/qt6/bin/qmltestrunner")
     if not os.access(runner, os.X_OK):
         pytest.skip(f"no Qt 6 qmltestrunner at {runner}")
-    main = (Path(__file__).resolve().parents[1] / "package/contents/ui/main.qml").read_text()
+    main = (
+        Path(__file__).resolve().parents[1] / "package/contents/ui/main.qml"
+    ).read_text()
     receive = re.search(
-        r'(?ms)^            if \(cmd.indexOf\(": DL_YTDLP;"\) === 0\) \{.*?^            }', main
+        r'(?ms)^            if \(cmd.indexOf\(": DL_YTDLP;"\) === 0\) \{.*?^            }',
+        main,
     )
     assert receive
     suite = tmp_path / "tst_failed.qml"
@@ -158,7 +161,10 @@ def test_the_search_answer_is_read_for_what_can_be_downloaded(tmp_path: Path) ->
     ui = Path(__file__).resolve().parents[1] / "package/contents/ui"
     (tmp_path / "ui").symlink_to(ui, target_is_directory=True)
     main = (ui / "main.qml").read_text()
-    receive = re.search(r'(?ms)^            if \(cmd.indexOf\(": DL_PICK;"\) === 0\) \{.*?^            }', main)
+    receive = re.search(
+        r'(?ms)^            if \(cmd.indexOf\(": DL_PICK;"\) === 0\) \{.*?^            }',
+        main,
+    )
     nothing = re.search(r"(?ms)^    function _nothingToDownload\(.*?^    }", main)
     assert receive and nothing
     suite = tmp_path / "tst_search.qml"
@@ -248,8 +254,14 @@ def test_a_title_with_nothing_to_look_for_gets_an_answer(tmp_path: Path) -> None
     ui = Path(__file__).resolve().parents[1] / "package/contents/ui"
     (tmp_path / "ui").symlink_to(ui, target_is_directory=True)
     main = (ui / "main.qml").read_text()
-    blocks = [re.search(rf"(?ms)^    function {name}\(.*?^    }}", main) for name in ("downloadTrack", "_startDownload", "_nothingToDownload")]
-    receive = re.search(r'(?ms)^            if \(cmd.indexOf\(": AI_CLEAN;"\) === 0\) \{.*?^            }', main)
+    blocks = [
+        re.search(rf"(?ms)^    function {name}\(.*?^    }}", main)
+        for name in ("downloadTrack", "_startDownload", "_nothingToDownload")
+    ]
+    receive = re.search(
+        r'(?ms)^            if \(cmd.indexOf\(": AI_CLEAN;"\) === 0\) \{.*?^            }',
+        main,
+    )
     assert all(blocks) and receive
     suite = tmp_path / "tst_empty.qml"
     suite.write_text(
@@ -297,7 +309,9 @@ TestCase {
         verify(!command.startsWith(": DL_PICK;"))
     }
 """
-        + "\n".join(b[0] for b in blocks if b).replace("Plasmoid.configuration.aiHelperEnabled", "enabledHelper")
+        + "\n".join(b[0] for b in blocks if b).replace(
+            "Plasmoid.configuration.aiHelperEnabled", "enabledHelper"
+        )
         + "\nfunction receive(cmd, stdout) {\n"
         + receive[0]
         + "\n}\n}\n"
@@ -314,14 +328,17 @@ TestCase {
 
 
 def test_the_button_does_not_look_for_a_station_slogan(tmp_path: Path) -> None:
-    """"Radio Caroline - www.radiocaroline.co.uk" is no song, and YouTube has a video for it all the same."""
+    """ "Radio Caroline - www.radiocaroline.co.uk" is no song, and YouTube has a video for it all the same."""
     runner = os.environ.get("QMLTESTRUNNER", "/usr/lib/qt6/bin/qmltestrunner")
     if not os.access(runner, os.X_OK):
         pytest.skip(f"no Qt 6 qmltestrunner at {runner}")
     ui = Path(__file__).resolve().parents[1] / "package/contents/ui"
     (tmp_path / "ui").symlink_to(ui, target_is_directory=True)
     main = (ui / "main.qml").read_text()
-    blocks = [re.search(rf"(?ms)^    function {name}\(.*?^    }}", main) for name in ("downloadCurrentTrack", "_currentTrackQuery")]
+    blocks = [
+        re.search(rf"(?ms)^    function {name}\(.*?^    }}", main)
+        for name in ("downloadCurrentTrack", "_currentTrackQuery")
+    ]
     assert all(blocks)
     suite = tmp_path / "tst_slogan.qml"
     suite.write_text(
@@ -361,7 +378,9 @@ TestCase {
         compare(asked, data.want)
     }
 """
-        + "\n".join(b[0] for b in blocks if b).replace("Plasmoid.title", "root.widgetTitle")
+        + "\n".join(b[0] for b in blocks if b).replace(
+            "Plasmoid.title", "root.widgetTitle"
+        )
         + "\n}\n"
     )
     result = subprocess.run(
@@ -382,7 +401,10 @@ def test_a_song_in_the_lists_is_looked_up_like_the_one_on_air(tmp_path: Path) ->
         pytest.skip(f"no Qt 6 qmltestrunner at {runner}")
     ui = Path(__file__).resolve().parents[1] / "package/contents/ui"
     (tmp_path / "ui").symlink_to(ui, target_is_directory=True)
-    button = re.search(r"(?ms)^ +id: histGet$.*?^ +onClicked: (.*?)^ +}$", (ui / "FullRepresentation.qml").read_text())
+    button = re.search(
+        r"(?ms)^ +id: histGet$.*?^ +onClicked: (.*?)^ +}$",
+        (ui / "FullRepresentation.qml").read_text(),
+    )
     assert button
     suite = tmp_path / "tst_lists.qml"
     suite.write_text(
@@ -404,6 +426,8 @@ TestCase {
             {tag: "a mix", artist: "Moloko", song: "Sing It Back (Boris Musical Mix)", want: "Moloko - Sing It Back (Boris Musical Mix)"},
             {tag: "nobody", artist: "", song: "Hey Paula", want: "Hey Paula"},
             {tag: "the station first", artist: "Kaaosradio 24h", song: "Fuji Kureta - Rope", want: "Fuji Kureta - Rope"},
+            {tag: "two acts", artist: "Queen / David Bowie", song: "Under Pressure (Rah Mix)",
+             want: "Queen / David Bowie - Under Pressure (Rah Mix)"},
         ]
     }
     function test_row(data) {
@@ -414,6 +438,94 @@ TestCase {
     function press() { BUTTON }
 }
 """.replace("BUTTON", button[1])
+    )
+    result = subprocess.run(
+        [runner, "-input", str(suite)],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_the_button_knows_the_mix_of_a_line_with_two_acts(tmp_path: Path) -> None:
+    """Two acts before the song are shown as one artist. The video names them its own way, and the mix still counts."""
+    runner = os.environ.get("QMLTESTRUNNER", "/usr/lib/qt6/bin/qmltestrunner")
+    if not os.access(runner, os.X_OK):
+        pytest.skip(f"no Qt 6 qmltestrunner at {runner}")
+    ui = Path(__file__).resolve().parents[1] / "package/contents/ui"
+    (tmp_path / "ui").symlink_to(ui, target_is_directory=True)
+    main = (ui / "main.qml").read_text()
+    names = ("downloadCurrentTrack", "_currentTrackQuery", "downloadTrack")
+    blocks = [
+        re.search(rf"(?ms)^    function {name}\(.*?^    }}", main) for name in names
+    ]
+    assert all(blocks)
+    suite = tmp_path / "tst_button.qml"
+    suite.write_text(
+        """
+import QtQuick
+import QtTest
+import "ui/SearchLogic.js" as SearchLogic
+import "ui/TrackLogic.js" as TrackLogic
+
+TestCase {
+    id: root
+    name: "Button"
+    property string trackArtist: ""
+    property string _lookupTitle: ""
+    property string title: "On Air"
+    property string currentStation: ""
+    property string widgetTitle: "On Air"
+    property bool downloading: false
+    property bool enabledHelper: false
+    property string query: ""
+    function _startDownload(value) { query = value }
+    function _nothingToDownload(raw) { query = "" }
+    function test_line_data() {
+        const mix = "Queen / David Bowie - Under Pressure (Rah Mix)"
+        const bare = "Calvin Harris / Dua Lipa - One Kiss Radio Edit"
+        return [
+            {tag: "the video joins them with &", line: mix, pick: 0,
+             found: [["Queen & David Bowie - Under Pressure (Rah Mix)", "Queen Official"]]},
+            {tag: "the video joins them with feat.", line: mix, pick: 0,
+             found: [["Queen feat. David Bowie - Under Pressure (Rah Mix)", "Queen Official"]]},
+            {tag: "a concert in brackets", line: "Elton John / Kiki Dee - Don't Go Breaking My Heart (Live Aid 1985)", pick: 0,
+             found: [["Elton John & Kiki Dee - Don't Go Breaking My Heart (Live Aid 1985)", "Live Aid"]]},
+            {tag: "only the plain recording", line: mix, pick: -1,
+             found: [["Queen & David Bowie - Under Pressure (Official Video)", "Queen Official"]]},
+            {tag: "a mix without brackets", line: bare, pick: 0,
+             found: [["Calvin Harris, Dua Lipa - One Kiss (Radio Edit)", "CalvinHarrisVEVO"]]},
+            {tag: "a mix without brackets, another song of the two", line: bare, pick: -1,
+             found: [["Calvin Harris & Dua Lipa - Potion (Radio Edit)", "CalvinHarrisVEVO"]]},
+            {tag: "a mix without brackets, only the plain recording", line: "Queen / David Bowie - Under Pressure Rah Mix", pick: -1,
+             found: [["Queen & David Bowie - Under Pressure (Official Video)", "Queen Official"]]},
+            {tag: "a concert behind the dash, only the studio take", line: "Michael Jackson / Billie Jean - Live", pick: -1,
+             found: [["Michael Jackson - Billie Jean (Official Video)", "Michael Jackson"]]},
+            {tag: "no mix, another song of the two comes first", line: "Calvin Harris / Dua Lipa - Potion", pick: 1,
+             found: [["Calvin Harris, Dua Lipa - One Kiss (Official Video)", "CalvinHarrisVEVO"], ["Potion", "Calvin Harris"]]},
+            {tag: "no mix, a video named for the song alone", line: "ЖЕНЯ ТРОФИМОВ / КОМНАТА КУЛЬТУРЫ - ПОЕЗДА", pick: 0,
+             found: [["Поезда", "Женя Трофимов - Topic"]]},
+            {tag: "nobody beside the act", line: "Various Artists / Adele - Hello", pick: 1,
+             found: [["Adele - Someone Like You", "AdeleVEVO"], ["Adele - Hello", "AdeleVEVO"]]},
+            {tag: "nobody, a concert behind the dash, no such concert", line: "Various Artists / Billie Jean - Live", pick: -1,
+             found: [["Michael Jackson - Billie Jean (Official Video)", "Michael Jackson"], ["Billie Eilish - Live", "Billie Eilish"]]},
+        ]
+    }
+    function test_line(data) {
+        // The header's reading of the line is what the button goes by.
+        const shown = TrackLogic.parseTrackString(TrackLogic.preCleanTrack(TrackLogic.tidyTitle(data.line), currentStation))
+        trackArtist = shown.artist; _lookupTitle = shown.title; downloading = false; query = ""
+        downloadCurrentTrack()
+        compare(SearchLogic.downloadPick(query, data.found.map(f => f[0]), data.found.map(f => f[1])), data.pick)
+    }
+"""
+        + "\n".join(b[0] for b in blocks if b)
+        .replace("Plasmoid.title", "root.widgetTitle")
+        .replace("Plasmoid.configuration.aiHelperEnabled", "enabledHelper")
+        + "\n}\n"
     )
     result = subprocess.run(
         [runner, "-input", str(suite)],

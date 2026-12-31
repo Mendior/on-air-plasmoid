@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The recorder accepts a step of a hundred seconds back.
+
+history:
+  A backward step longer than a second presses successive packets
+  onto the same instant.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  -1/TB
+
+replace:
+  -100/TB
+
+expect:
+  Killed by tests/test_hls_jump_limits.py::test_the_recorder_follows_only_small_steps_in_the_station_clock.

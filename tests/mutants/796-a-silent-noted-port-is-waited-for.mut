@@ -18,4 +18,5 @@ replace:
           reader.settimeout(None)
 
 expect:
-  Killed by tests/test_flac_shortcut.py::test_a_remembered_port_that_never_answers_costs_a_bounded_wait.
+  Killed by tests/test_flac_shortcut.py::test_a_remembered_port_that_never_answers_costs_a_bounded_wait
+  and test_silence_after_a_partial_header_uses_only_the_remaining_time.

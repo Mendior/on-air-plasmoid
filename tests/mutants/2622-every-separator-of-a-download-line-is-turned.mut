@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Every padded dash and slash of a download line is turned, not only the first.
+
+history:
+  Only the cut the header no longer makes is made here. With every separator
+  turned, "Queen / David Bowie - Under Pressure / Rah Mix" had no edition any
+  more, and a Dub Mix would do for it.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+      const track = downloadHalves(_downloadSource(query).replace(/\s+[-–—\/]\s+/, " - "));
+
+replace:
+      const track = downloadHalves(_downloadSource(query).replace(/\s+[-–—\/]\s+/g, " - "));
+
+expect:
+  Killed by tests/qml/tst_tracklogic.qml::test_download_title_parts_of_two_acts_before_the_song.
+  Line-neutral.

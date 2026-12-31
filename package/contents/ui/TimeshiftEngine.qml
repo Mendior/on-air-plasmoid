@@ -365,6 +365,7 @@ Item {
         // In place of the direct player: every new writer would be a break in the sound, and that player has none.
         forgets = isRelay === true && cfg.timeshiftEnabled !== true && StreamLogic.streamFormat(url, true) === "hls";
         var windowMin = forgets ? 12 * 60 : Math.max(5, Math.min(240, cfg.timeshiftWindowMin || 60));
+        keepMs = windowMin * 60000;
         var cmds = TimeshiftLogic.buildBufferCommands({
             url: url, cfgPath: cfgFilePath, outPath: looks ? filePath : bufPath, pidPath: pidPath,
             dirPath: dir, windowSec: windowMin * 60, guardPath: guardScriptPath,
@@ -620,6 +621,9 @@ Item {
         // station: it comes back, as a person's Live brings it. An audition
         // stays nobody's.
         if (shifted && app._previewUrl === "") app._orderGiven();
+        // The same return as Live's, so a parked recheck of the station's names waits for the new tap.
+        // The song may well go on, so no timer stands to take its name down.
+        if (shifted) { liveReturnAt = nowMs; sleeveGuard.stop(); }
         if (armRelay(streamUrl, stationName, nowMs)) directOwed = true;
         return true;
     }
@@ -932,7 +936,8 @@ Item {
     // once could never be caught back up to live again.
     // The header over a return to live — see TimeshiftLogic.sleeveKept.
     // Whoever hears a title from the broadcast calls liveTitleSeen(); a
-    // return nobody confirmed in time gives the header back empty.
+    // press of Live that nobody confirmed in time gives the header back
+    // empty. A buffer that ran out keeps the name until the next one.
     property double liveReturnAt: 0
     function sleeveKept(nowMs) {
         return TimeshiftLogic.sleeveKept(liveReturnAt, nowMs, app._wantsPlaying === true);
@@ -1009,6 +1014,7 @@ Item {
         // like the one tsPlayLive raises on the other road.
         if (relay) {
             if (app._previewUrl === "") app._orderGiven();
+            liveReturnAt = nowMs; sleeveGuard.stop();   // a return to live, or the station's parked recheck is lost
             if (armRelay(streamUrl, stationName, nowMs)) directOwed = true;   // the player is at its end here too
             return true;
         }
@@ -1022,10 +1028,15 @@ Item {
     // posMs is the single file's position; while the buffer slides it is
     // not read, the engine's own clock answers.
     function behindText(posMs, nowMs) {
-        if (slide) return SlideLogic.clockText(SlideLogic.behindMs(runMs + goneMs - liveLagMs, shifted ? placeMs : shiftPosMs));
+        return SlideLogic.clockText(behindMs(posMs, nowMs));
+    }
+
+    // A step can name its new place while the player still has the old list.
+    function behindMs(posMs, nowMs, stepMs) {
+        if (slide) return SlideLogic.behindMs(runMs + goneMs - liveLagMs, stepMs >= 0 ? stepMs : shifted ? placeMs : shiftPosMs);
         // A reset engine (bufStartMs 0) would read as an epoch of lag.
-        if (bufStartMs <= 0 || posMs < 0) return "0:00";
-        return SlideLogic.clockText(TimeshiftLogic.behindLiveMs(bufStartMs, nowMs, posMs));
+        if (bufStartMs <= 0 || posMs < 0) return 0;
+        return TimeshiftLogic.behindLiveMs(bufStartMs, nowMs, posMs);
     }
 
     // A pause pressed by a listener who is inside the sliding buffer.
@@ -1551,10 +1562,11 @@ Item {
             }
             at = _plan;
             tell = _wishIsResume && at.clamped === "old" && !_toldOld;
-            _endWish();
             listName = "play-" + _listN + ".m3u8";
             listLast = put.last;
+            // The old list can still be playing when the new place is announced.
             placeMs = at.startMs;
+            _endWish();
             _placeAt = nowMs;
             shiftPosMs = at.startMs;
             shifted = true;

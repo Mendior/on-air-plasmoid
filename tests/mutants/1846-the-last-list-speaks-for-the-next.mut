@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  History treats the new list as playing before it opens.
+
+history:
+  The old list can still be playing when the new place arrives.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  placeMs = at.startMs;
+              _endWish();
+
+replace:
+  _endWish();
+              placeMs = at.startMs;
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

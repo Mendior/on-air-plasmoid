@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Live shows a published song whose end has passed.
+
+history:
+  The last answer was fresh, and the end came after it.
+
+target:
+  package/contents/ui/NameTrailLogic.js
+
+find:
+  return listed && listed.until <= now ? "" : last.text;
+
+replace:
+  return last.text;
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

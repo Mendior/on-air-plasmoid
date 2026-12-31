@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Live puts the latest name straight into history.
+
+history:
+  The song had often ended by the press, and nobody had heard it.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  pollTimer.interval), true);
+
+replace:
+  pollTimer.interval), trail.app._tsPaused);
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Another widget's folder is taken though something in it was just written.
+
+history:
+  The start time in the name says when the recording began, not that anyone
+  has stopped writing it.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  && find \"$d\" -mindepth 1 -mmin -1440 2>&1) "
+
+replace:
+  ) "
+
+expect:
+  Killed by tests/test_recovery_other_widgets.py::test_another_widgets_folder_younger_than_a_day_is_left.

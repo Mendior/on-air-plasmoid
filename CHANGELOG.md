@@ -1,5 +1,88 @@
 # Changelog
 
+## 2026.48
+
+- **A crash of the panel** while a station plays, on Qt older than 6.11.2, is
+  fixed. The cause is a bug in Qt, and the widget set it off by asking for the
+  song title again and again. The same pattern is also gone from the other
+  lists the widget keeps while it runs: the check of stations in search
+  results, the cover and logo stores, reconnecting a saved station, the
+  retries of a scheduled recording, podcast marks and downloads, and the
+  speakers of the combined output. Thanks to ndrco for
+  [finding it and sending the fix](https://github.com/Mendior/on-air-plasmoid/pull/17).
+
+- **After a pause or a step back** with "Pause live radio" on, the header names
+  the song you are hearing. On most stations it used to keep the one that was
+  on when you pressed the button, until you went back to live. Step back from
+  an ABBA song into the end of a Queen song, and the header now says Queen.
+  The cover, the heart and the download button go by it too. The name goes
+  away when the station stops naming a song, for example during talk, and when
+  the song ends, if the station says when that is.
+
+- **Recently played** also lists the songs you hear behind live. On most
+  stations they used to be left out. The song list of a recording no longer
+  misses what goes on air while you are paused or behind live, as long as the
+  pause buffer has room. On HitMix the list has the songs you got to hear,
+  unless you are about half an hour or more behind live; songs you skipped by
+  going back to live, or that had not reached you when the recording stopped,
+  are still missing.
+
+- **A recording** no longer stops when the station you are recording is opened
+  again from another address, for example a better bitrate or a reconnect, or
+  when you press Play on it yourself after an outage. The song list goes on
+  too.
+
+- **When a station's clock jumps**, as it can at an ad break, a recording of an
+  HLS station keeps all of the sound at its right length. A jump ahead used to
+  leave a gap just as long, or nothing at all was recorded after it. After a
+  jump back, the file said it was shorter than it really was. A set length was
+  missed as well: a recording ended too early or ran on. A jump ahead of up to
+  ten seconds still leaves a gap, and an FFmpeg too old for this records as
+  before.
+
+- **After a power cut**, a recording the widget saves for you shows its real
+  length. Some used to say three hours, or whatever limit you had set, and
+  others no length at all. A FLAC recording cut off by a logout or a Plasma
+  restart now gets its length too, and after a power cut its broken last piece
+  is left out.
+
+- **If you took the widget off the panel** and added it again, a recording that
+  was cut off before that is saved too. It used to stay in a hidden folder for
+  good. The widget waits until nothing has been written to it for a day, and
+  saves it the next time it starts.
+
+- **The song list of a recording** no longer names the same song twice in a
+  row. That could happen when a station cleared the name for a moment, or sent
+  it again with a cover.
+
+- **Song names** read normally when a station writes them with web page codes.
+  `Simon &amp; Garfunkel` is now "Simon & Garfunkel" on screen, in the history
+  and in the YouTube search. Codes for accented letters are read as well. They
+  all used to stay in the name. When an apostrophe came as `&#39;`, as in
+  `Guns N&#39; Roses`, the download button turned down the right video too.
+  Ogg and HLS stations, and systems where Qt plays through GStreamer, are not
+  covered yet.
+
+- **Two artists joined by a slash** and named before the song are both shown as
+  the artist, and the title is just the song. For "Queen / David Bowie - Under
+  Pressure" the header used to name Queen as the artist and "David Bowie -
+  Under Pressure" as the song. The download button in Recently played and Liked
+  songs now searches for the song as well as the two names, except on rows that
+  were listed before the update.
+
+- **A song heard again** after an hour and a half shows up in Recently played,
+  even when its earlier play is still on the list. If ABBA's "Waterloo" was the
+  last song there yesterday and the first one you heard today, today's play
+  used to be left out.
+
+- **The sleep timer** no longer leaves the widget's volume turned down when a
+  song or an episode ends during its fade-out, or the sound is handed to a
+  device. The next turn of the wheel used to save that faded level. A file or
+  an episode that is still opening when the time is up now stays stopped too.
+  When a device and this computer play together, Stop and the timer now also
+  stop a stream that was still reconnecting here. A station or search result
+  still on its way when the time is up no longer starts afterwards.
+
 ## 2026.47
 
 - **Downloading a song again** no longer silences it. If the song was playing

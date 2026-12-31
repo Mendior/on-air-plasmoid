@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A writer that has stopped keeps opening the stream.
+
+history:
+  The player can carry on for the rest of the buffer.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  running: trail.delayed && trail.engine.writerUp &&
+
+replace:
+  running: trail.delayed &&
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

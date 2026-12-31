@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Live loses the song a parked step already showed.
+
+history:
+  After a long wait only the new answer can confirm that song.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  if (!delayed && text !== null) heard(text);
+
+replace:
+  if (false) heard(text);
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

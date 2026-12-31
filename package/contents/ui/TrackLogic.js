@@ -88,7 +88,7 @@ function downloadQuery(raw, cleaned) {
            ? cleaned : local;
 }
 
-const _NOBODY = ["unknown", "unknownartist", "various", "variousartists", "va", "na", "traditional", "trad"];
+var _NOBODY = ["unknown", "unknownartist", "various", "variousartists", "va", "na", "traditional", "trad"];
 
 // Who sings and what, for judging what a download search found. A station that
 // puts its own name before the artist ("Eska ROCK: Rezerwat") loses it here, and
@@ -105,8 +105,13 @@ function downloadHalves(query) {
 
 // Without an explicit edition the downloader keeps its usual title ranking.
 // Otherwise the artist, song and edition must each occur in the video title.
+// Two acts with a slash before the song are one artist to the header, and a
+// video's title joins them with "&" or "feat." as readily. Here the slash is
+// read as the dash it stands for: the first act is asked for by its own name
+// and what follows it as a line with dashes would be, which also asks for a
+// mix the station sent without brackets behind the two.
 function downloadTitleParts(query) {
-    const track = downloadHalves(query);
+    const track = downloadHalves(_downloadSource(query).replace(/\s+[-–—\/]\s+/, " - "));
     const editions = (track.title.match(/\([^)]*\)|\[[^\]]*\]/g) || []).filter(_downloadEdition);
     if (!editions.length) return [];
     return [track.artist, cleanQueryLocal(track.title)].map(photoArtist).concat(editions).filter(Boolean);
@@ -264,8 +269,8 @@ var _TAGLINE = /^(?:[^\s{}()\[\]]+\s+){0,4}(?:on\s+)?[a-z0-9-]+\.(?:com|net|org|
 
 // "Title by Artist" as "Artist - Title", or "" when the segment does not
 // read that way. The greedy first group splits at the last " by ", which
-// keeps "Walk On By by Dionne Warwick" whole, and a padded slash already
-// separates artist from title for parseTrackString, so that line is left be.
+// keeps "Walk On By by Dionne Warwick" whole. A segment with a padded slash
+// is not rewritten: the slash may already stand between artist and title.
 function _byArtist(seg) {
     if (/\s+[-–—\/]\s+/.test(seg)) return "";
     var m = seg.match(/^(.+) by (.+)$/i);
@@ -276,13 +281,15 @@ function _byArtist(seg) {
 }
 
 // Stations separate artist and title with more than the ASCII " - ":
-// en-dash, em-dash and slash (all space-padded) are just as common.
+// en-dash, em-dash and slash (all space-padded) are just as common. A slash
+// splits only a line with no padded dash, or "Queen / David Bowie - Under
+// Pressure" loses half its artist.
 // Only the FIRST separator splits — the rest belongs to the title.
 // The surrounding spaces are required: a bare "-" would break
 // hyphenated names like "Jay-Z".
 function parseTrackString(s) {
     if (!s) return { artist: "", title: "" };
-    var m = s.match(/\s+[-–—\/]\s+/);
+    var m = s.match(/\s+[-–—]\s+/) || s.match(/\s+\/\s+/);
     if (m) {
         return { artist: s.substring(0, m.index).trim(),
                  title: s.substring(m.index + m[0].length).trim() };
@@ -343,9 +350,15 @@ function _bare(s) {
 // record inside that; a slogan comes back every few minutes at the most.
 var HISTORY_LOOKBACK = 10;
 
+// A row this old is another listening, not the same play come round again:
+// without the limit yesterday's song kept today's out of the list.
+var HISTORY_REPEAT_MS = 90 * 60 * 1000;
+
 // Whether a parsed title earns a row in the listening history. rows is the
-// history newest first, anything with count and get(i) (the ListModel).
-function historyTakes(rows, artist, title, station) {
+// history newest first, anything with count and get(i) (the ListModel); now is
+// the clock in ms. A row's ts is 0 when nobody knows when it was heard, and
+// such a row, like one dated ahead of the clock, still counts.
+function historyTakes(rows, artist, title, station, now) {
     if (!title || stationFiller(artist, title)) return false;
     if (stationTalk((artist ? artist + " " : "") + title, station)) return false;
     var a = _bare(artist), t = _bare(title);
@@ -358,7 +371,8 @@ function historyTakes(rows, artist, title, station) {
         // do, and the first row from somewhere else ends the look: back on
         // a station after a stop elsewhere, its song is being heard again.
         if (i > 0 && !here) break;
-        if (_bare(r.artist) === a && _bare(r.trackName) === t) return false;
+        var past = r.ts > 0 && now - r.ts >= HISTORY_REPEAT_MS;
+        if (!past && _bare(r.artist) === a && _bare(r.trackName) === t) return false;
         if (!here) break;
     }
     return true;

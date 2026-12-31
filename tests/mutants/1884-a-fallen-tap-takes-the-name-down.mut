@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A buffer played out on the tap starts a timer that empties the header.
+
+history:
+  Nobody pressed Live and the same song went on, with no new name due in time.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  if (shifted) { liveReturnAt = nowMs; sleeveGuard.stop(); }
+
+replace:
+  if (shifted) { liveReturnAt = nowMs; sleeveGuard.restart(); }
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

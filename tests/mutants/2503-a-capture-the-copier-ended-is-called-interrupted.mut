@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A capture the copier ended at its limit is told as interrupted.
+
+history:
+  The reader is still sending then, and the write it loses gives the pipeline
+  a failing status. The whole programme is in the file, and the schedule
+  would have started it again.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  recOk = recOk || (recDone && !recOverran && !recTooSmall && recOut.indexOf("__REC_FULL__") !== -1);
+
+replace:
+  recOk = recOk;
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_capture_the_copier_ended_at_its_limit_is_saved.

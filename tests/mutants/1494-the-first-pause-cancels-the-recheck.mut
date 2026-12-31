@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A pause cancels the station's second chance.
+
+history:
+  After a quiet start the first song can arrive minutes later.
+
+target:
+  package/contents/ui/NamePoll.qml
+
+find:
+  names.recheckFor = noIcyRecheck.running ? names.app._noIcySource : "";
+
+replace:
+  names.recheckFor = "";
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

@@ -283,6 +283,100 @@ TestCase {
         e.destroy();
     }
 
+    // ── What the engine keeps about an occurrence ─────────────────────────
+    // Four books filed under address@time. An occurrence that moves or is
+    // done takes its own lines out, and every other entry keeps its own.
+    function _books(e, own, other) {
+        var count = {}, after = {}, empty = {}, said = {};
+        count[own] = 2; count[other] = 3;
+        after[own] = Date.now() - 1000; after[other] = Date.now() + 60000;
+        empty[own] = true; empty[other] = false;
+        said[own] = true; said[other] = true;
+        e._recRetryCount = count; e._recRetryAfter = after;
+        e._recDoorEmpty = empty; e._recSchedNotified = said;
+    }
+    function _bookKeys(e) {
+        return [e._recRetryCount, e._recRetryAfter, e._recDoorEmpty, e._recSchedNotified].map(
+            function(book) { return Object.keys(book).sort(); });
+    }
+
+    function test_a_moved_occurrence_takes_only_its_own_lines_along() {
+        var e = makeEngine();
+        e.addRecSchedule("Rock FM", "https://old.example/live", 7, 30, 60, "daily", 0);
+        e.addRecSchedule("Other", "https://other.example/live", 8, 0, 60, "daily", 0);
+        var was = e._recSchedKey(e.recSchedules[0]);
+        var other = e._recSchedKey(e.recSchedules[1]);
+        _books(e, was, other);
+        verify(e.retargetStation("https://old.example/live", "https://new.example/live"));
+        var key = e._recSchedKey(e.recSchedules[0]);
+        // The word already said goes with the entry; the backoff does not.
+        compare(_bookKeys(e), [[other], [other], [other], [key, other].sort()]);
+        compare(e._recRetryCount[other], 3);
+        compare(e._recSchedNotified[key], true);
+        e.destroy();
+    }
+
+    function test_a_missed_occurrence_takes_only_its_own_lines_out() {
+        var e = makeEngine();
+        e.app._schedApplyTzChange = function(now) {};   // shared, lives in main
+        e.addRecSchedule("Radio", "https://s.example/stream", 7, 30, 60, "once", 0);
+        e.addRecSchedule("Later", "https://later.example/live", 8, 0, 60, "once", 0);
+        var rl = e.recSchedules.slice();
+        rl[0].nextRun = Date.now() - 2 * 3600000;       // its window closed an hour ago
+        rl[1].nextRun = Date.now() + 3600000;
+        e.recSchedules = rl;
+        var gone = e._recSchedKey(e.recSchedules[0]);
+        var other = e._recSchedKey(e.recSchedules[1]);
+        _books(e, gone, other);
+        tc.notified = [];
+        e._recScheduleTick();
+        compare(tc.notified, ["Scheduled recording missed"]);
+        compare(e.recSchedules.length, 1);
+        compare(_bookKeys(e), [[other], [other], [other], [other]]);
+        compare(e._recRetryCount[other], 3);
+        e.destroy();
+    }
+
+    function test_an_interrupted_capture_forgets_only_its_own_failures() {
+        var e = _dueEntry("https://s.example/stream");
+        e._recScheduleTick();
+        var key = e._recActiveSchedKey, other = "https://other.example/live@1";
+        _books(e, key, other);
+        verify(_urlAck(e, "__REC_URL_OK__"));
+        e.recElapsedSec = 600;          // ten minutes of the hour, then it broke off
+        verify(e.handleExec(": REC_START;", "__REC_DONE__ rc=1 bytes=9600000 secs=600", "", 0));
+        compare(e.recSchedules.length, 1, "the rest of the window was given up");
+        compare(Object.keys(e._recRetryCount), [other]);
+        compare(Object.keys(e._recRetryAfter), [other]);
+        compare(e._recRetryCount[other], 3);
+        e.destroy();
+    }
+
+    function test_a_finished_occurrence_leaves_the_others_lines_data() {
+        return [
+            { tag: "saved", elapsed: 3600, answer: "__REC_DONE__ rc=0 bytes=99999999" },
+            { tag: "no ffmpeg", elapsed: 1, answer: "__NO_FFMPEG__" },
+            { tag: "stopped by hand before it began", answer: "" }
+        ];
+    }
+
+    function test_a_finished_occurrence_leaves_the_others_lines(data) {
+        var e = _dueEntry("https://s.example/stream");
+        e._recScheduleTick();
+        var key = e._recActiveSchedKey, other = "https://other.example/live@1";
+        _books(e, key, other);
+        if (data.answer === "") {
+            e.recStop();                // the address write is still out
+        } else {
+            verify(_urlAck(e, "__REC_URL_OK__"));
+            e.recElapsedSec = data.elapsed;
+            verify(e.handleExec(": REC_START;", data.answer, "", 0));
+        }
+        compare(e.recSchedules.length, 0);
+        compare(_bookKeys(e), [[other], [other], [other], [other]]);
+        e.destroy();
+    }
+
     function test_a_waiting_notice_is_not_repeated_after_the_move() {
         var e = makeEngine();
         e.app._schedApplyTzChange = function(now) {};
@@ -313,6 +407,83 @@ TestCase {
         compare(tc.execLog.length, 1);
         verify(_lastExec().indexOf(": REC_TRACK;") === 0);
         verify(_lastExec().indexOf("Song") !== -1);
+        e.destroy();
+    }
+
+    function test_the_song_list_goes_on_when_the_station_plays_from_another_address() {
+        var home = "https://s.example/listen", better = "https://s.example/320"
+        var e = makeEngine({}, { _currentOrigUrl: home })
+        e.recStartCurrent()
+        _urlAck(e, "__REC_URL_OK__")
+        verify(e.recordsStation(better, home), "the station at another address")
+        verify(!e.recordsStation(better, "https://other.example/listen"), "another station")
+        tc.execLog = []
+        e.noteTrack(better, "Meadows", "Willow")
+        compare(tc.execLog.length, 1)
+        verify(_lastExec().indexOf(": REC_TRACK;") === 0)
+        e.destroy()
+    }
+
+    // The list road and the second go in another container keep the address
+    // the station is known by.
+    function test_a_station_recorded_off_its_list_is_known_by_the_list() {
+        var list = "https://s.example/live.m3u"
+        var e = makeEngine()
+        e.app._unwrapPlaylist = function(url, reply) { reply("https://s.example/stream", "") }
+        e._recOpen("Radio", list, 3600, false, "")
+        _urlAck(e, "__REC_URL_OK__")
+        verify(e.recordsStation("https://s.example/320", list))
+        e.destroy()
+    }
+
+    function test_a_second_go_in_another_container_keeps_the_station() {
+        var home = "https://s.example/listen"
+        var e = makeEngine()
+        e._recStart("Radio", "https://s.example/stream.mp3", 3600, false, home)
+        _urlAck(e, "__REC_URL_OK__")
+        verify(_refused(e))
+        verify(_urlAck(e, "__REC_URL_OK__"))
+        verify(e._recPart.endsWith("/audio.mka"), "no second go: " + e._recPart)
+        verify(e.recordsStation("https://s.example/320", home))
+        e.destroy()
+    }
+
+    function test_a_move_takes_the_home_of_the_instant_recording_data() {
+        var old = "https://old.example/live", moved = "https://new.example/live"
+        var better = "https://old.example/320"
+        return [{tag: "the recorded station", scheduled: false, url: old, from: old, home: moved},
+                {tag: "recorded off a better mount", scheduled: false, url: better, from: old, home: moved},
+                {tag: "the recorded address is not the home", scheduled: false, url: better, from: better, home: old},
+                {tag: "another station", scheduled: false, url: old, from: "https://else.example/x", home: old},
+                {tag: "a scheduled recording", scheduled: true, url: old, from: old, home: old}]
+    }
+    function test_a_move_takes_the_home_of_the_instant_recording(row) {
+        var e = makeEngine()
+        e._recStart("Radio", row.url, 3600, row.scheduled, "https://old.example/live")
+        _urlAck(e, "__REC_URL_OK__")
+        e.moveHome(row.from, "https://new.example/live")
+        compare(e._recAsked.home, row.home)
+        e.destroy()
+    }
+
+    function test_live_can_repeat_the_last_name_in_the_recording() {
+        var e = makeEngine();
+        var url = "https://s.example/stream";
+        e._recStart("Radio", url, 3600, false);
+        tc.execLog = [];
+        e.noteTrack(url, "Meadows", "Willow");
+        e.noteTrack(url, "Meadows", "Birch");
+        e.noteTrack(url, "Meadows", "Birch");
+        compare(tc.execLog.length, 2);
+        verify(_lastExec().includes("Meadows - Birch"));
+        e.noteTrack(url, "Rivers", "Birch");
+        e.noteTrack(url, "Meadows", "Birch");
+        compare(tc.execLog.length, 4);
+        e.recording = false;
+        e._recStart("Radio", url, 3600, false);
+        tc.execLog = [];
+        e.noteTrack(url, "Meadows", "Birch");
+        compare(tc.execLog.length, 1, "The next recording starts its own list");
         e.destroy();
     }
 
@@ -417,6 +588,97 @@ TestCase {
         e.destroy();
     }
 
+    // The machine is awake from one second of the recording to another.
+    function _awake(e, t, fromSec, toSec) {
+        for (var sec = fromSec + 30; sec < toSec; sec += 30) _bothClocks(e, t + sec * 1000);
+        _bothClocks(e, t + toSec * 1000);
+    }
+
+    // Writes one row for a song heard `lag` seconds behind live.
+    function _rowFor(e, title, lag) {
+        tc.execLog = [];
+        e.noteTrack(e._recUrl, "Meadows", title, lag);
+        return tc.execLog.length ? _lastExec() : "";
+    }
+
+    // A sleep is taken off a row only if the song went on air after it.
+    function test_a_song_that_aired_before_a_sleep_keeps_its_place() {
+        var e = makeEngine();
+        var t = _onDisk(e);
+        _awake(e, t, 0, 1500);
+        _bothClocks(e, t + 2100000);        // ten minutes asleep
+        _awake(e, t, 2100, 2200);
+        var row = _rowFor(e, "Birch", 900);     // on air at 21:40
+        verify(row.indexOf("[21:40] Meadows - Birch") !== -1, row);
+        e.destroy();
+    }
+
+    function test_a_sleep_longer_than_the_delay_before_it_loses_no_row() {
+        var e = makeEngine();
+        var t = _onDisk(e);
+        _awake(e, t, 0, 1500);
+        _bothClocks(e, t + 3300000);        // half an hour asleep
+        _awake(e, t, 3300, 3400);
+        var row = _rowFor(e, "Birch", 2100);
+        verify(row.indexOf("[21:40] Meadows - Birch") !== -1, row);
+        e.destroy();
+    }
+
+    function test_a_sleep_before_the_song_aired_is_still_taken_off() {
+        var e = makeEngine();
+        var t = _onDisk(e);
+        _awake(e, t, 0, 100);
+        _bothClocks(e, t + 700000);         // ten minutes asleep
+        _awake(e, t, 700, 800);
+        var row = _rowFor(e, "Birch", 10);
+        verify(row.indexOf("[3:10] Meadows - Birch") !== -1, row);
+        e.destroy();
+    }
+
+    function test_only_the_sleeps_before_a_song_move_its_row() {
+        var e = makeEngine();
+        var t = _onDisk(e);
+        _awake(e, t, 0, 100);
+        _bothClocks(e, t + 400000);         // five minutes asleep
+        _awake(e, t, 400, 500);
+        _bothClocks(e, t + 1100000);        // and ten more later
+        _awake(e, t, 1100, 1200);
+        var row = _rowFor(e, "Birch", 750);     // on air between the two
+        verify(row.indexOf("[2:30] Meadows - Birch") !== -1, row);
+        e.destroy();
+    }
+
+    // Nothing was caught during a sleep, so a time inside one is the place the
+    // file breaks off.
+    function test_a_song_timed_inside_a_sleep_is_at_the_break() {
+        var e = makeEngine();
+        var t = _onDisk(e);
+        _awake(e, t, 0, 100);
+        _bothClocks(e, t + 700000);
+        _awake(e, t, 700, 800);
+        var lags = [700, 500, 100, 99];
+        var places = ["1:40", "1:40", "1:40", "1:41"];
+        for (var i = 0; i < lags.length; i++) {
+            var row = _rowFor(e, "Birch " + i, lags[i]);
+            verify(row.indexOf("[" + places[i] + "] Meadows - Birch " + i) !== -1, row);
+        }
+        e.destroy();
+    }
+
+    function test_the_next_recording_starts_with_no_sleep_on_it() {
+        var e = makeEngine();
+        var t = _onDisk(e);
+        _awake(e, t, 0, 100);
+        _bothClocks(e, t + 700000);
+        e.recStop();
+        verify(e.handleExec(": REC_START;", "__REC_DONE__ rc=255 bytes=9999999", "", 0));
+        t = _onDisk(e);
+        _awake(e, t, 0, 800);
+        var row = _rowFor(e, "Birch", 10);
+        verify(row.indexOf("[13:10] Meadows - Birch") !== -1, row);
+        e.destroy();
+    }
+
     function test_sleeping_past_the_end_does_not_make_a_capture_whole() {
         var e = makeEngine();
         var t = _onDisk(e);
@@ -491,6 +753,52 @@ TestCase {
         verify(e.handleExec(": REC_START;", "__REC_DONE__ rc=255 bytes=9999999", "", 0));
         compare(tc.notified[0], "Recording saved ✓ (1:05)");
         verify(!e.recOnDisk);
+        e.destroy();
+    }
+
+    function _oneMinuteFifteen() {
+        var e = makeEngine();
+        _captureRunning(e);
+        e._recProbe();
+        e.handleExec(_probeCmd(), "__REC_ON_DISK__\n", "", 0);
+        e.recCapturedSec = 75;
+        tc.execLog = [];
+        return e;
+    }
+
+    // A listener behind live hears a song later than the file got it.
+    function test_a_listeners_delay_is_taken_off_the_row() {
+        var e = _oneMinuteFifteen();
+        e.noteTrack(e._recUrl, "Meadows", "Birch", 10);
+        verify(_lastExec().indexOf("[1:05] Meadows - Birch") !== -1, _lastExec());
+        e.noteTrack(e._recUrl, "Meadows", "Willow", 75);
+        verify(_lastExec().indexOf("[0:00] Meadows - Willow") !== -1, _lastExec());
+        e.destroy();
+    }
+
+    // The song was on air before the file began. It may still get its row.
+    function test_a_song_older_than_the_recording_is_left_for_later() {
+        var e = _oneMinuteFifteen();
+        e.noteTrack(e._recUrl, "Meadows", "Rowan", 76);
+        e.noteTrack(e._recUrl, "Meadows", "Rowan", 90);
+        compare(tc.execLog.length, 0);
+        e.noteTrack(e._recUrl, "Meadows", "Rowan", 10);
+        compare(tc.execLog.length, 1);
+        verify(_lastExec().indexOf("[1:05] Meadows - Rowan") !== -1, _lastExec());
+        e.destroy();
+    }
+
+    function test_a_delay_that_is_no_delay_leaves_the_time_alone_data() {
+        return [{tag: "none"}, {tag: "zero", lag: 0}, {tag: "not a number", lag: NaN},
+                {tag: "negative", lag: -5}, {tag: "text", lag: "10"},
+                {tag: "endless", lag: Infinity}];
+    }
+    function test_a_delay_that_is_no_delay_leaves_the_time_alone(data) {
+        var e = _oneMinuteFifteen();
+        if (data.lag === undefined) e.noteTrack(e._recUrl, "Meadows", "Birch");
+        else e.noteTrack(e._recUrl, "Meadows", "Birch", data.lag);
+        compare(tc.execLog.length, 1);
+        verify(_lastExec().indexOf("[1:15] Meadows - Birch") !== -1, _lastExec());
         e.destroy();
     }
 
@@ -786,7 +1094,7 @@ TestCase {
         // And the one a crashed panel left goes at the next start.
         tc.execLog = [];
         e.start();
-        verify(_lastExec().indexOf("rm -f '/run/user/1000/arp-rec-42.pid' '/run/user/1000/arp-rec-stop-42'; true") !== -1,
+        verify(_lastExec().indexOf("rm -f '/run/user/1000/arp-rec-42.pid' '/run/user/1000/arp-rec-stop-42';") !== -1,
                _lastExec());
         e.destroy();
     }
@@ -960,7 +1268,7 @@ TestCase {
         e._recLastMs = first + 3600000;       // the clock stood there then
         e._recStart("Beta FM", "https://b.example/stream", 3600, false);
         compare(_startedMs(e._recToken), first + 3600001);
-        verify(_urlWrites()[1].indexOf(RecLogic.olderFilesLine("'/run/user/1000/arp-rec-url-42-'", first + 3600001)) !== -1);
+        verify(_urlWrites()[1].indexOf(RecLogic.olderFilesLine("'/run/user/1000/arp-rec-url-42-'", first + 3600001, e._recBornMs)) !== -1);
         // And none is older than the session it belongs to.
         var late = makeEngine();
         late._recBornMs = Date.now() + 3600000;
@@ -972,12 +1280,12 @@ TestCase {
     function test_a_write_takes_older_recordings_files_and_no_newer_one() {
         // A file can be left when a write lands after its own cleanup, or
         // when a capture shell is killed outright. The next recording's
-        // write takes every file older than itself, and being older is read
+        // write takes older files from this session. Age is read
         // from the name, so the same line run late takes nothing newer.
         var e = makeEngine();
         e._recStart("Radio", "https://s.example/stream", 3600, false);
         var w = _urlWrites()[0];
-        var takes = RecLogic.olderFilesLine("'/run/user/1000/arp-rec-url-42-'", _startedMs(e._recToken));
+        var takes = RecLogic.olderFilesLine("'/run/user/1000/arp-rec-url-42-'", _startedMs(e._recToken), e._recBornMs);
         verify(takes !== "");
         var at = w.indexOf("; umask 077; " + takes + "printf '%s' ");
         verify(at !== -1, w);
@@ -989,22 +1297,49 @@ TestCase {
         var e = makeEngine();
         verify(e._recBornMs >= before && e._recBornMs <= Date.now());
         e.start();
-        var takes = RecLogic.olderFilesLine("'/run/user/1000/arp-rec-url-42-'", e._recBornMs);
+        var takes = RecLogic.olderFilesLine("'/run/user/1000/arp-rec-url-42-'", e._recBornMs, 0,
+                                            "/home/x/Music/OnAir/.onair-42-");
         verify(takes !== "");
         // The pid and the mark go first: what follows may wait for a writer
         // to end, and a recording started meanwhile has files of its own.
-        var cleared = _lastExec().indexOf("fi; rm -f '/run/user/1000/arp-rec-42.pid' '/run/user/1000/arp-rec-stop-42'; true; ");
+        var clean = _lastExec();
+        var gone = clean.indexOf("; rm -f '/run/user/1000/arp-rec-42.pid' '/run/user/1000/arp-rec-stop-42'; if ");
+        verify(gone !== -1 && gone < clean.indexOf("sleep 0.1"), clean);
+        verify(e.handleExec(clean, "", "", 0));
         // What was left unfinished is saved next, while its track list is
         // still there.
-        var recovery = RecLogic.recoverLine("/home/x/Music/OnAir", "/run/user/1000/arp-rec-url-42", "42", e._recBornMs);
+        var recovery = RecLogic.recoverLine("/home/x/Music/OnAir", "/run/user/1000/arp-rec-url-42", "42", e._recBornMs,
+                                            e._recFinisher);
         verify(recovery !== "");
+        verify(clean.indexOf(recovery) === -1);
         var saved = _lastExec().indexOf(recovery);
         // Files of several old recordings, and the one name older versions used.
         var swept = _lastExec().indexOf(takes + "rm -f '/run/user/1000/arp-rec-url-42'; true");
-        verify(cleared !== -1 && saved > cleared && swept > saved, _lastExec());
+        verify(saved !== -1 && swept > saved, _lastExec());
         // Nothing this session writes is older than the session.
         e._recStart("Radio", "https://s.example/stream", 3600, false);
         verify(_startedMs(e._recToken) >= e._recBornMs);
+        e.destroy();
+    }
+
+    function test_a_due_programme_resumes_while_recovery_is_still_out() {
+        var e = makeEngine({}, { _schedApplyTzChange: function(now) {} });
+        e.addRecSchedule("Radio", "https://s.example/stream", 7, 30, 60, "once", 0);
+        var rl = e.recSchedules.slice();
+        rl[0].nextRun = Date.now() - 60000;
+        e.recSchedules = rl;
+        e.start();
+        compare(tc.execLog.length, 1);
+        verify(_lastExec().indexOf(": REC_CLEAN;") === 0);
+        verify(e.handleExec(_lastExec(), "", "", 0));
+        var recovery = _lastExec();
+        verify(recovery.indexOf(": REC_RECOVER;") === 0);
+        tryVerify(function() { return _urlWrites().length === 1; }, 1000);
+        verify(_urlAck(e, "__REC_URL_OK__"));
+        compare(_captures().length, 1);
+        verify(e._recScheduled && e._recDurationSec <= 3540 && e._recDurationSec > 3535);
+        verify(e.handleExec(recovery, "", "", 0));
+        verify(e.recording);
         e.destroy();
     }
 
@@ -1085,6 +1420,7 @@ TestCase {
         verify(_captures()[0].indexOf("cln() { rm -f " + file + " ") !== -1);
         tc.execLog = [];
         e.start();
+        verify(e.handleExec(_lastExec(), "", "", 0));
         verify(_lastExec().indexOf("for f in '/run/o'\\''neil x/arp-rec-url-42-'*; do ") !== -1, _lastExec());
         verify(_lastExec().indexOf("rm -f '/run/o'\\''neil x/arp-rec-url-42'; ") !== -1);
         e.destroy();
@@ -1511,6 +1847,22 @@ TestCase {
         e._recScheduleTick();
         compare(tc.notified, ["Recording interrupted (10:00 captured)", "Scheduled recording missed"]);
         compare(e.recSchedules.length, 0);
+        e.destroy();
+    }
+
+    function test_a_capture_the_copier_ended_at_its_limit_is_saved_data() {
+        // The reader's cut write leaves a status, and after a jump in the
+        // station's clock the copier is what ends the capture.
+        return [{ tag: "marked", answer: "__REC_FULL__\n__REC_DONE__ rc=224 bytes=9999999 secs=61",
+                  said: "Recording saved ✓ (1:01)" },
+                { tag: "a failed write of its own", answer: "__REC_DONE__ rc=224 bytes=9999999 secs=61",
+                  said: "Recording interrupted (1:01 captured)" }];
+    }
+
+    function test_a_capture_the_copier_ended_at_its_limit_is_saved(data) {
+        var e = _ranOut(60, 62, 60);
+        verify(e.handleExec(": REC_START;", data.answer, "", 0));
+        compare(tc.notified, [data.said]);
         e.destroy();
     }
 

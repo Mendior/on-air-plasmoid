@@ -27,6 +27,7 @@
     "TS_END": "signals the segment writer behind a pause a window old; its own answer says nothing, the writer's end comes by TS_RUN",
     "PW_HEARING": "ack lifts the deaf shelf and rearms the sweep when the SBC-XQ seat was taken; a failed or absent seat only logs — the exit code carries nothing the HEARING line does not",
     "REC_PROBE": "file watch for the REC counter; it only reads, and a no, a failed shell or an older recording's answer is dropped until the next tick asks again",
+    "REC_RECOVER": "the schedule can resume as soon as the old recorder stops. A file still in its hidden folder gets another chance at the next start",
     "REC_FINISH": "joins a finished FLAC recording into one stream; the helper replaces the file only when the copy decodes to the same audio, so whatever it answers the file is whole, and the ack only logs why one was left as it was"
   },
   "fired_no_handler": {

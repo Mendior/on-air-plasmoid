@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The first name after sleep is dated an hour past its audio.
+
+history:
+  The file got no longer while the computer slept.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  now - engine.bufStartMs - sleptMs;
+
+replace:
+  now - engine.bufStartMs;
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

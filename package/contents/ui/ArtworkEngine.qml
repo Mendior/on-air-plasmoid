@@ -8,6 +8,7 @@ import QtQuick
 
 import "SearchLogic.js" as SearchLogic
 import "RetryLogic.js" as RetryLogic
+import "TableLogic.js" as TableLogic
 import "TrackLogic.js" as TrackLogic
 
 // ── The artwork engine ───────────────────────────────────────────────────────
@@ -201,7 +202,7 @@ Item {
             if (_artCache[cacheKey] === undefined) {
                 _artCacheKeys.push(cacheKey);
                 if (_artCacheKeys.length > 200) {
-                    delete _artCache[_artCacheKeys.shift()];
+                    _artCache = TableLogic.without(_artCache, _artCacheKeys.shift());
                 }
             }
             _artCache[cacheKey] = { "url": url || "", "t": Date.now(), "kind": kind };

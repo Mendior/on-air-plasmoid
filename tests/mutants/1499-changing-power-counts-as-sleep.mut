@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A change of power source counts as sleep.
+
+history:
+  The next poll waits a full interval after the switch.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  if (pollTimer.running && !NameTrailLogic.skipped(polledAt, now, polledStep)) markPoll(now);
+
+replace:
+  if (false) markPoll(now);
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

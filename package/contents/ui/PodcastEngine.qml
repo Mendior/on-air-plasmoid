@@ -11,6 +11,7 @@ import "HostGuard.js" as HostGuard
 import "OpmlLogic.js" as OpmlLogic
 import "PathLogic.js" as PathLogic
 import "PodcastLogic.js" as PodcastLogic
+import "TableLogic.js" as TableLogic
 
 // ── The podcast engine ───────────────────────────────────────────────────────
 // First slice (2026-08-09): the downloads ledger — which files on disk are
@@ -202,7 +203,7 @@ Item {
             if (rmName !== undefined
                 && (stdout || "").indexOf("__POD_RM_OK__") !== -1
                 && downloads[rmName] !== undefined) {
-                delete downloads[rmName];
+                downloads = TableLogic.without(downloads, rmName);
                 saveDownloads();
             } else if (rmName !== undefined
                        && (stdout || "").indexOf("__POD_RM_OK__") === -1) {
@@ -217,7 +218,7 @@ Item {
             if (goneName !== undefined
                 && (stdout || "").indexOf("__POD_GONE__") !== -1
                 && downloads[goneName] !== undefined) {
-                delete downloads[goneName];
+                downloads = TableLogic.without(downloads, goneName);
                 saveDownloads();
             }
             return true;
@@ -609,7 +610,7 @@ Item {
         };
         xhr.open("GET", "https://itunes.apple.com/search?media=podcast&limit=30&term="
                         + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -644,7 +645,7 @@ Item {
         };
         xhr.open("GET", "https://api.fyyd.de/0.2/search/podcast?count=30&title="
                         + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -682,7 +683,7 @@ Item {
             _podSearchSettle(seq, res !== null, false);
         };
         xhr.open("GET", "https://gpodder.net/search.json?q=" + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -740,7 +741,7 @@ Item {
         };
         xhr.open("GET", "https://itunes.apple.com/search?media=podcast&entity=podcastEpisode&limit=30&term="
                         + encodeURIComponent(q));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -808,7 +809,7 @@ Item {
         };
         xhr.open("GET", "https://rss.marketingtools.apple.com/api/v2/" + cc
                         + "/podcasts/top/25/podcasts.json");
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -855,7 +856,7 @@ Item {
             podcastTrendingBusy = false;
         };
         xhr.open("GET", "https://itunes.apple.com/lookup?id=" + ids.join(","));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -890,7 +891,7 @@ Item {
             }
         };
         xhr.open("GET", "https://api.fyyd.de/0.2/feature/podcast/hot?count=30");
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48");
         guard = app._armXhrTimeout(xhr, 10000);
         xhr.send();
     }
@@ -991,7 +992,7 @@ Item {
                 podcastFeedError = i18n("No playable episodes in this feed.");
         };
         xhr.open("GET", feedUrl);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48");
         guard = app._armXhrTimeout(xhr, 15000);
         xhr.send();
     }
@@ -1022,7 +1023,7 @@ Item {
         };
         xhr.open("GET", "https://itunes.apple.com/search?media=podcast&limit=10&term="
                         + encodeURIComponent(showTitle));
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48");
         guard = app._armXhrTimeout(xhr, 8000);
         xhr.send();
     }
@@ -1046,7 +1047,7 @@ Item {
             saveSubs();
             if (seen[deadFeed] !== undefined) {
                 seen[fresh] = seen[deadFeed];
-                delete seen[deadFeed];
+                seen = TableLogic.without(seen, deadFeed);
                 saveSeen();
             }
             break;
@@ -1062,11 +1063,15 @@ Item {
             _podSpeeds = sp;
             cfg.podcastSpeeds = JSON.stringify(_podSpeeds);
         }
-        if (PodcastLogic.moveHistory(_podPositions, deadFeed, fresh)) {
+        var positions = PodcastLogic.moveHistory(_podPositions, deadFeed, fresh);
+        if (positions !== _podPositions) {
+            _podPositions = positions;
             _savePodPositions();
             _podPosRev++;
         }
-        if (PodcastLogic.moveHistory(_podPlayed, deadFeed, fresh)) {
+        var played = PodcastLogic.moveHistory(_podPlayed, deadFeed, fresh);
+        if (played !== _podPlayed) {
+            _podPlayed = played;
             _savePodPlayed();
             _podPlayedRev++;
         }
@@ -1324,7 +1329,7 @@ Item {
             + "part=$(mktemp " + dir + "/.episode.XXXXXXXX) && "
             + "curl -fsSL --proto '=http,https' --proto-redir '=http,https' --max-redirs 10 "
             + "--max-time 3600 --max-filesize 1073741824 --retry 2 "
-            + "-A 'OnAir/2026.47' -o \"$part\" -K " + cfg + "; "
+            + "-A 'OnAir/2026.48' -o \"$part\" -K " + cfg + "; "
             + "rc=$?; rm -f " + cfg + "; "
             + '[ "$rc" -eq 0 ] && audio "$part" && mv -f "$part" ' + dest + " "
             + '&& echo __POD_OK__ || { rm -f "$part"; echo __POD_FAIL__; }; '
@@ -1403,7 +1408,7 @@ Item {
         var failed = function(error) {
             console.warn("[ARP] podcast refresh failed for a show: " + error);
             // What was not handled is still news the next time.
-            if (before === undefined) delete seen[job.feed];
+            if (before === undefined) seen = TableLogic.without(seen, job.feed);
             else seen[job.feed] = before;
         };
         var read = function(feed) {
@@ -1520,7 +1525,7 @@ Item {
         for (var i = 0; i < podcastSubsModel.count; i++)
             live[podcastSubsModel.get(i).feedUrl] = true;
         for (var f in seen)
-            if (!live[f]) delete seen[f];
+            if (!live[f]) seen = TableLogic.without(seen, f);
         saveSeen();
         if (_podRefreshNews.length > 0) {
             var names = _podRefreshNews.slice(0, 3).join(", ");
@@ -1581,7 +1586,7 @@ Item {
             cb(parsed);
         };
         xhr.open("GET", feedUrl);
-        xhr.setRequestHeader("User-Agent", "OnAir/2026.47");
+        xhr.setRequestHeader("User-Agent", "OnAir/2026.48");
         guard = app._armXhrTimeout(xhr, 15000);
         xhr.send();
     }
@@ -1702,7 +1707,7 @@ Item {
         }
         // A file that sounds is no broken one after all.
         if (_anyBroken && String(source) === _podPlayingUrl)
-            delete _broken[PodcastLogic.historyKey(_podPlayingKey, _currentEpisodeFeed)];
+            _broken = TableLogic.without(_broken, PodcastLogic.historyKey(_podPlayingKey, _currentEpisodeFeed));
     }
 
     // Downloads that failed to play in this session, by history key.
@@ -1761,10 +1766,16 @@ Item {
     }
 
     function restoreEpisodeHistory() {
-        if (PodcastLogic.recoverHistory(_podPositions, downloads, _podUpNext, seen, false))
+        var positions = PodcastLogic.recoverHistory(_podPositions, downloads, _podUpNext, seen, false);
+        if (positions !== _podPositions) {
+            _podPositions = positions;
             _savePodPositions();
-        if (PodcastLogic.recoverHistory(_podPlayed, downloads, _podUpNext, seen, true))
+        }
+        var played = PodcastLogic.recoverHistory(_podPlayed, downloads, _podUpNext, seen, true);
+        if (played !== _podPlayed) {
+            _podPlayed = played;
             _savePodPlayed();
+        }
     }
 
     // Marks and resume points from before they named their show, claimed for
@@ -1776,13 +1787,15 @@ Item {
         rows.push({ "key": _podPlayingKey, "feed": _currentEpisodeFeed });
         const taken = PodcastLogic.keysOfOtherShows(feedUrl, [_podPositions, _podPlayed],
                                                     downloads, _podUpNext, seen, rows);
-        const changed = PodcastLogic.claimHistory(_podPositions, _podPlayed, feedUrl,
+        const claimed = PodcastLogic.claimHistory(_podPositions, _podPlayed, feedUrl,
                                                   episodes, taken);
-        if (changed.positions) {
+        if (claimed.positions !== _podPositions) {
+            _podPositions = claimed.positions;
             _savePodPositions();
             _podPosRev++;
         }
-        if (changed.played) {
+        if (claimed.played !== _podPlayed) {
+            _podPlayed = claimed.played;
             _savePodPlayed();
             _podPlayedRev++;
         }
@@ -1848,7 +1861,7 @@ Item {
     function markEpisodeUnplayed(key, feed) {
         var k = PodcastLogic.historyKey(key, feed);
         if (!k || _podPlayed[k] === undefined) return;
-        EpisodeState.markUnplayed(_podPlayed, k);
+        _podPlayed = EpisodeState.markUnplayed(_podPlayed, k);
         _podPlayedRev++;
         _savePodPlayed();
     }
@@ -1861,16 +1874,17 @@ Item {
     // Mark every episode currently listed in the open feed as played — the
     // "I've caught up" bulk action. keys is an array of episodeKeys.
     function markEpisodesPlayed(keys, feed) {
-        var changed = false;
+        var changed = false, positions = _podPositions;
         for (var i = 0; i < keys.length; i++) {
             var k = PodcastLogic.historyKey(keys[i], feed);
-            if (k && (typeof _podPlayed[k] !== "number" || _podPositions[k] !== undefined)) {
+            if (k && (typeof _podPlayed[k] !== "number" || positions[k] !== undefined)) {
                 EpisodeState.markPlayed(_podPlayed, k, Date.now());
-                if (_podPositions[k] !== undefined) delete _podPositions[k];
+                positions = TableLogic.without(positions, k);
                 changed = true;
             }
         }
         if (changed) {
+            _podPositions = positions;
             _podPlayedRev++;
             _podPosRev++;
             _savePodPositions();

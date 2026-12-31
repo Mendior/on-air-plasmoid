@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A retry ladder that a park has ended still counts its question as out.
+
+history:
+  The sleep timer's end then stopped a search result played and paused since, and took its place in the buffer, its name and the mute with it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (root._tsPaused && root._previewSeq === pvSeq) root._previewAskedSeq = -1;
+
+replace:
+  // the mark is left up
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_the_sleep_timers_end_leaves_what_will_not_start, a park's late error answered, played and paused since). Line-neutral.

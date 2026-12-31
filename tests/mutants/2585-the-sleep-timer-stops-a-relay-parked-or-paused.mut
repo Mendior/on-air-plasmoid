@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end stops a relay the listener has parked.
+
+history:
+  A parked audition waits for the listener; the timer's end has nothing to silence there.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  !timeshift.shifted && !root._tsPaused)) stopWithFade
+
+replace:
+  !timeshift.shifted)) stopWithFade
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_the_sleep_timers_end_leaves_what_will_not_start, a parked audition). Line-neutral.

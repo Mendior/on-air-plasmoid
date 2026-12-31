@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  After a jump every packet is stepped by the whole number of ticks it lasts.
+
+history:
+  1024 AAC samples at 44.1 kHz are 2089.8 ticks of the station's clock. Taking
+  2089 each time left a recording 1.4 s short in its header for every hour
+  after the jump.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  `if(gt(SR\\,0)\\,round(
+
+replace:
+  `if(0\\,round(
+
+expect:
+  Killed by tests/test_hls_jumps.py::test_the_clock_of_a_recording_keeps_time_after_a_jump.

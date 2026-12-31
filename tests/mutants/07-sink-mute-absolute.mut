@@ -20,8 +20,7 @@ replace:
     + (p > 0 ? " pactl set-sink-mute @DEFAULT_SINK@ toggle 2>/dev/null;" : "")
 
 expect:
-  Nothing today, and that is the finding. The existing mute invariant guards
-  toggleSinkMasterMute, where `toggle` is the CORRECT command. This mutant hits
-  the VOLUME path, where an absolute 0 is correct and `toggle` mutes every
-  second time. Two neighbouring call sites want opposite commands and only one
-  of them is guarded.
+  Killed by
+  tests/test_invariants.py::test_the_volume_slider_unmutes_with_an_absolute_zero_never_a_toggle.
+  Two neighbouring call sites want opposite commands: toggleSinkMasterMute,
+  where `toggle` is correct, and the volume path, where only an absolute 0 is.

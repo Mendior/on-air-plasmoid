@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The track list stays in the run folder while its recording is rewritten.
+
+history:
+  A new recording's first step clears the lists older sessions left there.
+  Rewriting a long file gives a scheduled recording time to take that step,
+  and the list of the recovered one would be gone.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  mv -nT \"$t\" \"$d/audio.tracks.txt\" 2>/dev/null; [ -s \"$t\" ] || t=$d/audio.tracks.txt; "
+
+replace:
+  "
+
+expect:
+  Killed by tests/test_recovery_length.py::test_the_track_list_outlives_a_recording_begun_during_the_rewrite.

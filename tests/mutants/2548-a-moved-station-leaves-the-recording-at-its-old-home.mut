@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station moved for good leaves the recording with the old home.
+
+history:
+  The song list stopped at the move and the next opening ended the recording.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  if (!_recScheduled && _recAsked.home === oldUrl) _recAsked.home = newUrl;
+
+replace:
+  if (false) _recAsked.home = newUrl;
+
+expect:
+  Killed by tests/test_recording_reopen.py::test_recording_reopen.

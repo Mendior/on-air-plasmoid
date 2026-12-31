@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A plain live pause repaints the header from the trail.
+
+history:
+  The player stands a moment behind the station, so the header stepped back
+  to the song before the one on it.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  && engine.liveReturnAt > 0 && app.metadata !== "") follow
+
+replace:
+  && app.metadata !== "") follow
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

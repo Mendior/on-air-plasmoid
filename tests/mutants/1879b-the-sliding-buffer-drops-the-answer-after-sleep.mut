@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sliding buffer drops the first answer after sleep.
+
+history:
+  Its own clock stood still with the writer, so the answer needs no correction.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  if (!engine.slide && NameTrailLogic.skipped
+
+replace:
+  if (NameTrailLogic.skipped
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

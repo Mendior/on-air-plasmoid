@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The answer that confirms Live is dropped until the new writer is up.
+
+history:
+  Live on a stopped writer starts a new one, and the station answers before it is up.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  if (!delayed && text !== null) heard(text);
+          if (!buffered || !engine.writerUp) return false;
+
+replace:
+  if (!buffered || !engine.writerUp) return false;
+          if (!delayed && text !== null) heard(text);
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

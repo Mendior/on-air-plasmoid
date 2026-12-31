@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A search result its ladder has brought back still counts as one being asked about.
+
+history:
+  The sleep timer's end stopped a result that was silent with nothing on its way, and took its mute and the recording with it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (!live()) return;
+              root._previewAskedSeq = -1;
+
+replace:
+  if (!live()) return;
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_the_sleep_timers_end_leaves_what_will_not_start, refused after the directory's address played). Line-neutral.

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A slash with spaces round it is no list comma, so a short name in front of it
+  is not the artist of its own record.
+
+history:
+  "Sia / Sean Paul - Cheap Thrills" got no cover while the catalogue filed the
+  record under Sia: a name under four letters counts only before a word that
+  joins performers.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+      var parts = String(s === undefined || s === null ? "" : s).replace(/\s+\/\s+/g, ", ").split(/\s*([,;\/\u00d7\u3001\uff06\uff0c])\s*/), out = [];
+
+replace:
+      var parts = String(s === undefined || s === null ? "" : s).split(/\s*([,;\/\u00d7\u3001\uff06\uff0c])\s*/), out = [];
+
+expect:
+  Killed by tests/qml/tst_artworkengine.qml::test_a_record_filed_under_the_first_of_two_performers_keeps_its_cover.

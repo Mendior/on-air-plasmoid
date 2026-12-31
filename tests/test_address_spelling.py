@@ -54,6 +54,7 @@ import QtMultimedia
 import "ui"
 import "ui/RetryLogic.js" as RetryLogic
 import "ui/StreamLogic.js" as StreamLogic
+import "ui/TableLogic.js" as TableLogic
 
 TestCase {
     id: root

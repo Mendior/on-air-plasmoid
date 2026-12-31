@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end leaves alone what has not made its first sound.
+
+history:
+  A player that is loading is neither playing nor ordered to. The next episode, or a
+  buffer file being opened again, started after the timer had run out.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  else if (playMusic.mediaStatus === MediaPlayer.LoadingMedia
+
+replace:
+  else if (false
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_what_is_still_opening_at_the_timers_end_does_not_sound). Line-neutral.

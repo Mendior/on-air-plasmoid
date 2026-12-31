@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A line of nobodies alone is asked again with no name before its dash.
+
+history:
+  The line then began with the dash, and a dash in the song was read as the
+  cut: "Unknown / Various Artists - Silent Night - Holy Night" took "O Holy
+  Night", another carol.
+
+target:
+  package/contents/ui/SearchLogic.js
+
+find:
+          return downloadPick(`${named.join(" / ") || acts[0]} - ${asked.title}`, titles, channels,
+
+replace:
+          return downloadPick(`${named.join(" / ")} - ${asked.title}`, titles, channels,
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_download_pick_leaves_nobody_out_of_the_acts.
+  Line-neutral.

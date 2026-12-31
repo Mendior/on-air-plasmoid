@@ -379,6 +379,25 @@ Item {
             verify(r.e._birthFlushOwed[btSink] === undefined);
         }
 
+        function test_a_debt_paid_by_a_rebuild_leaves_the_other_debts() {
+            var r = rig([dev(wired), dev(wired2)], { syncAutoCare: true });
+            r.e._combineAvailable = true;
+            r.e.combineOutputsEnable();
+            r.e.handleExec(": PW_COMBINE " + r.e._combineLoadSeq + ";",
+                           "PREVDEF usb_dac\nNULL 77\nLB 101 " + wired + "\nLB 103 " + wired2 + "\n", "");
+            r.e.handleExec(": PW_RAMP; x", "", "");
+            r.e._birthFlushOwed = { "bluez_output.other": true };
+            r.e._birthFlushOwed[btSink] = true;
+            var before = r.e._birthFlushOwed;
+            r.mock.playing = true;
+            r.mock.anythingPlaying = true;
+            r.mock.mediaDevs = { audioOutputs: [dev(wired), dev(wired2), dev(btSink)] };
+            r.e._combineRebuildLoopbacks();
+            compare(r.e._birthFlushOwed[btSink], undefined);
+            compare(r.e._birthFlushOwed["bluez_output.other"], true);
+            compare(before[btSink], true);
+        }
+
         function test_enable_quotes_hostile_sink_names() {
             var evil = "alsa_output.it's.analog";
             var r = rig([dev(evil), dev(btSink)]);
@@ -2185,6 +2204,37 @@ Item {
             verify(r.e.syncDeviceIncluded(wired2));          // strike ONE again, not two
         }
 
+        // A table that lives as long as the engine loses a key to a new
+        // table, never to delete (TableLogic.js says why), so whatever was
+        // held from before still has it.
+        function test_a_heard_speaker_leaves_the_strikes_and_the_others_stay() {
+            var r = rig([dev(wired), dev(wired2), dev(btSink)]);
+            activate(r);
+            r.e._verifyPartialStrikes = { "other_sink": 1 };
+            r.e._verifyPartialStrikes[wired2] = 1;
+            var before = r.e._verifyPartialStrikes;
+            r.e.handleExec(": PW_CALIB " + r.e._calibRunSeq + " " + btMac + " ;",
+                           "CALIB_LVL " + wired2 + " 8000\nCALIB_OK 150\n", "");
+            compare(r.e._verifyPartialStrikes[wired2], undefined);
+            compare(r.e._verifyPartialStrikes["other_sink"], 1);
+            compare(before[wired2], 1);
+        }
+
+        function test_an_evicted_speaker_leaves_the_strikes_and_the_others_stay() {
+            var r = rig([dev(wired), dev(wired2), dev(btSink)]);
+            activate(r);
+            r.e._verifyPartialStrikes = { "other_sink": 1 };
+            r.e._verifyPartialStrikes[wired2] = 1;          // one deaf run behind it
+            var before = r.e._verifyPartialStrikes;
+            r.e.handleExec(": PW_CALIB " + r.e._calibRunSeq + " " + btMac + " ;",
+                           "CALIB_LVL " + wired + " 20000\nCALIB_OK 150\n", "");
+            r.e.handleExec(": PW_VERIFY " + r.e._calibRunSeq + ";", "VERIFY_PARTIAL " + wired2 + "\n", "");
+            verify(!r.e.syncDeviceIncluded(wired2));         // strike two: out
+            compare(r.e._verifyPartialStrikes[wired2], undefined);
+            compare(r.e._verifyPartialStrikes["other_sink"], 1);
+            verify(before[wired2] !== undefined);
+        }
+
         function test_disable_makes_the_running_calibrations_ack_stale() {
             // Disable mid-clicks bumps the run generation: the orphaned
             // shell's ack minutes later must not arm a verify against a dead
@@ -2486,6 +2536,26 @@ Item {
             r.mock.mediaDevs = { audioOutputs: [dev(wired)] };   // the sink is gone
             r.e._btWatchLostMembers();
             compare(r.e._btJoinWatchMac, "");               // nobody is paged
+        }
+
+        function test_a_lost_or_dismissed_member_leaves_the_others_remembered() {
+            var second = "bluez_output.11_22_33_44_55_66.1", third = "bluez_output.77_88_99_AA_BB_CC.1";
+            var secondMac = "11:22:33:44:55:66", thirdMac = "77:88:99:AA:BB:CC";
+            var r = rig([dev(wired), dev(btSink), dev(second), dev(third)]);
+            activate(r);
+            r.e._btWatchLostMembers();                      // seeds all three
+            var before = r.e._btMembersSeen;
+            r.e._btJoinWatchDismiss(secondMac);
+            compare(r.e._btMembersSeen[secondMac], undefined);
+            compare(r.e._btMembersSeen[btMac], btSink);
+            compare(before[secondMac], second);
+            before = r.e._btMembersSeen;
+            r.mock.mediaDevs = { audioOutputs: [dev(wired), dev(third)] };
+            r.e._btWatchLostMembers();                      // the first one left on its own
+            compare(r.e._btMembersSeen[btMac], undefined);
+            compare(r.e._btMembersSeen[thirdMac], third);
+            compare(before[btMac], btSink);
+            compare(r.e._btJoinWatchMac, btMac);            // and is walked back in
         }
 
         function test_watchdog_stop_clears_a_stranded_kick_flag() {

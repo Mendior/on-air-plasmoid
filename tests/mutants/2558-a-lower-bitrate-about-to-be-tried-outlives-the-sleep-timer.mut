@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end leaves a lower bitrate waiting on its timer.
+
+history:
+  The last tick found nothing playing and nothing ordered, and 600 ms later the station came on at the listener's full level.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  (bitrateFallbackTimer.running && !root._tsPaused)
+
+replace:
+  false
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_lower_bitrate_about_to_be_tried_at_the_timers_end_is_not_tried). Line-neutral.

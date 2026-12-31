@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A reply during the Stop's fade writes the station's new song into history.
+
+history:
+  The buffer was already gone, so the answer for the live edge passed for one
+  the listener was hearing.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  && !root.fadeStopInProgress && (source.indexOf
+
+replace:
+  && (source.indexOf
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

@@ -171,6 +171,25 @@ TestCase {
         e.destroy();
     }
 
+    // The full cache loses its oldest answer and no other, and a track filed
+    // again pushes nothing out.
+    function test_a_full_cache_drops_only_its_oldest_answer() {
+        var e = makeEngine();
+        tc.curKey = "elsewhere";
+        for (var i = 0; i < 200; i++) e._artFinish("k" + i, "http://x/" + i + ".jpg", true, "track");
+        e._artFinish("k0", "http://x/again.jpg", true, "track");
+        compare(Object.keys(e._artCache).length, 200);
+        e._artFinish("k200", "http://x/200.jpg", true, "track");
+        compare(Object.keys(e._artCache).length, 200);
+        verify(e._artCache["k0"] === undefined);
+        compare(e._artCache["k1"].url, "http://x/1.jpg");
+        compare(e._artCache["k200"].url, "http://x/200.jpg");
+        e._artFinish("k0", "http://x/back.jpg", true, "track");     // and comes back
+        compare(e._artCache["k0"].url, "http://x/back.jpg");
+        verify(e._artCache["k1"] === undefined);
+        e.destroy();
+    }
+
     function test_disabling_album_art_clears_and_looks_up_nothing() {
         var e = makeEngine(false);
         e.albumArtUrl = "http://x/left.jpg";
@@ -679,6 +698,33 @@ TestCase {
     function _deezerRow(artist, title, sleeve) {
         return { title: title, artist: { name: artist, picture_medium: "" },
                  album: { cover_big: sleeve, cover_medium: "" } };
+    }
+
+    // The line names both performers, the catalogue files the record under
+    // the first. The "&" row is the same record asked the older way.
+    function test_a_record_filed_under_the_first_of_two_performers_keeps_its_cover_data() {
+        return [
+            { tag: "Sia /", line: "Sia / Sean Paul - Cheap Thrills", artist: "Sia",
+              title: "Cheap Thrills (feat. Sean Paul)" },
+            { tag: "Nas /", line: "Nas / Damian Marley - Road To Zion", artist: "Nas",
+              title: "Road To Zion" },
+            { tag: "M\u00d8 /", line: "M\u00d8 / Diplo - Sun In Our Eyes", artist: "M\u00d8",
+              title: "Sun In Our Eyes" },
+            { tag: "Sia &", line: "Sia & Sean Paul - Cheap Thrills", artist: "Sia",
+              title: "Cheap Thrills (feat. Sean Paul)" }
+        ]
+    }
+
+    function test_a_record_filed_under_the_first_of_two_performers_keeps_its_cover(row) {
+        var e = makeEngine()
+        var book = {}
+        book["deezer " + _key(row.line)] = { data: [_deezerRow(row.artist, row.title, "first.jpg")] }
+        var c = _catalogue(e, book)
+        _play(e, row.line)
+        compare(e.trackArtUrl, "first.jpg")
+        compare(e.albumArtKind, "track")
+        compare(c.asked.length, 1)
+        e.destroy()
     }
 
     function test_two_recordings_of_one_song_keep_their_own_sleeves() {

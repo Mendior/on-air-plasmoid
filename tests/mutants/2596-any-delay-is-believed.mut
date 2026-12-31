@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Text or a negative number moves the row.
+
+history:
+  A delay that is no delay has to leave the time alone.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  typeof lagSec === "number" && isFinite(lagSec) && lagSec > 0 ? lagSec : 0
+
+replace:
+  Number(lagSec) || 0
+
+expect:
+  Killed by tests/qml/tst_recordingengine.qml::test_a_delay_that_is_no_delay_leaves_the_time_alone.

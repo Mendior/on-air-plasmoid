@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  With nothing recorded yet, the home of the last recording still answers.
+
+history:
+  A recording still reading its list was not called off by another start.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  if (!recUrl || !/^https?:\/\//i.test(to)) return false;
+
+replace:
+  if (!/^https?:\/\//i.test(to)) return false;
+
+expect:
+  Killed by tests/test_recording_reopen.py::test_recording_reopen.

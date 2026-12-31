@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A sleep fade that has reached zero is no longer undone by whoever aborts it.
+
+history:
+  Cancelling the timer between the fade's end and the last tick left the widget silent,
+  and the old level stayed marked until another timer came.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+          if (!sleepFadeAnimation.running && root._volumeBeforeSleepFade < 0) return;
+
+replace:
+          if (!sleepFadeAnimation.running) return;
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_cancelling_the_timer_brings_the_level_back). Line-neutral.

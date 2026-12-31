@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end stops a relay whose listener is behind the broadcast.
+
+history:
+  A Pause in the sleep fade parks or shifts the listener, and Play after the timer has to bring the station back.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  timeshift.active && !timeshift.shifted && !root._tsPaused
+
+replace:
+  timeshift.active && !root._tsPaused
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_pause_in_the_sleep_fade_leaves_play_audible). Line-neutral.

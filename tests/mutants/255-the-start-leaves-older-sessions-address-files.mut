@@ -15,10 +15,10 @@ target:
   package/contents/ui/RecordingEngine.qml
 
 find:
-              + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs)
+              + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), _recBornMs, 0,
 
 replace:
-              + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), 0)
+              + RecLogic.olderFilesLine(PodcastLogic.shQuote(_recUrlBase + "-"), 0, 0,
 
 expect:
   Killed by tests/qml/tst_recordingengine.qml::test_the_start_of_the_panel_takes_what_older_sessions_left

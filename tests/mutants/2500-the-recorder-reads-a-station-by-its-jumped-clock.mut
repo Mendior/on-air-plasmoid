@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The recording reads an HLS station by whatever its timestamps say.
+
+history:
+  A station starts its clock over at an ad break. Measured 2026-12-29 with
+  FFmpeg 9.1: a jump of 30 s ahead left 30 s of nothing in a recording and
+  lost its last 10, one of 27 hours ended it after 12 s, and a recording with
+  a limit of 25 s stopped at 12.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  `${captureInput(true, cfg)} \${jumps:+${jumpArgs()}} -t ${seconds}
+
+replace:
+  `${captureInput(true, cfg)} -t ${seconds}
+
+expect:
+  Killed by tests/test_hls_jumps.py::test_a_jump_in_the_stations_clock_does_not_end_the_recording
+  and tests/test_hls_jumps.py::test_the_limit_of_a_recording_counts_what_was_heard_across_a_jump.

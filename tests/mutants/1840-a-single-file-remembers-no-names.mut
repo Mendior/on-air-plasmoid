@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The single file forgets every name.
+
+history:
+  Only a sliding buffer gets a second chance to set its window.
+
+target:
+  package/contents/ui/TimeshiftEngine.qml
+
+find:
+  keepMs = windowMin * 60000;
+          var cmds = TimeshiftLogic.buildBufferCommands({
+
+replace:
+  var cmds = TimeshiftLogic.buildBufferCommands({
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

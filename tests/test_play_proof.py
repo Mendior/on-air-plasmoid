@@ -51,6 +51,7 @@ import QtMultimedia
 import "ui"
 import "ui/RetryLogic.js" as RetryLogic
 import "ui/PodcastLogic.js" as PodcastLogic
+import "ui/TableLogic.js" as TableLogic
 
 TestCase {
     id: root

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The clock has to miss twenty polls to count as sleep.
+
+history:
+  A short sleep already leaves a gap in a single file.
+
+target:
+  package/contents/ui/NameTrailLogic.js
+
+find:
+  gap > 2 * step
+
+replace:
+  gap > 20 * step
+
+expect:
+  Killed by tests/qml/tst_nametraillogic.qml::test_a_broken_clock_does_not_replace_a_good_name.

@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The download asks for both acts of a slashed line as one artist.
+
+history:
+  Once the header kept "Queen / David Bowie" whole, a line with a named
+  edition found its video only where the title joined the two names with a
+  comma or a slash. Up to 2026.47 any joining would do.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+      const track = downloadHalves(_downloadSource(query).replace(/\s+[-–—\/]\s+/, " - "));
+
+replace:
+      const track = downloadHalves(query);
+
+expect:
+  Killed by tests/qml/tst_searchlogic.qml::test_download_pick_finds_two_acts_however_the_video_joins_them,
+  tests/qml/tst_tracklogic.qml::test_download_title_parts_of_two_acts_before_the_song
+  and tests/test_download_titles.py::test_the_button_knows_the_mix_of_a_line_with_two_acts.
+  Line-neutral.

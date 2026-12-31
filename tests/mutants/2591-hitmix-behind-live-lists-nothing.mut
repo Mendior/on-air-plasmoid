@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A HitMix recording lists no song while the listener is behind live.
+
+history:
+  Its names come by the air clock and have no second road into the list.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  (hitMixClock.tap || (!timeshift.shifted
+
+replace:
+  (false || (!timeshift.shifted
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

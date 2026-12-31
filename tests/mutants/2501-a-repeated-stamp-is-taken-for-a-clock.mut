@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A stamp FFmpeg dropped is taken for a clock.
+
+history:
+  After a jump the reader drops every stamp and the filter gets the same
+  value on each packet: the whole rest of the station was written onto the
+  instant of the jump, and the file read three seconds for eight.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  + `not(min(eq(PTS\\,PREV_INPTS)\\,eq(NEXT_PTS\\,PTS))))\\,
+
+replace:
+  + `1)\\,
+
+expect:
+  Killed by tests/test_hls_jumps.py::test_a_jump_in_the_stations_clock_does_not_end_the_recording
+  and tests/test_hls_jumps.py::test_a_codec_ffmpeg_cannot_time_is_recorded_across_a_jump.

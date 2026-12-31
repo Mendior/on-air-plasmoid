@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recovered Ogg FLAC of one stream is taken to need nothing though it was
+  cut off.
+
+history:
+  A station's stream header carries no length, and FFmpeg reads none from a
+  file that stops inside a page.
+
+target:
+  package/contents/ui/flacfinish.py
+
+find:
+  if len(infos) == 1 and not renumber and not cut:
+
+replace:
+  if len(infos) == 1 and not renumber:
+
+expect:
+  Killed by tests/test_recovery_length.py::test_a_recovered_recording_says_how_long_it_is.

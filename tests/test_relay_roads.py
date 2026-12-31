@@ -26,7 +26,9 @@ FUNCTIONS = (
     "timeshiftPause", "timeshiftResume", "timeshiftBackToLive", "_icyStreamTarget", "_orderGiven",
     "setUserVolume", "targetVolume", "_abortSleepFade", "tsPlayBuffer", "_playStation", "wheelStep", "transport",
     "isOn", "_routeChange", "reloadStationsModel", "onServersChanged", "refreshServer", "playLast", "_streamDied",
-    "_markLastStation",
+    "_markLastStation", "playLocalFile", "startSleepTimer", "cancelSleepTimer", "castToggleDevice", "castToggleLocal",
+    "castTargetIndex", "_castStreamUrl", "previewStation", "_previewRetryByIdentity", "_previewNameRescue",
+    "_previewRescueAudition", "_castResumeLocally",
 )
 ONE_LINERS = ("_orderDated", "_tsSessionOver", "_liftOwnMute", "tsReleaseDirect")
 
@@ -51,7 +53,7 @@ def _own(main: str) -> list[str]:
         fact = re.search(pattern, main)
         assert fact, pattern
         parts.append(fact[0])
-    for timer in ("volumePersistTimer", "relayRescue", "sleepTimer", "netResumeTimer"):
+    for timer in ("volumePersistTimer", "relayRescue", "sleepTimer", "netResumeTimer", "bitrateFallbackTimer"):
         block = re.search(rf"(?ms)^( +)Timer \{{\n +id: {timer}\n.*?^\1}}", main)
         assert block, timer
         parts.append(block[0])
@@ -72,6 +74,9 @@ def test_relay_roads(tmp_path: Path) -> None:
     edge_text = edge[0].replace("Plasmoid.configuration.", "cfg.")
     saved = re.search(r"(?ms)^( +)function onDefaultVolumeChanged\(\) \{.*?^\1}", main)
     assert saved
+    status = re.search(r"(?ms)^( +)onMediaStatusChanged: \{.*?^\1}", main)
+    assert status
+    status_text = status[0].replace("Plasmoid.configuration.", "cfg.").replace("Plasmoid.title", "widgetTitle")
     fades = []
     for name in ("fadeInAnimation", "fadeOutAnimation", "sleepFadeAnimation"):
         fade = re.search(rf"(?ms)^( +)NumberAnimation \{{\n +id: {name}\n.*?^\1}}", main)
@@ -94,8 +99,12 @@ import "ui/TimeshiftLogic.js" as TimeshiftLogic
 import "ui/CastLogic.js" as CastLogic
 import "ui/StandLogic.js" as StandLogic
 import "ui/StreamLogic.js" as StreamLogic
+import "ui/TableLogic.js" as TableLogic
 import "ui/TransportLogic.js" as TransportLogic
 import "ui/DoorLogic.js" as DoorLogic
+import "ui/RecLogic.js" as RecLogic
+import "ui/HealLogic.js" as HealLogic
+import "ui/SearchLogic.js" as SearchLogic
 
 TestCase {
     id: root
@@ -110,6 +119,7 @@ TestCase {
         property int timeshiftWindowMin: 60
         property int defaultVolume: 60
         property bool autoSwitchToPlaying: true
+        property bool podcastContinuous: true
     }
     Connections {
         target: root.cfg
@@ -130,7 +140,11 @@ TestCase {
     property var _orphanOrder: null
     property bool recording: false
     property bool _recScheduled: false
-    property var recordingEngine: ({_recUrl: ""})
+    // Stands in for the recording engine: the address it captures, asked the engine's own way.
+    function recorder(address) {
+        return {_recUrl: address, recordsStation: function(url, home) { return RecLogic.sameStation(address, "", url, home) }}
+    }
+    property var recordingEngine: recorder("")
     // The gate the settings pages trigger before an audition of their own.
     PreviewGate { id: audition; app: root; player: playMusic; fade: fadeOutAnimation }
     property bool _podStarting: false
@@ -203,7 +217,6 @@ TestCase {
     property var netResumeTimerRef: netResumeTimer
     property var stationsModelRef: stationsModel
     property double _volumeOverrideAtMs: 0
-    function cancelSleepTimer() {}
     property int view: 0
     property bool fadeStopInProgress: false
     property double _sleepDeadlineMs: 0
@@ -228,15 +241,53 @@ TestCase {
     property var retried: []
     function _retryLowerBitrate(src) { retried.push(src); return false }
     function _retrySavedDoor() { return false }
-    function _previewRetryByIdentity() {}
+    property string _previewSaveUrl: ""
+    property int _previewBitrate: 0
+    property bool _previewIdRetried: false
+    property int _previewAskedSeq: -1
+    property bool _previewRescueSpent: false
+    property var _previewRescueCands: []
+    signal previewFailed(string url)
+    // The station directory keeps its answer until a case gives it.
+    property var directory: null
+    function _rbFetch(path, ms, done) { directory = done }
     function _healAdvance() {}
+    function _hostOf(address) { return address }
     function _tryHealStation() {}
     property string _healPendingUrl: ""
     property var standWatch: ({erred: false})
     function _stampPodPosition() {}
     function _flushPodPositions() {}
     function _castStopAll() {}
-    function _castEnd() {}
+    function _castEnd() { _casting = false; _castCurrentUrl = "" }
+    function _castPlay(url, name, art) { _casting = true; _castCurrentUrl = url }
+    function _castPlayOn(dev, url, name, art) {}
+    function _castStopDevice(dev) {}
+    function _castArt() { return "" }
+    function _castFlush() {}
+    function masterRoadOf(dragRoad) { return "" }
+    property var _castSession: CastLogic.fresh()
+    property int _sinkMasterPct: -1
+    property var executable: ({exec: function(cmd) {}})
+    property int _artLocalSeq: 0
+    property string _artLocalWant: ""
+    property bool _alarmFiring: false
+    // The podcast roads of a player that came to its end: the next episode of the
+    // show opens like any file, on a player that has not made its first sound.
+    property string nextEpisode: ""
+    property var _podDownloads: ({})
+    property var podcastEngine: ({clearPlaying: function() {}, rememberPosition: function() {},
+                                  continueFile: function() { return root.nextEpisode }})
+    property var podPositionsPersist: ({restart: function() {}})
+    function _podFileUrl(file) { return "file://" + file }
+    function markEpisodePlayed(key, feed) {}
+    function _podPlayUpNextHead(unasked) { return false }
+    function playPodcastEpisode(url, title, key, show, art, feed, unasked) {
+        playMusic.slow = true
+        playLocalFile(url, title, unasked)
+    }
+    function _outageOver() {}
+    function _stationPlays() {}
     function castMaster() { return 0 }
     function _castSetVolume(v) {}
     function _mprisQueueWrite() {}
@@ -257,10 +308,22 @@ TestCase {
         readonly property bool playing: playbackState === MediaPlayer.PlayingState
         property real position: 0
         property int loops: 1
-        function play() { if (source !== "") playbackState = MediaPlayer.PlayingState }
+        property real duration: 0
+        // A slow source: Play leaves the player stopped and loading until opened().
+        property bool slow: false
+        property bool opening: false
+        function play() {
+            if (source === "") return
+            if (slow) { opening = true; mediaStatus = MediaPlayer.LoadingMedia }
+            else playbackState = MediaPlayer.PlayingState
+        }
+        function opened() {
+            if (!opening || source === "") return
+            opening = false; mediaStatus = MediaPlayer.BufferedMedia; playbackState = MediaPlayer.PlayingState
+        }
         function pause() { playbackState = MediaPlayer.PausedState }
-        function stop() { playbackState = MediaPlayer.StoppedState }
-""" + edge_text + """
+        function stop() { opening = false; playbackState = MediaPlayer.StoppedState }
+""" + edge_text + "\n" + status_text + """
     }
     QtObject {
         id: playMusicOutput
@@ -283,7 +346,6 @@ TestCase {
     Clock { id: healRetryTimer }
     Clock { id: errorTimer }
     Clock { id: infoTimer }
-    Clock { id: bitrateFallbackTimer }
     Clock { id: autoPlayingTimer }
     property var hitMixClock: ({tap: false, options: function() { return "" }})
     property var alarmEngine: ({standDown: function() {}})
@@ -317,7 +379,10 @@ TestCase {
         return timeshift.relayPlaybackFell(Date.now(), position || 0)
     }
     function init() {
-        _castTargets = []; _casting = false; _castCurrentUrl = ""; _castRow = null
+        _castTargets = []; _casting = false; _castCurrentUrl = ""; _castRow = null; _castLocalPlay = false
+        sleepTimer.stop(); _sleepDeadlineMs = 0; _volumeOverridePct = -1
+        playMusic.slow = false; playMusic.duration = 0; nextEpisode = ""
+        _podPlayingKey = ""; _podPlayingUrl = ""; _currentEpisodeFeed = ""
         _tsSessionOver(); playMusic.stop(); playMusic.source = ""
         sleepFadeAnimation.stop(); fadeInAnimation.stop(); fadeOutAnimation.stop(); volumePersistTimer.stop()
         cfg.fadeEnabled = false; cfg.fadeDuration = 0; _ownMuted = false; _pausedFile = null; _tsPaused = false
@@ -325,18 +390,21 @@ TestCase {
         timeshift._relayBirthDeathUrl = ""; timeshift._relayRestarts = 0; timeshift._relayCarried = ({})
         timeshift._silentTapUrl = ""
         execLog = []; isError = false; _friendlyError = ""; _previewUrl = ""; _wantsPlaying = true
-        cfg.timeshiftEnabled = true; recording = false; recordingEngine = ({_recUrl: ""})
+        cfg.timeshiftEnabled = true; recording = false; recordingEngine = recorder("")
         ogg = true; metadata = ""; view = 0; playMusicOutput.volume = 0.6; retried = []
         _pendingUserVolumePct = -1; _volumeBeforeSleepFade = -1; currentStation = "Gold"; cfg.defaultVolume = 60
         relayRescue.stop(); rescues = 0; playMusic.position = 0; playMusic.mediaStatus = MediaPlayer.BufferedMedia
         bell.standDown(); lastPlay = 0; _lookingUp = ""; _stationNameByHost = ({})
         stationsModel.clear(); stationsModel.append({name: "Gold", hostname: flac, active: true})
         for (const clock of [connectWatchdog, stallTimer, healTimer, healRetryTimer,
-                             errorTimer, infoTimer, bitrateFallbackTimer, autoPlayingTimer]) {
+                             errorTimer, infoTimer, autoPlayingTimer]) {
             clock.running = false; clock.restarts = 0
         }
         netResumeTimer.stop(); netResumeTimer.interval = 3000
+        bitrateFallbackTimer.stop(); bitrateFallbackTimer.fallbackUrl = ""
         _currentOrigUrl = ""; replays = 0; playlistReply = null; heard = ""
+        _previewAskedSeq = -1; _castLocalPlay = false
+        directory = null; _previewSaveUrl = ""; _previewRawUrl = ""; _previewUuid = ""; _lastAudition = null
     }
 
     // ── The listener's presses ───────────────────────────────────────────
@@ -553,7 +621,7 @@ TestCase {
         startWithFade({name: "A", hostname: address})
         verify(isPlaying())
         recording = true
-        recordingEngine = ({_recUrl: address})
+        recordingEngine = recorder(address)
     }
 
     function test_an_audition_leaves_the_instant_recording_running() {
@@ -1090,6 +1158,7 @@ TestCase {
         sleepTimer.triggered()                               // the fade begins
         tryVerify(function() { return playMusicOutput.volume < 0.5 })
         verify(timeshiftPause())
+        compare(playMusicOutput.volume, 0.6, "the pause left the faded level")   // the last tick would put it back too
         _sleepDeadlineMs = Date.now() - 1
         sleepTimer.triggered()                               // the timer's last tick
         if (_tsPaused) verify(timeshiftResume()); else playMusic.play()
@@ -1347,6 +1416,596 @@ TestCase {
         timeshiftBackToLive()
         answer(": TS_URL;", "__TS_URL_OK__"); answer(": TS_SRV;", "__TS_SRV_UP__ port=40000")
         unmuted()
+    }
+
+    // ── What ends before the sleep timer does ────────────────────────────
+    // A My Music file, an episode or a stream handed to a device can stop
+    // sounding inside the last thirty seconds. No Stop is left to put the
+    // faded level back, and the next notch of the wheel saved what was left.
+    function playFile() {
+        ogg = false
+        playLocalFile("file:///home/x/Music/a.mp3", "Song")
+        verify(isPlaying()); verify(!_wantsPlaying)
+    }
+    function playEpisode() {
+        playFile()
+        _podPlayingKey = "ep1"; _podPlayingUrl = playMusic.source; _currentEpisodeFeed = "feed"
+    }
+    function dozeOff() {
+        const level = playMusicOutput.volume
+        startSleepTimer(20); sleepTimer.triggered()
+        verify(sleepFadeAnimation.running)
+        tryVerify(function() { return playMusicOutput.volume < level - 0.005 })
+    }
+    function lastTick(late) {
+        _sleepDeadlineMs = Date.now() - 1 - (late || 0)
+        sleepTimer.triggered()
+        verify(!sleepTimer.running)
+    }
+    function playerEnds() { playMusic.stop(); playMusic.mediaStatus = MediaPlayer.EndOfMedia }
+    // None of the reasons the timer's end has for a Stop.
+    function nothingToStop() {
+        verify(!isPlaying() && !_casting && !_wantsPlaying && !timeshift.waitingForTap && !timeshift.directOwed
+               && !(_tsPaused && timeshift.slide))
+    }
+    function levelIs(level, why) { fuzzyCompare(playMusicOutput.volume, level, 0.001, why) }
+
+    function test_what_ends_inside_the_sleep_fade_leaves_the_level_data() {
+        return [{tag: "inside the fade"}, {tag: "inside the fade, fades on", fades: true},
+                {tag: "the fade has run out", out: true}, {tag: "an hour late, after a suspend", late: 3600000},
+                {tag: "an episode the server cut", cut: true}]
+    }
+    function test_what_ends_inside_the_sleep_fade_leaves_the_level(data) {
+        if (data.fades) { cfg.fadeEnabled = true; cfg.fadeDuration = 400 }
+        if (data.cut) {
+            ogg = false; cfg.timeshiftEnabled = false
+            startWithFade({name: "Episode", hostname: "http://radio.example/e.mp3"})
+            _wantsPlaying = false; playMusic.duration = 600000; playMusic.position = 30000
+            _podPlayingKey = "ep1"; _podPlayingUrl = playMusic.source; _currentEpisodeFeed = "feed"
+        } else {
+            playFile()
+        }
+        tryVerify(function() { return playMusicOutput.volume > 0.599 })
+        dozeOff()
+        if (data.out) sleepFadeAnimation.complete()
+        playerEnds()
+        compare(playMusic.source, "", "the player's end was not handled")
+        nothingToStop()
+        lastTick(data.late)
+        levelIs(0.6, "the widget is left where the fade had it")
+        compare(_volumeBeforeSleepFade, -1)
+        wheelStep(0.05)
+        compare(_pendingUserVolumePct, 65, "the notch after it counts from what the fade left")
+    }
+
+    function test_a_notch_in_the_sleep_fade_is_the_level_that_comes_back() {
+        playFile(); dozeOff()
+        wheelStep(0.05)
+        compare(_pendingUserVolumePct, 65)
+        tryVerify(function() { return playMusicOutput.volume < 0.595 })
+        playerEnds(); nothingToStop()
+        lastTick()
+        levelIs(0.65, "the listener's last notch is not what came back")
+    }
+
+    function test_a_stream_handed_to_a_device_in_the_sleep_fade_leaves_the_level_data() {
+        return [{tag: "the device takes over", here: false}, {tag: "this computer is unticked", here: true}]
+    }
+    function test_a_stream_handed_to_a_device_in_the_sleep_fade_leaves_the_level(data) {
+        listen()
+        if (data.here) {
+            _castTargets = [{uuid: "tv"}]; _casting = true; _castLocalPlay = true
+        }
+        dozeOff()
+        if (data.here) castToggleLocal()
+        else castToggleDevice({uuid: "tv"})
+        verify(_casting); verify(!isPlaying())
+        lastTick()
+        levelIs(0.6, "the widget is left where the fade had it")
+    }
+
+    function test_a_mute_at_the_sleep_timers_end_stays_over_silence_data() {
+        return [{tag: "in the fade", out: false}, {tag: "after the fade has run out", out: true}]
+    }
+    function test_a_mute_at_the_sleep_timers_end_stays_over_silence(data) {
+        playFile(); dozeOff()
+        if (data.out) sleepFadeAnimation.complete()
+        setUserVolume(0)
+        playerEnds(); nothingToStop()
+        lastTick()
+        levelIs(0, "the timer's end lifted the listener's mute")
+        verify(_ownMuted)
+    }
+
+    function test_the_sleep_timers_end_still_stops_a_muted_station_and_lifts_the_mute() {
+        listen(); dozeOff()
+        setUserVolume(0)
+        lastTick()
+        verify(!isPlaying())
+        levelIs(0.6, "a Stop takes the mute off, the timer's like any other")
+    }
+
+    function test_cancelling_the_timer_brings_the_level_back_data() {
+        return [{tag: "in the fade", out: false}, {tag: "after the fade has run out", out: true}]
+    }
+    function test_cancelling_the_timer_brings_the_level_back(data) {
+        playFile(); dozeOff()
+        if (data.out) sleepFadeAnimation.complete()
+        cancelSleepTimer()
+        verify(!sleepFadeAnimation.running)
+        levelIs(0.6, "the cancelled timer leaves the widget silent")
+        compare(_volumeBeforeSleepFade, -1)
+    }
+
+    function test_pause_and_play_in_the_sleep_fade_keep_the_level() {
+        playFile(); dozeOff()
+        transport("PlayPause")
+        verify(!isPlaying())
+        levelIs(0.6, "the pause left the faded level")
+        transport("PlayPause")
+        verify(isPlaying())
+        levelIs(0.6, "Play came back faded")
+    }
+
+    function test_the_sleep_timers_end_raises_nothing_that_still_plays() {
+        cfg.fadeEnabled = true; cfg.fadeDuration = 400
+        listen()
+        tryVerify(function() { return playMusicOutput.volume > 0.599 })
+        dozeOff()
+        const faded = playMusicOutput.volume
+        let loudest = 0
+        const hear = function() { if (isPlaying()) loudest = Math.max(loudest, playMusicOutput.volume) }
+        playMusicOutput.volumeChanged.connect(hear)
+        lastTick()
+        tryVerify(function() { return !isPlaying() })
+        playMusicOutput.volumeChanged.disconnect(hear)
+        verify(loudest <= faded, "the level rose from " + faded + " to " + loudest)
+        levelIs(0.6, "the stop left the faded level")
+    }
+
+    function test_the_sleep_timers_end_over_silence_changes_nothing() {
+        playFile(); playerEnds()
+        startSleepTimer(20); sleepTimer.triggered()
+        playMusicOutput.volume = 0.4                        // any level the timer has no business with
+        nothingToStop()
+        lastTick()
+        levelIs(0.4, "a timer that faded nothing set the level")
+        compare(_volumeBeforeSleepFade, -1)
+    }
+
+    // ── Still opening at the last tick ───────────────────────────────────
+    // A player that is loading is neither playing nor ordered to, and it sounds
+    // a moment later at the listener's full level.
+    function test_what_is_still_opening_at_the_timers_end_does_not_sound_data() {
+        return [{tag: "a buffer file opened again"}, {tag: "an audition's new tap"},
+                {tag: "a buffer file opened again, fades on", fades: true}]
+    }
+    function test_what_is_still_opening_at_the_timers_end_does_not_sound(data) {
+        if (data.tag === "an audition's new tap") {
+            _previewUrl = flac; _wantsPlaying = false
+            listen()
+            dozeOff()
+            playMusic.stop()
+            playMusic.slow = true
+            tapFell()
+            tapUp(40000)
+        } else {
+            behindLive()
+            if (data.fades) {
+                cfg.fadeEnabled = true; cfg.fadeDuration = 400
+            }
+            dozeOff()
+            playMusic.stop()
+            playMusic.slow = true
+            verify(timeshift.playerEndOfMedia(310000, Date.now()))
+        }
+        verify(playMusic.opening, "nothing is opening")
+        verify(sleepFadeAnimation.running)
+        nothingToStop()
+        lastTick()
+        tryVerify(function() { return playMusic.source === "" }, 5000, "the timer's end left it opening")
+        playMusic.opened()
+        verify(!isPlaying(), "it sounds after the sleep timer's end")
+        levelIs(0.6, "the widget is left where the fade had it")
+    }
+
+    function test_the_next_episode_still_opening_at_the_timers_end_does_not_sound() {
+        nextEpisode = "/home/x/Podcasts/b.mp3"
+        _podDownloads = ({"/home/x/Podcasts/b.mp3": {title: "B", key: "ep2", feed: "feed"}})
+        playEpisode(); dozeOff()
+        playerEnds()
+        tryVerify(function() { return playMusic.opening })
+        nothingToStop()
+        compare(_volumeBeforeSleepFade, -1)
+        lastTick()
+        compare(playMusic.source, "")
+        playMusic.opened()
+        verify(!isPlaying(), "the next episode plays on after the sleep timer's end")
+        levelIs(0.6)
+    }
+
+    function test_a_station_started_again_in_the_sleep_fade_fades_again() {
+        listen(); dozeOff()
+        startWithFade({name: "Gold", hostname: flac})
+        tapUp(34567)
+        verify(isPlaying())
+        levelIs(0.6, "the station comes back faded")
+        sleepTimer.triggered()
+        verify(sleepFadeAnimation.running)
+        compare(_volumeBeforeSleepFade, 0.6)
+    }
+
+    function test_the_next_episode_starts_at_its_own_level_and_fades_again() {
+        nextEpisode = "/home/x/Podcasts/b.mp3"
+        _podDownloads = ({"/home/x/Podcasts/b.mp3": {title: "B", key: "ep2", feed: "feed"}})
+        playEpisode(); dozeOff()
+        playerEnds()
+        tryVerify(function() { return playMusic.opening })
+        playMusic.opened()
+        levelIs(0.6, "the next episode starts faded")
+        sleepTimer.triggered()
+        verify(sleepFadeAnimation.running)
+        compare(_volumeBeforeSleepFade, 0.6)
+    }
+
+    // ── A device and this computer together ──────────────────────────────
+    // The Stop for the devices used to return at once when this computer was
+    // not playing, and a stream still opening here sounded a moment later.
+    function test_a_stop_reaches_what_is_still_opening_beside_a_device_data() {
+        return [{tag: "a stalled stream opened again", sleep: true},
+                {tag: "a stalled stream opened again, fades on", sleep: true, fades: true},
+                {tag: "a lower bitrate about to be tried", sleep: true, retry: true},
+                {tag: "the listener's Stop on a stalled stream", sleep: false},
+                {tag: "the listener's Stop before a lower bitrate", sleep: false, retry: true},
+                {tag: "the listener's Stop while both sound", sleep: false, sounding: true}]
+    }
+    function test_a_stop_reaches_what_is_still_opening_beside_a_device(data) {
+        if (data.fades) { cfg.fadeEnabled = true; cfg.fadeDuration = 400 }
+        listen()
+        _castTargets = [{uuid: "tv"}]; _casting = true; _castLocalPlay = true
+        tryVerify(function() { return playMusicOutput.volume > 0.599 })
+        if (data.sleep) dozeOff()
+        const source = playMusic.source
+        if (!data.sounding) playMusic.stop()
+        if (data.sounding) verify(isPlaying())
+        else if (data.retry) {
+            playMusic.mediaStatus = MediaPlayer.InvalidMedia
+            bitrateFallbackTimer.fallbackUrl = flac; bitrateFallbackTimer.restart()
+        } else {
+            playMusic.slow = true
+            playMusic.source = ""; playMusic.source = source; playMusic.play()
+            verify(playMusic.opening, "nothing is opening")
+        }
+        if (data.sleep) lastTick()
+        else stopWithFade()
+        verify(!_casting)
+        tryVerify(function() { return playMusic.source === "" }, 5000, "the computer is left opening the stream")
+        verify(!bitrateFallbackTimer.running, "the retry still starts the stream")
+        compare(bitrateFallbackTimer.fallbackUrl, "")
+        playMusic.opened()
+        verify(!isPlaying(), "it sounds after the Stop")
+        levelIs(0.6, "the widget is left where the fade had it")
+    }
+    // ── Still to be started at the last tick ─────────────────────────────
+    // Nobody orders these and nothing is loading yet, but each of them starts
+    // the player after the timer has run out, at the listener's full level.
+    function silentFor(ms) {
+        tryVerify(function() { return !fadeOutAnimation.running })      // a Stop with fades on takes its time
+        wait(ms || 0)
+        playMusic.opened()
+        verify(!isPlaying(), "it sounds after the sleep timer's end")
+        compare(playMusic.source, "")
+        levelIs(0.6, "the widget is left where the fade had it")
+    }
+    // The last tick, with none of the timer's older reasons for a Stop.
+    function lastTickOverSilence() {
+        nothingToStop()
+        verify(playMusic.mediaStatus !== MediaPlayer.LoadingMedia)
+        lastTick()
+    }
+    function test_a_lower_bitrate_about_to_be_tried_at_the_timers_end_is_not_tried_data() {
+        return [{tag: "no fade"}, {tag: "fades on", fades: true}, {tag: "an audition", audition: true}]
+    }
+    function test_a_lower_bitrate_about_to_be_tried_at_the_timers_end_is_not_tried(data) {
+        if (data.fades) { cfg.fadeEnabled = true; cfg.fadeDuration = 400 }
+        ogg = false; cfg.timeshiftEnabled = false
+        startWithFade(mp3)
+        relayRescue.stop()                                  // the rig's needle stands still
+        _wantsPlaying = false                               // as a Pause and a Play leave it
+        if (data.audition) _previewUrl = mp3.hostname
+        tryVerify(function() { return playMusicOutput.volume > 0.599 })
+        dozeOff()
+        playMusic.stop(); playMusic.mediaStatus = MediaPlayer.InvalidMedia
+        bitrateFallbackTimer.fallbackUrl = flac; bitrateFallbackTimer.restart()
+        verify(!timeshift.active)
+        lastTickOverSilence()
+        tryVerify(function() { return playMusic.source === "" }, 5000, "the source is left for the retry")
+        silentFor(bitrateFallbackTimer.interval + 100)
+    }
+    // A result from the search, straight to the player and nobody's order.
+    function heardNow(uuid) {
+        ogg = false; cfg.timeshiftEnabled = false
+        previewStation("Heard", mp3.hostname, "", uuid)
+        playlistReply(mp3.hostname)
+        verify(isPlaying()); verify(!_wantsPlaying)
+        relayRescue.stop()                                  // the rig's needle stands still
+        tryVerify(function() { return playMusicOutput.volume > 0.599 })
+    }
+    // It dies, and its ladder goes to ask the directory.
+    function auditionDies() {
+        playMusic.stop(); playMusic.source = ""
+        _previewRetryByIdentity()
+        verify(directory, "nothing was asked")
+    }
+    readonly property string moved: "http://new.example/heard.mp3"
+    function directoryAnswers() {
+        playlistReply = null
+        directory({status: 200, responseText: JSON.stringify([{stationuuid: "u1", url: moved, url_resolved: moved}])})
+    }
+
+    readonly property string namesake: "http://radio.example/heard.mp3"
+    // No uuid, or a directory with nothing by it: the name is searched next.
+    function candidateComes() {
+        playlistReply = null
+        directory({status: 200, responseText: JSON.stringify([
+            {stationuuid: "u2", name: "Heard", url: namesake, url_resolved: namesake, lastcheckok: 1}])})
+    }
+    // A device takes the stream and then will not play it.
+    function deviceRefuses() {
+        castToggleDevice({uuid: "tv"}); verify(_casting)
+        verify(!isPlaying())
+        _castEnd()
+    }
+    // An audition on the relay is paused, and the player's error for it arrives after that.
+    function parkedThenLateError(uuid) {
+        previewStation("Heard", flac, "", uuid); playlistReply(flac); tapUp(34567)
+        timeshift.bufStartMs = Date.now() - 60000; playMusic.position = 30000
+        verify(timeshiftPause()); verify(_tsPaused)
+        directory = null
+        _previewRetryByIdentity()
+    }
+    // Play goes on out of the buffer, and the button pauses it where it stands.
+    function playThenPause() {
+        transport("Play"); verify(isPlaying()); verify(timeshift.shifted)
+        transport("PlayPause")
+        compare(playMusic.playbackState, MediaPlayer.PausedState)
+        verify(timeshift.shifted && !_tsPaused)
+    }
+
+    function test_an_audition_asked_about_at_the_timers_end_stays_silent_data() {
+        return [{tag: "the directory has not answered"}, {tag: "the directory has not answered, fades on", fades: true},
+                {tag: "the new address is being looked up", answered: true},
+                {tag: "a device refused it while the directory was asked", refused: true},
+                {tag: "the name is being searched", byName: true},
+                {tag: "the name's candidate is being looked up", byName: true, found: true},
+                {tag: "behind live, its buffer file failed", behind: true}]
+    }
+    function test_an_audition_asked_about_at_the_timers_end_stays_silent(data) {
+        if (data.fades) { cfg.fadeEnabled = true; cfg.fadeDuration = 400 }
+        heardNow(data.byName ? "" : "u1")
+        if (data.refused) { _castLocalPlay = true; castToggleDevice({uuid: "tv"}); verify(_casting) }
+        dozeOff()
+        if (data.behind) {
+            // Reading back from the buffer when the file gives an error.
+            timeshift.shifted = true
+            playMusic.source = "file:///tmp/buffer-1.ogg"
+        }
+        auditionDies()
+        if (data.answered) { directoryAnswers(); verify(playlistReply) }
+        if (data.found) { candidateComes(); verify(playlistReply, "the search gave no candidate") }
+        if (data.refused) _castEnd()
+        lastTickOverSilence()
+        if (data.byName && !data.found) candidateComes()
+        else if (!data.answered && !data.byName) directoryAnswers()
+        if (playlistReply) playlistReply(data.byName ? namesake : moved)
+        silentFor()
+        compare(_previewUrl, "")
+    }
+
+    function test_an_audition_still_looked_up_at_the_timers_end_stays_silent_data() {
+        return [{tag: "over silence"}, {tag: "a file ended in the fade", file: true},
+                {tag: "over a parked station", parked: true}]
+    }
+    function test_an_audition_still_looked_up_at_the_timers_end_stays_silent(data) {
+        if (data.parked) {
+            listen()
+            timeshift.bufStartMs = Date.now() - 60000; playMusic.position = 30000
+            verify(timeshiftPause())
+        }
+        if (data.file) { playFile(); dozeOff(); playerEnds() }
+        else startSleepTimer(20)
+        ogg = false; cfg.timeshiftEnabled = false
+        playlistReply = null
+        previewStation("Heard", mp3.hostname, "", "u1")
+        const lookup = playlistReply
+        verify(lookup, "no lookup is under way")
+        if (data.parked) verify(_tsPaused, "nothing is parked under the new result")
+        lastTickOverSilence()
+        lookup(mp3.hostname)
+        silentFor()
+    }
+
+    function test_a_station_coming_home_at_the_timers_end_stays_silent() {
+        ogg = false; cfg.timeshiftEnabled = false
+        stationsModel.setProperty(0, "hostname", mp3.hostname)
+        press("row"); verify(isPlaying())
+        _wantsPlaying = false                               // as a Pause and a Play leave it
+        castToggleDevice({uuid: "tv"}); verify(_casting)
+        startSleepTimer(20)
+        playlistReply = null
+        castToggleDevice({uuid: "tv"}); verify(!_casting)
+        const lookup = playlistReply
+        verify(lookup, "no lookup is under way")
+        compare(_previewUrl, "")
+        lastTickOverSilence()
+        lookup(mp3.hostname)
+        silentFor()
+    }
+
+    // The writer reaches its cap or the station's end, and the engine starts a
+    // new tap with no flag up while the player runs out of what it holds.
+    function test_a_relay_started_over_at_the_timers_end_stays_silent() {
+        listen()
+        _wantsPlaying = false
+        dozeOff()
+        timeshift.bufStartMs = Date.now() - 61000
+        answer(": TS_RUN;", "__TS_EXIT__ rc=0 bytes=900000")
+        playerEnds()
+        verify(timeshift.relay && timeshift.active)
+        lastTickOverSilence()
+        tapUp(40000)
+        silentFor()
+    }
+
+    // The writer's end with nothing caught sends a listener on the tap to the
+    // broadcast and gives the order back, though the player has given the tap up.
+    function test_a_writer_ending_after_the_timers_end_stays_silent() {
+        listen()
+        _wantsPlaying = false
+        dozeOff()
+        playMusic.stop(); playMusic.mediaStatus = MediaPlayer.InvalidMedia
+        lastTickOverSilence()
+        answer(": TS_RUN;", "__TS_EXIT__ rc=22 bytes=0")
+        silentFor()
+        verify(!_wantsPlaying, "the order is back")
+    }
+
+    // Held or given up, none of these starts by itself: the timer's end has
+    // nothing to stop and leaves the widget as it stands.
+    function test_the_sleep_timers_end_leaves_what_will_not_start_data() {
+        return [{tag: "an audition given up"}, {tag: "a parked audition"}, {tag: "a buffer beside a silent player"},
+                {tag: "a relay past its writer"}, {tag: "a park with a lower bitrate on its timer"},
+                {tag: "an audition a device refused"}, {tag: "an audition ended beside a device since gone"},
+                {tag: "refused after the directory's address played"}, {tag: "refused after a namesake played"},
+                {tag: "refused, an older attempt still asked about"}, {tag: "a file since, the audition still asked about"},
+                {tag: "a park with a late error's question out"},
+                {tag: "an audition a device refused, muted and recording", quiet: true},
+                {tag: "a park's late error answered, played and paused since", late: {uuid: "u1"}},
+                {tag: "a park's late error with no uuid, played and paused since", late: {uuid: ""}},
+                {tag: "another late error after the answer, played and paused since", late: {uuid: "u1", again: true}},
+                {tag: "answered, played and paused since, muted and recording", late: {uuid: "u1"}, quiet: true}]
+    }
+    function test_the_sleep_timers_end_leaves_what_will_not_start(data) {
+        if (data.tag.indexOf("an audition a device refused") === 0) {
+            heardNow(""); deviceRefuses()
+        } else if (data.tag === "an audition ended beside a device since gone") {
+            heardNow("")
+            _castLocalPlay = true
+            castToggleDevice({uuid: "tv"}); verify(_casting); verify(isPlaying())
+            playerEnds()
+            castToggleDevice({uuid: "tv"}); verify(!_casting)
+        } else if (data.tag === "refused after the directory's address played") {
+            heardNow("u1"); auditionDies(); directoryAnswers(); playlistReply(moved)
+            verify(isPlaying()); deviceRefuses()
+        } else if (data.tag === "refused after a namesake played") {
+            heardNow(""); auditionDies(); candidateComes(); playlistReply(namesake)
+            verify(isPlaying()); deviceRefuses()
+        } else if (data.tag === "refused, an older attempt still asked about") {
+            heardNow("u1"); auditionDies()
+            heardNow("u1"); deviceRefuses()
+        } else if (data.tag === "a file since, the audition still asked about") {
+            heardNow("u1"); auditionDies(); playFile(); playerEnds()
+        } else if (data.tag === "a park with a late error's question out") {
+            parkedThenLateError("u1")
+            verify(directory, "nothing was asked")
+        } else if (data.late) {
+            parkedThenLateError(data.late.uuid)
+            if (data.late.uuid) {
+                directoryAnswers()                              // while it is still paused
+                if (playlistReply) playlistReply(moved)
+            } else verify(!directory, "something was asked")
+            if (data.late.again) _previewRetryByIdentity()
+            playThenPause()
+        } else if (data.tag === "an audition given up") {
+            heardNow(""); auditionDies()
+            directory({status: 0})
+            verify(_friendlyError !== "", "the ladder has not spoken")
+        } else if (data.tag === "a parked audition") {
+            previewStation("Heard", flac, "", "u1"); playlistReply(flac); tapUp(34567)
+            timeshift.bufStartMs = Date.now() - 60000; playMusic.position = 30000
+            verify(timeshiftPause()); verify(_tsPaused)
+        } else if (data.tag === "a buffer beside a silent player") {
+            ogg = false
+            startWithFade(mp3); answer(": TS_URL;", "__TS_URL_OK__")
+            _wantsPlaying = false
+            playMusic.stop()
+            verify(timeshift.active && !timeshift.relay)
+        } else if (data.tag === "a relay past its writer") {
+            listen()
+            _wantsPlaying = false
+            playMusic.stop()
+            answer(": TS_RUN;", "__TS_EXIT__ rc=0 bytes=900000")
+            verify(timeshift.relay && !timeshift.active)
+        } else {
+            // An error delivered after a park arms the retry, which then holds back.
+            listen()
+            timeshift.bufStartMs = Date.now() - 60000; playMusic.position = 30000
+            verify(timeshiftPause()); verify(_tsPaused)
+            bitrateFallbackTimer.fallbackUrl = flac; bitrateFallbackTimer.restart()
+        }
+        startSleepTimer(20)
+        title = "kept"; playMusicOutput.volume = 0.4
+        if (data.quiet) { mute(); recording = true }
+        const level = playMusicOutput.volume
+        const station = currentStation, address = _previewUrl, source = playMusic.source
+        if (data.tag !== "a file since, the audition still asked about"
+            && data.tag !== "an audition ended beside a device since gone") verify(station !== "")
+        lastTickOverSilence()
+        compare(title, "kept")
+        compare(currentStation, station)
+        compare(_previewUrl, address)
+        compare(playMusic.source, source)
+        levelIs(level)
+        if (data.quiet) {
+            verify(_ownMuted && level === 0, "the mute is gone")
+            verify(recording, "the recording was ended")
+        }
+        if (data.late) {
+            compare(playMusic.playbackState, MediaPlayer.PausedState)
+            verify(timeshift.shifted, "the place in the buffer is gone")
+            transport("Play")
+            verify(isPlaying(), "Play does not go on")
+            compare(playMusic.source, source)
+        }
+    }
+    // The same late question, not answered yet when Play and another pause have passed.
+    // Its answer would start the station after the timer's end.
+    function test_a_late_errors_question_still_out_at_the_timers_end_stays_silent_data() {
+        return [{tag: "one late error"}, {tag: "another while the first is being asked about", again: true},
+                {tag: "an older result's answer arrives during the pause", older: true}]
+    }
+    function test_a_late_errors_question_still_out_at_the_timers_end_stays_silent(data) {
+        var olderReply = null
+        if (data.older) {
+            heardNow("u0"); auditionDies()
+            olderReply = directory
+            ogg = true; cfg.timeshiftEnabled = true             // the next result goes over the relay
+        }
+        parkedThenLateError("u1")
+        verify(directory, "nothing was asked")
+        if (data.older) olderReply({status: 200, responseText: "[]"})
+        if (data.again) _previewRetryByIdentity()
+        playThenPause()
+        startSleepTimer(20)
+        lastTickOverSilence()
+        execLog = []
+        directoryAnswers()
+        if (playlistReply) playlistReply(moved)
+        if (execLog.some(function(c) { return c.indexOf(": TS_URL;") === 0 })) tapUp(40000)
+        silentFor()
+    }
+    // A fast source can fill the whole file before the tap has told its port.
+    // The arm is no longer writing, and the start is still owed to the tap.
+    function test_a_tap_still_owed_at_the_timers_end_is_stopped_like_any_other() {
+        _wantsPlaying = false
+        startWithFade({name: "Gold", hostname: flac})
+        answer(": TS_URL;", "__TS_URL_OK__")
+        answer(": TS_RUN;", "__TS_EXIT__ rc=0 bytes=900000")
+        verify(timeshift.waitingForTap && !timeshift.active)
+        startSleepTimer(20)
+        lastTick()
+        verify(!timeshift.waitingForTap, "the tap is still owed")
+        compare(currentStation, "")
     }
 }
 """)

@@ -204,6 +204,8 @@ TestCase {{
                          out:e._recFilePath, part:e._recPart, pid:e._recPidFile, probe:probe}}
             e.start()
             commands.clean = sent[sent.length - 1]
+            e.handleExec(commands.clean, "", "", 0)
+            commands.recover = sent[sent.length - 1]
         }}
         console.log("HLS_COMMANDS " + JSON.stringify(commands))
     }}
@@ -465,7 +467,9 @@ def test_a_listed_recording_cut_off_by_a_logout_is_saved_at_the_next_start(tmp_p
         capture.wait(timeout=10)
     part, out = Path(cmds["part"]), Path(cmds["out"])
     assert part.stat().st_size > 1024 and not out.exists()
-    _shell(_commands(tmp_path, station, "original")["clean"])
+    after = _commands(tmp_path, station, "original")
+    _shell(after["clean"])
+    _shell(after["recover"])
     assert out.exists() and out.stat().st_size > 1024 and not part.parent.exists()
     subprocess.run(["ffmpeg", "-xerror", "-v", "error", "-i", out, "-f", "null", "-"], check=True)
 
@@ -491,7 +495,7 @@ def test_startup_reaps_an_orphan_of_the_previous_recorder(tmp_path: Path, statio
                " -i pipe:0 -f null - </dev/zero & pid=$!; echo $pid > '"
                + cmds["pid"].replace("'", "'\\''") + "'; wait $pid")
     pid = Path(cmds["pid"])
-    cleanup = _commands(tmp_path, station, "original")["clean"]
+    after = _commands(tmp_path, station, "original")
     with subprocess.Popen(["sh", "-c", run], stdout=subprocess.PIPE) as capture:
         reader = None
         try:
@@ -504,7 +508,8 @@ def test_startup_reaps_an_orphan_of_the_previous_recorder(tmp_path: Path, statio
                 while Path(f"/proc/{reader}/comm").read_text().strip() != "ffmpeg":
                     assert time.monotonic() < deadline
                     time.sleep(0.01)
-            _shell(cleanup)
+            _shell(after["clean"])
+            _shell(after["recover"])
             capture.wait(timeout=2)
             assert not pid.exists() and not Path(cmds["cfg"]).exists()
         finally:

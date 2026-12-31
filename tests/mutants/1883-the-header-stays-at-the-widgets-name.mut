@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A new start of the same station leaves the header at On Air over a known song.
+
+history:
+  The title was reset and the record kept, so the station repeating the name
+  changed nothing until the next song.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  root.title = Plasmoid.title; if (root.title === Plasmoid.title) root.metadata = "";
+
+replace:
+  root.title = Plasmoid.title;
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

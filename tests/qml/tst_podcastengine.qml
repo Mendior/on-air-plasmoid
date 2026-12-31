@@ -317,6 +317,159 @@ TestCase {
         e.destroy();
     }
 
+    // ── A key leaves a table ──────────────────────────────────────────────
+    // The engine's tables live as long as the widget, so a key leaves in a
+    // new table and never by delete (TableLogic.js says why): whatever was
+    // held from before still has it.
+
+    function test_a_dropped_row_leaves_the_ledger_in_a_new_table() {
+        var e = makeEngine();
+        e.downloads["ep.mp3"] = { key: "k1" };
+        e.downloads["dead.mp3"] = { key: "k2" };
+        e.downloads["keep.mp3"] = { key: "k3" };
+        var before = e.downloads;
+        e.deleteDownload("ep.mp3");
+        verify(e.handleExec(": POD_RM 1;", "__POD_RM_OK__"));
+        compare(Object.keys(e.downloads).sort().join(), "dead.mp3,keep.mp3");
+        verify(before["ep.mp3"] !== undefined);
+        before = e.downloads;
+        e.requestGoneCheck("dead.mp3");
+        verify(e.handleExec(": POD_GONE 2;", "__POD_GONE__"));
+        compare(Object.keys(e.downloads).join(), "keep.mp3");
+        verify(before["dead.mp3"] !== undefined);
+        e.destroy();
+    }
+
+    function test_a_moved_feed_takes_its_seen_mark_in_a_new_table() {
+        var e = subscribedEngine();
+        e.seen["https://other.example/rss"] = "other-key";
+        var before = e.seen;
+        e._podFeedAdopt(deadFeed, freshFeed, 410);
+        compare(e.seen[freshFeed], "seen-key");
+        compare(e.seen[deadFeed], undefined);
+        compare(e.seen["https://other.example/rss"], "other-key");
+        compare(before[deadFeed], "seen-key");
+        e.destroy();
+    }
+
+    function test_a_first_read_that_fails_leaves_no_mark_and_keeps_the_others() {
+        var q = twoShowsDue(), e = q.e;
+        e.seen = {};                                    // neither show was read yet
+        Object.defineProperty(e.cfg, "podcastAutoDownload", {
+            configurable: true,
+            get: function() { throw new Error("broken answer"); }
+        });
+        e._podRefreshMaybe();
+        var asked = q.req.opened[0].substring(4);
+        var other = "https://feeds.example/other.rss";
+        e.seen[other] = "kept";
+        var before = e.seen;
+        answerTheAsked(q);
+        compare(e.seen[asked], undefined);
+        compare(e.seen[other], "kept");
+        verify(before[asked] !== undefined);            // written, then left out
+        e.destroy();
+    }
+
+    function test_an_unsubscribed_show_leaves_the_seen_map_in_a_new_table() {
+        var e = makeEngine({ podcastSubs: JSON.stringify([
+            { title: "Kept", author: "", art: "", feedUrl: "https://kept.example/rss" }]) });
+        e.loadSubs();
+        e.seen["https://kept.example/rss"] = "a";
+        e.seen["https://gone.example/rss"] = "b";
+        var before = e.seen;
+        e._podRefreshOkCount = 1;
+        e._podRefreshFinish();
+        compare(Object.keys(e.seen).join(), "https://kept.example/rss");
+        compare(before["https://gone.example/rss"], "b");
+        e.destroy();
+    }
+
+    function test_a_file_that_sounds_leaves_the_broken_list_and_the_others_stay() {
+        var e = makeEngine(), feed = "https://a.example/f";
+        e.markBroken("k1", feed);
+        e.markBroken("k2", feed);
+        e._podPlayingKey = "k1";
+        e._currentEpisodeFeed = feed;
+        e._podPlayingUrl = "file:///x/k1.mp3";
+        var before = e._broken;
+        e.upNextHeard("file:///x/k1.mp3");
+        compare(e._broken[PL.historyKey("k1", feed)], undefined);
+        compare(e._broken[PL.historyKey("k2", feed)], true);
+        compare(before[PL.historyKey("k1", feed)], true);
+        e.destroy();
+    }
+
+    function test_marking_played_drops_only_those_bookmarks() {
+        var e = makeEngine(), feed = "https://a.example/f";
+        e.rememberPosition("1", feed, 10, 100);
+        e.rememberPosition("2", feed, 20, 100);
+        e.rememberPosition("3", feed, 30, 100);
+        var before = e._podPositions;
+        e.markEpisodesPlayed(["1", "2"], feed);
+        compare(e.podcastPositionSec("1", feed), 0);
+        compare(e.podcastPositionSec("2", feed), 0);
+        compare(e.podcastPositionSec("3", feed), 30);
+        verify(before[PL.historyKey("1", feed)] !== undefined);
+        verify(before[PL.historyKey("2", feed)] !== undefined);
+        e._loadPodPositions();
+        compare(e.podcastPositionSec("1", feed), 0);
+        compare(e.podcastPositionSec("3", feed), 30);
+        e.destroy();
+    }
+
+    function test_unmarking_drops_only_that_mark() {
+        var e = makeEngine(), feed = "https://a.example/f";
+        e.markEpisodesPlayed(["1", "2"], feed);
+        var before = e._podPlayed;
+        e.markEpisodeUnplayed("1", feed);
+        verify(!e.isEpisodePlayed("1", feed));
+        verify(e.isEpisodePlayed("2", feed));
+        verify(before[PL.historyKey("1", feed)] !== undefined);
+        e._loadPodPlayed();
+        verify(!e.isEpisodePlayed("1", feed));
+        e.destroy();
+    }
+
+    function test_a_feed_move_files_history_in_new_tables() {
+        var e = makeEngine(), a = "https://a.example/f", b = "https://new.example/f";
+        e.rememberPosition("1", a, 37, 220);
+        e.markEpisodePlayed("2", a);
+        var positions = e._podPositions, played = e._podPlayed;
+        var revs = [e._podPosRev, e._podPlayedRev];
+        e._podFeedAdopt(a, b, 410);
+        compare(e.podcastPositionSec("1", b), 37);
+        compare(e.podcastPositionSec("1", a), 0);
+        verify(e.isEpisodePlayed("2", b));
+        verify(!e.isEpisodePlayed("2", a));
+        verify(positions[PL.historyKey("1", a)] !== undefined);
+        verify(played[PL.historyKey("2", a)] !== undefined);
+        verify(e._podPosRev > revs[0]);
+        verify(e._podPlayedRev > revs[1]);
+        e._loadPodPositions();
+        e._loadPodPlayed();
+        compare(e.podcastPositionSec("1", b), 37);
+        verify(e.isEpisodePlayed("2", b));
+        e.destroy();
+    }
+
+    function test_old_bookmarks_are_filed_in_new_tables() {
+        var a = "https://a.example/f";
+        var e = makeEngine({ podcastPlayed: '{"1":11}', podcastPositions: '{"1":{"sec":18}}' });
+        e.downloads = { "one.mp3": { feed: a, key: "1", at: 1 } };
+        e._loadPodPositions();
+        e._loadPodPlayed();
+        var positions = e._podPositions, played = e._podPlayed;
+        e.restoreEpisodeHistory();
+        compare(e.podcastPositionSec("1", a), 18);
+        verify(e.isEpisodePlayed("1", a));
+        verify(positions["1"] !== undefined);
+        verify(played["1"] !== undefined);
+        verify(JSON.parse(e.cfg.podcastPositions)[PL.historyKey("1", a)] !== undefined);
+        verify(JSON.parse(e.cfg.podcastPlayed)[PL.historyKey("1", a)] !== undefined);
+        e.destroy();
+    }
+
     function test_commands_that_are_not_ours_are_declined() {
         var e = makeEngine();
         compare(e.handleExec(": PW_PROBE;", "x"), false);
@@ -1171,6 +1324,19 @@ TestCase {
         e._loadPodPositions()
         verify(e.isEpisodePlayed("g1", showFeed))
         compare(e.podcastPositionSec("g2", showFeed), 30)
+        e.destroy()
+    }
+
+    function test_claimed_history_is_filed_in_new_tables() {
+        var q = engineWithSetAside(), e = q.e
+        var positions = e._podPositions, played = e._podPlayed
+        openShow(q)
+        verify(e.isEpisodePlayed("g1", showFeed))
+        compare(e.podcastPositionSec("g2", showFeed), 30)
+        verify(positions["\u001f?g2"] !== undefined)
+        verify(played["\u001f?g1"] !== undefined)
+        compare(e._podPositions["\u001f?g2"], undefined)
+        compare(e._podPlayed["\u001f?g1"], undefined)
         e.destroy()
     }
 

@@ -301,6 +301,7 @@ import "ui/FaviconLogic.js" as FaviconLogic
 import "ui/HealLogic.js" as HealLogic
 import "ui/HostGuard.js" as HostGuard
 import "ui/PlaylistLogic.js" as PlaylistLogic
+import "ui/TableLogic.js" as TableLogic
 
 TestCase {
     id: root
@@ -454,6 +455,7 @@ def test_a_playlist_address_that_is_the_stream_is_handed_to_the_player(tmp_path,
     function test_case() {
         compare(unwrapped(%s), %s)
         noneHeld()
+        unread("station")
     }""" % (js(live), js(live)))
 
 
@@ -749,7 +751,7 @@ HEAL = """
     property var _healDeadSince: ({})
     property var _healLater: null
     property var alarmEngine: ({retargetStation: function() { }})
-    property var recordingEngine: ({retargetStation: function() { }})
+    property var recordingEngine: ({retargetStation: function() { }, moveHome: function() { }})
     property var cfg: ({servers: ""})
     property bool _reorderKeepPlaying: false
     ListModel { id: stationsModel }

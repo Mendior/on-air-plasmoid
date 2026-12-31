@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A write leaves a file from the first millisecond of this session.
+
+history:
+  When the clock moves back, the first recording can carry the exact
+  start time of the panel. Its address still has to go.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  [ \"$t\" -ge " + sinceMs
+
+replace:
+  [ \"$t\" -gt " + sinceMs
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_older_files_are_taken_by_the_time_in_their_name.

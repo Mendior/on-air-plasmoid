@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  No more names are shown after the writer stops.
+
+history:
+  There can still be a whole pause to hear out.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  if (!delayed || !rows.length) return;
+
+replace:
+  if (!delayed || !engine.writerUp || !rows.length) return;
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

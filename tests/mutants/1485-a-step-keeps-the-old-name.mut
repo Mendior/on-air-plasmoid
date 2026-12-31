@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A press waits for the new list before naming its song.
+
+history:
+  A second press can move the requested place while the first list is on its way.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  trail.follow(Date.now(), trail.engine._wantMs);
+
+replace:
+  trail.follow(Date.now());
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

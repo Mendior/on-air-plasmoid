@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A step past the start of the pause window puts a finished song's name back up.
+
+history:
+  Trimming had moved the first name's start beyond its published end, and no
+  row answered for the places between the two.
+
+target:
+  package/contents/ui/NameTrail.qml
+
+find:
+  at >= rows[0].end
+
+replace:
+  false
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

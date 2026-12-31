@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Stop lets a later visit revive the recheck.
+
+history:
+  A stopped player can still have the station's address pinned.
+
+target:
+  package/contents/ui/NamePoll.qml
+
+find:
+  if (!buffered && !names.engine.liveReturnAt) names.recheckFor = "";
+
+replace:
+  if (false) names.recheckFor = "";
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

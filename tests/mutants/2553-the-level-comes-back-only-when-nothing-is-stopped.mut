@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The faded level is put back only when the timer's end has nothing to stop.
+
+history:
+  With the sound handed to a device there is a Stop to make, and it returns before it
+  reaches the level: the widget stayed where the fade had left it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+                  if (faded && !fadeOutAnimation.running) playMusicOutput.volume = targetVolume();
+
+replace:
+                  else if (faded && !fadeOutAnimation.running) playMusicOutput.volume = targetVolume();
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_stream_handed_to_a_device_in_the_sleep_fade_leaves_the_level). Line-neutral.

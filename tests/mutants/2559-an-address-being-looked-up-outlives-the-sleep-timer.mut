@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end leaves an address lookup under way.
+
+history:
+  A station coming home from a device was looked up across the last tick and then played.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  !root._tsPaused) || root._lookingUp !== ""
+
+replace:
+  !root._tsPaused) || false
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_a_station_coming_home_at_the_timers_end_stays_silent). Line-neutral.

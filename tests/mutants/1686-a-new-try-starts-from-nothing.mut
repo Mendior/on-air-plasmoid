@@ -18,5 +18,6 @@ replace:
 
 expect:
   Killed by
+  tests/test_download_cover.py::test_a_picture_fetched_whole_is_not_fetched_again,
   tests/test_download_cover.py::test_a_download_goes_on_where_the_line_broke and
   tests/test_download_cover.py::test_a_new_try_goes_on_from_what_was_fetched.

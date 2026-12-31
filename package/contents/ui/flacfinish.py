@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: LGPL-2.0-or-later
 """Join a recorded FLAC chain into one stream that knows its length.
 
-Usage: flacfinish.py FILE
+Usage: flacfinish.py [--cut-short] FILE
+
+--cut-short is for a recording that was cut off, as a power cut leaves it:
+the last frame, or page, stops in the middle and is left out.
 
 An Ogg FLAC station starts a new stream at every track change and ffmpeg
 copies them as they come: a five-minute recording was three streams, ffprobe
@@ -140,28 +143,45 @@ def renumbered(frame, sample):
     return bytes(head) + body + crc.to_bytes(2, "big")
 
 
-def _ogg_pages(path):
-    """Every page of the file. One that is cut short or damaged ends the job."""
+def _only_zeros(head, source):
+    """Whether nothing but zeros is left, as a power cut can leave an end."""
+    while head:
+        if head.count(0) != len(head):
+            return False
+        head = source.read(1 << 20)
+    return True
+
+
+def _ogg_pages(path, cut_short=False):
+    """Every page of the file. One that is cut short or damaged ends the job,
+    unless cut_short lets the file stop inside its last page."""
     with open(path, "rb") as source:
         while head := source.read(27):
             if len(head) < 27 or head[:5] != b"OggS\x00" or head[5] > 7:
+                torn = len(head) < 27 and b"OggS\x00".startswith(head[:5])
+                if cut_short and (torn or _only_zeros(head, source)):
+                    return
                 raise Refused("not an Ogg page")
             laces = source.read(head[26])
             body = source.read(sum(laces))
             page = head + laces + body
             if len(laces) != head[26] or len(body) != sum(laces) or not _ogg_checksum_ok(page):
+                if cut_short and (len(page) < 27 + head[26] + sum(laces)
+                                  or (page.endswith(bytes(16)) and _only_zeros(source.read(27), source))):
+                    return
                 raise Refused("damaged Ogg page")
             yield page, laces, body
 
 
-def _ogg_frames(path, heads, infos):
+def _ogg_frames(path, heads, infos, tail=None):
     """The audio frames of every chained stream in order. heads receives the
-    first stream's header pages, infos every stream's STREAMINFO."""
+    first stream's header pages, infos every stream's STREAMINFO. A list for
+    tail lets the file stop short, and is told whether it did."""
     serial = None
     sequence = 0
     headers = ended = False
     pieces = []
-    for page, laces, body in _ogg_pages(path):
+    for page, laces, body in _ogg_pages(path, tail is not None):
         flags = page[5]
         if flags & 2:
             if pieces or headers or flags != 2 or not _ogg_flac_format(page)[0]:
@@ -191,7 +211,9 @@ def _ogg_frames(path, heads, infos):
                 headers = False
                 if index != len(laces) - 1:
                     raise Refused("audio shares a header page")
-    if pieces or headers:
+    if tail is not None:
+        tail[:] = [not ended or bool(pieces) or headers]
+    elif pieces or headers:
         raise Refused("the file ends in the middle of a stream")
 
 
@@ -231,6 +253,17 @@ def _native_spans(path, start):
     if start != os.path.getsize(path):
         raise Refused("bytes left after the last frame")
     return spans
+
+
+def _frame_end(data):
+    """Where the last whole frame in data ends, 0 when none does. Its closing
+    CRC leaves no remainder, and the start of the next frame may follow it."""
+    crc = end = 0
+    for position, byte in enumerate(data, 1):
+        crc = ((crc & 0xff) << 8) ^ _CRC16[(crc >> 8) ^ byte]
+        if not crc and data[position:position + 2] in (b"", b"\xff", b"\xff\xf8", b"\xff\xf9"):
+            end = position
+    return end
 
 
 def _native_frames(path, spans):
@@ -383,32 +416,43 @@ def _decoded(path):
     return digest.digest(), size
 
 
-def finish(path):
+def finish(path, cut_short=False):
     """True when the file was replaced, False when it needed nothing."""
     path = os.path.abspath(path)
     before = os.stat(path)
     with open(path, "rb") as source:
         magic = source.read(79)
     heads, infos, blocks = [], [], []
+    cut = False
     if magic[:4] == b"OggS" and _ogg_flac_format(magic)[0]:
         native = False
+        tail = [] if cut_short else None
 
         def frames():
             heads.clear()
             infos.clear()
-            return _ogg_frames(path, heads, infos)
+            return _ogg_frames(path, heads, infos, tail)
 
         survey = _survey(frames(), magic[45:79])
         if len({_fields(info)[:3] for info in infos}) != 1:
             raise Refused("the format changes")
         info = infos[0]
         renumber = not survey.numbered
-        if len(infos) == 1 and not renumber:
+        cut = bool(tail and tail[0])
+        if len(infos) == 1 and not renumber and not cut:
             return False
     elif magic[:4] == b"fLaC":
         native = True
         blocks, start = _metadata(path)
         spans = _native_spans(path, start)
+        if cut_short and spans:
+            pos, size = spans[-1]
+            with open(path, "rb") as source:
+                source.seek(pos)
+                end = _frame_end(source.read(size))
+            if end != size:
+                spans[-1:] = [(pos, end)] if end else []
+                cut = True
         info = blocks[0][1]
 
         def frames():
@@ -416,7 +460,7 @@ def finish(path):
 
         survey = _survey(frames(), info)
         renumber = not survey.numbered
-        if not renumber and _fields(info)[3] == survey.total:
+        if not renumber and not cut and _fields(info)[3] == survey.total:
             return False
     else:
         return False
@@ -427,7 +471,7 @@ def finish(path):
     handle, copy = tempfile.mkstemp(prefix=".onair-flac-", suffix=".part", dir=folder)
     try:
         with os.fdopen(handle, "wb") as out:
-            new_info = _streaminfo(info, survey, renumber or len(infos) > 1)
+            new_info = _streaminfo(info, survey, renumber or len(infos) > 1 or cut)
             if native:
                 _write_native(out, blocks, new_info, frames(), renumber)
             else:
@@ -456,9 +500,9 @@ def main(argv):
     for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
         signal.signal(number, stop)
     try:
-        finish(argv[1])
+        finish(argv[-1], cut_short=argv[1] == "--cut-short")
     except (Refused, OSError, subprocess.SubprocessError, KeyError, ValueError) as reason:
-        print(f"flacfinish: left {argv[1]} as it was: {reason}", file=sys.stderr)
+        print(f"flacfinish: left {argv[-1]} as it was: {reason}", file=sys.stderr)
         return 1
     return 0
 

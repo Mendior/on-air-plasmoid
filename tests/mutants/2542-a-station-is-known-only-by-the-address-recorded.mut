@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A station opened from another address is not known by its home.
+
+history:
+  The recording ended on a better mount or a recovery and said it had been saved.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  return to === recUrl || (!!home && home === recHome);
+
+replace:
+  return to === recUrl;
+
+expect:
+  Killed by tests/test_recording_reopen.py::test_recording_reopen.

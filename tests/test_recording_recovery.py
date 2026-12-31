@@ -37,7 +37,7 @@ QMLTESTRUNNER = os.environ.get("QMLTESTRUNNER", "/usr/lib/qt6/bin/qmltestrunner"
 TOOLS = ("sh", "curl", "ffmpeg", "timeout", "grep", "date", "mv", "rmdir", "rm", "sleep")
 
 # One panel starts a recording and hands its commands over; the next one,
-# born a moment later, gives the command it runs when it starts.
+# born a moment later, hands over its cleanup, recovery and first address write.
 _DRIVER = """
 import QtQuick
 import QtTest
@@ -56,7 +56,7 @@ TestCase {
             notify: function() {},
             downloadDirPath: %(out)s,
             _mprisRunDir: %(run)s,
-            _mprisId: "7",
+            _mprisId: %(widget)s,
             isPlaying: function() { return true; },
             upstreamSourceString: function() { return %(url)s; },
             currentStation: %(station)s,
@@ -73,8 +73,15 @@ TestCase {
         var next = engineComp.createObject(tc, { app: app, cfg: cfg });
         next._recBornMs = e._recLastMs + 1;
         next.start();
+        next.handleExec(tc.sent[0], "", "", 0);
+        var recovery = tc.sent[1];
+        // One earlier address write in the first millisecond of this panel.
+        next._recLastMs = next._recBornMs;
+        next._recStart(%(station)s, %(url)s, 60, true);
         console.log("ONAIR_RECOVER " + JSON.stringify({
             write: first[0], capture: first[1], track: first[2], stop: first[3], start: tc.sent[0],
+            recover: recovery, resume: tc.sent[tc.sent.length - 1],
+            address: next._recUrlFile, resumed: next._recFilePath,
             output: e._recFilePath, tracks: e._recTracksPath, part: e._recPart,
             trackPart: e._recTrackPart, pidFile: e._recPidFile, born: String(next._recBornMs)
         }));
@@ -132,7 +139,7 @@ class Session:
         self.tracks = Path(self.cmd["tracks"])
         self.track_part = Path(self.cmd["trackPart"])
 
-    def _commands(self, url: str, station: str) -> dict[str, str]:
+    def _commands(self, url: str, station: str, widget: str = "7") -> dict[str, str]:
         driver = self.tmp / "tst_recovery.qml"
         driver.write_text(
             _DRIVER
@@ -142,6 +149,7 @@ class Session:
                 "run": json.dumps(str(self.run)),
                 "url": json.dumps(url),
                 "station": json.dumps(station),
+                "widget": json.dumps(widget),
             }
         )
         done = subprocess.run(
@@ -183,9 +191,10 @@ class Session:
         return out
 
     def start(self) -> float:
-        """The next panel comes up; how long its cleanup took."""
+        """Time both commands, including the wait for any surviving writer."""
         began = time.monotonic()
         self.say("start")
+        self.say("recover")
         return time.monotonic() - began
 
     def capture(self) -> subprocess.Popen[str]:
@@ -351,6 +360,51 @@ def test_a_writer_that_outlived_the_panel_is_ended_first(live: Session) -> None:
     assert live.hidden() == []
 
 
+def test_the_next_recording_waits_until_the_old_one_let_go(live: Session) -> None:
+    # The last thing the old shell does with the shared names is to delete them.
+    old = live.capture()
+    writer = int(Path(live.cmd["pidFile"]).read_text())
+    os.kill(writer, signal.SIGSTOP)
+    try:
+        start = live.shell("start")
+        time.sleep(0.7)
+        assert start.poll() is None and old.poll() is None
+    finally:
+        os.kill(writer, signal.SIGCONT)
+    start.communicate(timeout=20)
+    # The song list has a name of the same kind, and the old shell moves it away last.
+    assert not [p for p in live.run.glob("arp-rec-url-*") if "-tracks-" not in p.name]
+    assert "__REC_DONE__" in old.communicate(timeout=20)[0]
+
+
+def test_an_old_recorder_that_never_ends_does_not_hold_the_next_one_forever(live: Session) -> None:
+    live.capture()
+    pid = Path(live.cmd["pidFile"])
+    os.kill(int(pid.read_text()), signal.SIGSTOP)
+    began = time.monotonic()
+    start = live.shell("start")
+    time.sleep(1)
+    # The listener records again before the wait is over. Stop finds that recording by this file.
+    pid.write_text("1234")
+    start.communicate(timeout=20)
+    assert 4 < time.monotonic() - began < 15
+    assert pid.exists() and pid.read_text() == "1234", "Stop would miss the new recording"
+
+
+def test_an_address_file_nobody_holds_is_not_waited_for(live: Session) -> None:
+    capture = live.capture()
+    writer = int(Path(live.cmd["pidFile"]).read_text())
+    # A writer that is gone before the first look would leave nothing to wait for.
+    os.kill(writer, signal.SIGSTOP)
+    os.kill(capture.pid, signal.SIGKILL)
+    capture.wait(timeout=20)
+    began = time.monotonic()
+    threading.Timer(0.5, os.kill, (writer, signal.SIGCONT)).start()
+    live.say("start")
+    assert list(live.run.glob("arp-rec-url-*")), "its shell was the one to delete it"
+    assert 0.4 < time.monotonic() - began < 3
+
+
 def test_a_folder_a_writer_still_names_is_left_for_a_later_start(session: Session) -> None:
     session.leftover(tracks="[0:00] a - b\n")
     with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", str(session.part)]) as writer:
@@ -384,6 +438,26 @@ def test_a_recording_of_this_session_is_not_touched(session: Session) -> None:
     assert session.start() < 4
     assert session.visible() == []
     assert all((folder / "audio.mp3").read_bytes() == b"other sound" for folder in fresh)
+
+
+def test_a_new_recording_leaves_the_previous_sessions_files_for_recovery(session: Session) -> None:
+    session.leftover(tracks="[0:00] Alpha - First song\n")
+    assert "__REC_URL_OK__" in session.say("write")
+    left = {p: p.read_bytes() for p in session.run.iterdir()}
+    assert len(left) == 2
+    assert "__REC_URL_OK__" in session.say("resume")
+    assert all(p.exists() and p.read_bytes() == data for p, data in left.items())
+    session.start()
+    assert session.tracks.read_text() == "[0:00] Alpha - First song\n"
+    assert list(session.run.iterdir()) == [Path(session.cmd["address"])]
+
+
+def test_a_write_sweeps_a_leftover_from_the_first_millisecond_of_its_session(session: Session) -> None:
+    stale = session.run / f"arp-rec-url-7-1.{session.born}"
+    stale.write_text("http://127.0.0.1:9/stale.mp3")
+    assert "__REC_URL_OK__" in session.say("resume")
+    assert list(session.run.iterdir()) == [Path(session.cmd["address"])]
+    assert not stale.exists()
 
 
 def test_only_this_widgets_own_folders_are_touched(session: Session, tmp_path: Path) -> None:
@@ -453,6 +527,7 @@ def test_an_empty_recording_shows_nothing_and_an_empty_folder_goes(session: Sess
     session.start()
     assert session.visible() == []
     assert session.part.read_bytes() == b""
+    assert list(session.run.iterdir()) == []
     assert not bare.exists() and not bare.with_name(bare.name + ".name").exists()
 
 

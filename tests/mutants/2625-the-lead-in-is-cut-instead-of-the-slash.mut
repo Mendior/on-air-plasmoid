@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The first separator is looked for before the lead-in has been taken off.
+
+history:
+  A line that still carries its lead-in, "NP - Queen / David Bowie - Under
+  Pressure (Rah Mix)", has a dash in front of the slash. Read in that order,
+  the dash was turned into itself and the two acts stayed one name.
+
+target:
+  package/contents/ui/TrackLogic.js
+
+find:
+      const track = downloadHalves(_downloadSource(query).replace(/\s+[-–—\/]\s+/, " - "));
+
+replace:
+      const track = downloadHalves(query.replace(/\s+[-–—\/]\s+/, " - "));
+
+expect:
+  Killed by tests/qml/tst_tracklogic.qml::test_download_title_parts_of_two_acts_before_the_song.
+  Line-neutral.

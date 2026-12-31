@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Live waits for another poll to end the song.
+
+history:
+  The reader can confirm the very same record after a return to live.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  if (song && song.until) arm(song.until - Date.now());
+
+replace:
+  if (song && song.until) stop();
+
+expect:
+  Killed by tests/test_radiohistory.py::test_buffered_names.

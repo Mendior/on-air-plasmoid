@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recovered FLAC keeps the frame the power cut stopped halfway.
+
+history:
+  FFmpeg reports an invalid frame at the end of such a file on every play, and
+  the length in its header counts the samples that are not there.
+
+target:
+  package/contents/ui/flacfinish.py
+
+find:
+  if end != size:
+
+replace:
+  if end > size:
+
+expect:
+  Killed by tests/test_recovery_length.py::test_a_recovered_recording_says_how_long_it_is
+  and tests/test_recovery_length.py::test_a_flac_that_kept_the_stations_total_is_counted_again.

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  Two addresses without a home count as the same station.
+
+history:
+  Nothing but the home ties another address to the recording.
+
+target:
+  package/contents/ui/RecLogic.js
+
+find:
+  return to === recUrl || (!!home && home === recHome);
+
+replace:
+  return to === recUrl || home === recHome;
+
+expect:
+  Killed by tests/qml/tst_reclogic.qml::test_the_recorded_station_is_known_at_another_address.

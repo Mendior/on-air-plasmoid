@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  The sleep timer's end stops a plain buffer beside a silent player.
+
+history:
+  A plain buffer never starts the player, and the timer has no business taking the widget's name down over it.
+
+target:
+  package/contents/ui/main.qml
+
+find:
+  || (timeshift.relay && timeshift.active
+
+replace:
+  || (timeshift.active
+
+expect:
+  Killed by tests/test_relay_roads.py::test_relay_roads
+  (RelayRoads::test_the_sleep_timers_end_leaves_what_will_not_start, a buffer beside a silent player). Line-neutral.

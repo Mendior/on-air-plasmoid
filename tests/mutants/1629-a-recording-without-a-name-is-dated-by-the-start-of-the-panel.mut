@@ -13,10 +13,10 @@ target:
   package/contents/ui/RecLogic.js
 
 find:
-          + "\"$(date -d \"@$s\" '+%Y-%m-%d %H.%M.%S').${ms#\"$s\"}-" + id + "\"; }; "
+          + "\"$(date -d \"@$s\" '+%Y-%m-%d %H.%M.%S').${ms#\"$s\"}-$o\"; }; "
 
 replace:
-          + "\"$(date '+%Y-%m-%d %H.%M.%S').${ms#\"$s\"}-" + id + "\"; }; "
+          + "\"$(date '+%Y-%m-%d %H.%M.%S').${ms#\"$s\"}-$o\"; }; "
 
 expect:
   Killed by tests/test_recording_recovery.py::test_without_a_name_file_the_start_time_names_it.

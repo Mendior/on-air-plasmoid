@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Egon Greenberg
+# SPDX-License-Identifier: LGPL-2.0-or-later
+
+summary:
+  A recorder killed outright holds up the next start for five seconds.
+
+history:
+  Its address file stays behind, and no process is left to delete it.
+
+target:
+  package/contents/ui/RecordingEngine.qml
+
+find:
+  [ -n \"$busy\" ] || break;
+
+replace:
+  :;
+
+expect:
+  Killed by tests/test_recording_recovery.py::test_an_address_file_nobody_holds_is_not_waited_for.
