@@ -12,14 +12,14 @@ target:
   package/contents/ui/CommandRunner.qml
 
 find:
-          _engines[cmd] = one
-          connectedSources = Object.keys(_engines)
+          _engines.set(cmd, one)
+          connectedSources = Array.from(_engines.keys())
           one.connectSource(cmd)
 
 replace:
           one.connectSource(cmd)
-          _engines[cmd] = one
-          connectedSources = Object.keys(_engines)
+          _engines.set(cmd, one)
+          connectedSources = Array.from(_engines.keys())
 
 expect:
   Killed by tests/test_command_runner.py::test_the_runner_keeps_its_contract, in
