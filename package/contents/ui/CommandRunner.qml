@@ -17,7 +17,8 @@ QtObject {
 
     // The commands still out.
     property var connectedSources: []
-    property var _engines: Object.create(null)
+    // Keep changing command strings out of the QV4 object property table.
+    readonly property var _engines: new Map()
     property Component _engine: Component {
         P5Support.DataSource {
             id: one
@@ -30,27 +31,28 @@ QtObject {
 
     function connectSource(cmd) {
         // A command that is still out runs once and answers once.
-        if (!cmd || _engines[cmd]) return
+        if (!cmd || _engines.has(cmd)) return
         const one = _engine.createObject(runner) as P5Support.DataSource
         // Entered before it is sent: the engine answers a name it has just answered inside connectSource.
-        _engines[cmd] = one
-        connectedSources = Object.keys(_engines)
+        if (!one) return
+        _engines.set(cmd, one)
+        connectedSources = Array.from(_engines.keys())
         one.connectSource(cmd)
         sourceConnected(cmd)
     }
 
     // Stops the process, and its answer is not passed on.
     function disconnectSource(cmd) {
-        const one = _engines[cmd]
+        const one = _engines.get(cmd)
         if (!one) return
-        delete _engines[cmd]
-        connectedSources = Object.keys(_engines)
+        _engines.delete(cmd)
+        connectedSources = Array.from(_engines.keys())
         one.disconnectSource(cmd)
         one.destroy()
     }
 
     function _answered(one, sourceName, data) {
-        if (_engines[sourceName] !== one) return
+        if (_engines.get(sourceName) !== one) return
         // Let go before anyone hears it: the handler may send the same command again.
         disconnectSource(sourceName)
         newData(sourceName, data)

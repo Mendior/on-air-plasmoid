@@ -11,7 +11,7 @@ target:
   package/contents/ui/CommandRunner.qml
 
 find:
-          if (!cmd || _engines[cmd]) return
+          if (!cmd || _engines.has(cmd)) return
 
 replace:
           if (!cmd) return
